@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-primary: #2563EB;
+  --color-primary-dark: #1d4ed8;
+  --color-accent: #F97316;
+  --color-background: #F8FAFC;
+  --color-secondary: #0F172A;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background: #F8FAFC;
+  color: #0F172A;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in-up { animation: fadeInUp 0.4s ease both; }
+
+.gradient-text {
+  background: linear-gradient(135deg, #2563EB, #F97316);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.glass {
+  background: rgba(255,255,255,0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.5);
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+@media print { .no-print { display: none !important; } }
+/* ── Admin Theme Variables ── */
+.admin-wrap {
+  --ab:   #111111;
+  --as:   #1a1a1a;
+  --ae:   #222222;
+  --abr:  #2d2d2d;
+  --abrh: #3a3a3a;
+  --at1:  #f0f0f0;
+  --at2:  #a0a0a0;
+  --at3:  #606060;
+  --ahv:  #252525;
+}
+.admin-wrap.admin-light {
+  --ab:   #f4f4f4;
+  --as:   #ffffff;
+  --ae:   #f9f9f9;
+  --abr:  #e8e8e8;
+  --abrh: #d4d4d4;
+  --at1:  #111111;
+  --at2:  #555555;
+  --at3:  #999999;
+  --ahv:  transparent;
+}
+
+.admin-wrap { background: var(--ab); color: var(--at1); }
+
+/* Slate overrides */
+.admin-wrap [class*="bg-slate-950"] { background-color: var(--ab) !important; }
+.admin-wrap [class*="bg-slate-900"] { background-color: var(--as) !important; }
+.admin-wrap [class*="bg-slate-800"] { background-color: var(--ae) !important; }
+.admin-wrap [class*="bg-slate-700"] { background-color: var(--abrh) !important; }
+.admin-wrap [class*="border-slate-800"] { border-color: var(--abr) !important; }
+.admin-wrap [class*="border-slate-700"] { border-color: var(--abrh) !important; }
+.admin-wrap [class*="text-white"]     { color: var(--at1) !important; }
+.admin-wrap [class*="text-slate-400"] { color: var(--at2) !important; }
+.admin-wrap [class*="text-slate-300"] { color: var(--at2) !important; }
+.admin-wrap [class*="text-slate-500"] { color: var(--at3) !important; }
+.admin-wrap [class*="text-slate-600"] { color: var(--at3) !important; }
+.admin-wrap [class*="hover:bg-slate-800"]:hover { background-color: var(--ahv) !important; }
+.admin-wrap [class*="hover:bg-slate-700"]:hover { background-color: var(--abrh) !important; }
+
+/* Inputs */
+.admin-wrap input, .admin-wrap select, .admin-wrap textarea {
+  background-color: var(--ae) !important;
+  border-color: var(--abr) !important;
+  color: var(--at1) !important;
+}
+.admin-wrap input::placeholder { color: var(--at3) !important; }
+
+/* Light mode borders */
+.admin-wrap.admin-light aside { border-right: 1px solid var(--abr); }
+.admin-wrap.admin-light header { border-bottom: 1px solid var(--abr); }
+
+/* Nav items: no background in light mode unless active */
+.admin-wrap.admin-light nav a:not([class*="bg-blue"]),
+.admin-wrap.admin-light nav a:not([class*="bg-blue"]):hover {
+  background-color: transparent !important;
+}
+.admin-wrap.admin-light nav a:not([class*="bg-blue"]):hover {
+  background-color: #f0f0f0 !important;
+}
+
+/* Active nav item always has white text */
+.admin-wrap [class*="bg-blue-600"] [class*="text-"],
+.admin-wrap a[class*="bg-blue-600"],
+.admin-wrap a[class*="bg-blue-600"] * {
+  color: #ffffff !important;
+}
