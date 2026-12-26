@@ -23,7 +23,13 @@ export function bankDetailsText(transfer: NonNullable<MessageOptions["transfer"]
   ].join("\n");
 }
 
-// Only promise a QR when the image and text travel together.
+// The staff route rechecks the booking and destination before redirecting to WhatsApp.
+export function paymentRequestPath({ booking, version }: MessageOptions, amount: string, media: "text" | "qr") {
+  const params = new URLSearchParams({ reference: booking.reference, document: "request", amount: amount.trim(), version });
+  if (media === "qr") params.set("media", "qr");
+  return "/admin/bookings/whatsapp?" + params;
+}
+
 export function transferText(options: MessageOptions, amount: number, media: "text" | "qr" = "text") {
   const { booking, transfer, pickupLocation, returnLocation } = options;
   const { reference, vehicleName, trip, summary } = booking;
@@ -41,7 +47,7 @@ export function transferText(options: MessageOptions, amount: number, media: "te
     "Rental balance after payment · " + formatSen(summary.balance - amount),
     ...(summary.depositDue ? ["Separate security deposit due · " + formatSen(summary.depositDue)] : []),
     "",
-    ...(media === "qr" ? ["Scan the payment QR in the image and enter the requested amount."] : []),
+    ...(media === "qr" ? ["To pay by QR, scan our payment code and enter the requested amount."] : []),
     ...(transfer ? [bankDetailsText(transfer)] : []),
     "",
     "Use " + reference + " as the transfer reference and send us proof of payment here. Thank you!",

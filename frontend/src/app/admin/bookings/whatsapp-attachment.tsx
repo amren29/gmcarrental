@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Copy, Download, FileText, QrCode, Send, Share2 } from "lucide-react";
-import { transferText, type MessageKind, type MessageOptions } from "@/lib/payment-request";
+import { Copy, Download, FileText, MessageCircle, QrCode, Send, Share2 } from "lucide-react";
+import { paymentRequestPath, transferText, type MessageKind, type MessageOptions } from "@/lib/payment-request";
 import { parseSen } from "@/lib/payments";
 
 const primary = "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-[#102e26] px-3 py-2 font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-50";
@@ -64,7 +64,10 @@ export function Attachment({ options, kind, amount, media = "pdf", disabled, onB
   const session = mode === "session";
   const [ready, setReady] = useState<Prepared>();
   const [preparing, setPreparing] = useState(qr || kind !== "request");
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copying = useRef(false);
+  const canCopy = qr && typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
+  const chat = qr && number ? paymentRequestPath(options, amount, "qr") : null;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -96,7 +99,7 @@ export function Attachment({ options, kind, amount, media = "pdf", disabled, onB
       setReady(undefined);
       setConsent(false);
       setRecent(false);
-      setCopied(false);
+      setCopyState("idle");
     }, Math.max(0, ready.expires - Date.now()));
     return () => {
       clearTimeout(timeout);
@@ -126,20 +129,33 @@ export function Attachment({ options, kind, amount, media = "pdf", disabled, onB
     }
   }
 
-  async function copyImage() {
-    if (!ready || !qr || busy || disabled) return;
+  async function copyImage(button: HTMLButtonElement, openChat = false) {
+    if (!ready || !canCopy || busy || disabled || copying.current) return;
     if (Date.now() >= ready.expires) return setReady(undefined);
+    copying.current = true;
     working(true);
     setError("");
-    setCopied(false);
+    setCopyState("idle");
     try {
+      // Start the write inside the user gesture while this tab still has focus.
       await navigator.clipboard.write([new ClipboardItem({ "image/png": ready.file })]);
-      setCopied(true);
     } catch {
-      setError("Couldn’t copy the QR. Save the image and attach it in WhatsApp.");
+      setCopyState("failed");
+      return;
     } finally {
+      copying.current = false;
       working(false);
     }
+    // A permission prompt can outlive the dialog or the image. Never open an old draft.
+    if (!button.isConnected) return;
+    if (Date.now() >= ready.expires) {
+      setReady(undefined);
+      setError("The image expired. Prepare a fresh QR before sending.");
+      return;
+    }
+    setCopyState("copied");
+    // Click-to-chat only accepts text. Same-tab navigation avoids popup blockers after await.
+    if (openChat && chat) window.location.assign(chat);
   }
 
   async function send() {
@@ -180,8 +196,8 @@ export function Attachment({ options, kind, amount, media = "pdf", disabled, onB
                 <p className="font-extrabold">Scan to pay</p>
                 <p className="mt-1 text-xs leading-relaxed text-[#52695f]">The image shows the amount and booking reference. The customer enters them when paying.</p>
                 <div className="flex flex-wrap gap-x-3 text-xs">
-                  {typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function" &&
-                    <button type="button" className={link} disabled={disabled} onClick={copyImage}>
+                  {canCopy &&
+                    <button type="button" className={link} disabled={disabled} onClick={event => copyImage(event.currentTarget)}>
                       <Copy size={14} aria-hidden="true" /> Copy QR image
                     </button>}
                   <a className={link} href={ready.url} download={ready.file.name}>
@@ -190,15 +206,28 @@ export function Attachment({ options, kind, amount, media = "pdf", disabled, onB
                 </div>
               </div>
             </div>
-            {ready.shareable && <button type="button" className={primary} disabled={disabled} onClick={share}>
+            {chat && canCopy && <>
+              <button type="button" className={primary} disabled={disabled} onClick={event => copyImage(event.currentTarget, true)}>
+                <MessageCircle size={17} aria-hidden="true" /> Request payment
+              </button>
+              <p className="text-xs leading-relaxed text-[#39594a]">
+                Copies the QR and opens WhatsApp for <strong>+{number}</strong> with the booking details.
+                {" "}<strong>Paste the image</strong> in the chat, then tap Send.
+              </p>
+            </>}
+            {copyState === "copied" && <p role="status" className="text-xs font-bold">QR image copied. Paste it in the customer’s chat before sending.</p>}
+            {copyState === "failed" && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+              Couldn’t copy the QR. Save the image and attach it as a photo in WhatsApp.
+            </p>}
+            {chat && (!canCopy || copyState === "failed") && <>
+              {!canCopy && <p className="text-xs text-[#52695f]">This browser can’t copy images. Save the QR and attach it to the customer’s chat.</p>}
+              <a className={secondary} href={disabled ? undefined : chat} aria-disabled={disabled}
+                target="_blank" rel="noopener noreferrer">Open customer chat</a>
+            </>}
+            {ready.shareable && <button type="button" className={chat ? secondary : primary} disabled={disabled} onClick={share}>
               <Share2 size={16} aria-hidden="true" /> Share QR via WhatsApp
             </button>}
-            {copied ? <p role="status" className="text-xs font-bold">QR image copied. Paste it in the customer’s chat before sending.</p>
-              : <p className="text-xs text-[#52695f]">{ready.shareable
-                ? "Choose WhatsApp and the customer in the share menu."
-                : "Paste the copied image in WhatsApp or attach it as a photo."}</p>}
-            {!options.transfer && number && <a className={secondary} href={"https://wa.me/" + number}
-              target="_blank" rel="noopener noreferrer">Open customer chat</a>}
+            {ready.shareable && <p className="text-xs text-[#52695f]">Use the share menu to select a contact yourself.</p>}
           </div> : <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
             <a className={link} href={ready.url} target="_blank" rel="noopener noreferrer">
               <FileText size={16} aria-hidden="true" /> Preview PDF

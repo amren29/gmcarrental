@@ -84,6 +84,15 @@ async function mockDeviceSharing(page: Page) {
       clipboard: { value: { writeText: blockClipboard, write: async (items: ClipboardItem[]) => {
         if (items.length !== 1) throw new Error("Expected one payment image");
         const file = await items[0].getType("image/png");
+        if (document.body.dataset.copyMode === "deny") {
+          throw new DOMException("Clipboard denied by test", "NotAllowedError");
+        }
+        if (document.body.dataset.copyMode === "pause") {
+          document.body.dataset.copyPending = "yes";
+          await new Promise<void>(resolve => {
+            document.addEventListener("finish-test-copy", () => resolve(), { once: true });
+          });
+        }
         document.body.dataset.copied = Array.from(new Uint8Array(await file.slice(0, 8).arrayBuffer())).join(",");
       } } },
       canShare: { value: (data: ShareData) => data.files?.length === 1 &&
@@ -207,6 +216,19 @@ async function checkQrRequest(page: Page, reference: string, qr: Awaited<ReturnT
 
   await page.goto("/admin/payments?reference=" + reference);
   await mockDeviceSharing(page);
+  const adminUrl = page.url();
+  const origin = new URL(adminUrl).origin;
+  const chatRequests: Request[] = [];
+  const sends: Request[] = [];
+  // Stop at the local handoff. A 204 keeps the current tab open without following a redirect.
+  await page.context().route(url => url.origin === origin && url.pathname === "/admin/bookings/whatsapp", route => {
+    chatRequests.push(route.request());
+    return route.fulfill({ status: 204 });
+  });
+  await page.context().route(url => url.origin === origin && url.pathname === "/admin/bookings/whatsapp/send", route => {
+    sends.push(route.request());
+    return route.abort();
+  });
   const pdfRequests: string[] = [];
   const trackPdf = (request: Request) => {
     if (new URL(request.url()).pathname === preparePath) pdfRequests.push(request.url());
@@ -219,7 +241,9 @@ async function checkQrRequest(page: Page, reference: string, qr: Awaited<ReturnT
   const amount = dialog.getByLabel("Booking deposit (RM)");
   const imagePreview = dialog.getByRole("img", { name: "Payment QR preview" });
   const share = dialog.getByRole("button", { name: "Share QR via WhatsApp", exact: true, disabled: false });
+  const requestPayment = dialog.getByRole("button", { name: "Request payment", exact: true });
   const body = page.locator("body");
+  await expect(requestPayment).toHaveCount(0);
   for (const value of ["38.50", "40.50"]) {
     const image = page.waitForResponse("**" + qrPath);
     await amount.fill(value);
@@ -239,17 +263,48 @@ async function checkQrRequest(page: Page, reference: string, qr: Awaited<ReturnT
     expect(caption).toMatch(/\bQR\b/i);
     expect(caption).not.toMatch(/Private booking instruction|\/admin\/|\.pdf/i);
     await expect(body).not.toHaveAttribute("data-copied", /.+/);
-    if (value === "40.50") {
+    await expect(requestPayment).toBeEnabled();
+    if (value === "38.50") {
+      await page.evaluate(() => { document.body.dataset.copyMode = "deny"; });
+      await requestPayment.click();
+      await expect(dialog.getByRole("alert")).toContainText(/couldn[’']t copy/i);
+      await expect(dialog.getByRole("link", { name: "Open customer chat", exact: true })).toBeVisible();
+      await expect(body).not.toHaveAttribute("data-copied", /.+/);
+      await expect(page).toHaveURL(adminUrl);
+      expect(chatRequests).toHaveLength(0);
+      expect(sends).toHaveLength(0);
+      await page.evaluate(() => { delete document.body.dataset.copyMode; });
+      // The standalone copy action must still work without navigating.
       await dialog.getByRole("button", { name: "Copy QR image" }).click();
       await expect(body).toHaveAttribute("data-copied", "137,80,78,71,13,10,26,10");
       await expect(dialog.getByText(/QR image copied/)).toBeVisible();
+      expect(chatRequests).toHaveLength(0);
+      await page.evaluate(() => { delete document.body.dataset.copied; });
+    } else {
+      // Hold the mock write open to verify navigation waits for successful copying.
+      await page.evaluate(() => { document.body.dataset.copyMode = "pause"; });
+      await requestPayment.click();
+      await expect(body).toHaveAttribute("data-copy-pending", "yes");
+      expect(chatRequests).toHaveLength(0);
+      await page.evaluate(() => { document.dispatchEvent(new Event("finish-test-copy")); });
+      await expect(body).toHaveAttribute("data-copied", "137,80,78,71,13,10,26,10");
+      await expect.poll(() => chatRequests.length).toBe(1);
+      const handoff = chatRequests[0];
+      expect(handoff.isNavigationRequest()).toBe(true);
+      expect(handoff.frame()).toBe(page.mainFrame());
+      expect(handoff.method()).toBe("GET");
+      const path = requestPath(reference, value, version) + "&media=qr";
+      expect(handoff.url()).toBe(origin + path);
+      expect(await inspectDraft(page, path, reference, "60120009999")).toBe(caption);
     }
     // Clearing the amount must immediately prevent sharing the old image.
     await amount.fill("");
     await expect(share).toHaveCount(0);
     await expect(imagePreview).toHaveCount(0);
+    await expect(requestPayment).toHaveCount(0);
   }
   await closeWhatsApp(dialog);
+  expect(sends).toHaveLength(0);
   page.off("request", trackPdf);
   expect(pdfRequests).toEqual([]);
   // Use the version issued after changing settings so recording money is what invalidates it.

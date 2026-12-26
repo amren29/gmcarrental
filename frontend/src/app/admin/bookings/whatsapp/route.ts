@@ -40,15 +40,17 @@ export async function GET(request: Request) {
       return problem(400, "Open the booking and choose the message again.");
     }
     if (document === "request") {
-      if (params.size !== 4 || params.getAll("amount").length !== 1 || params.getAll("version").length !== 1) {
+      const media = params.get("media");
+      if ((media !== null && media !== "qr") || params.size !== (media ? 5 : 4) ||
+          params.getAll("amount").length !== 1 || params.getAll("version").length !== 1) {
         return problem(400, "Open the booking and enter the payment amount again.");
       }
       const draft = await paymentDraft(await database(), {
-        reference: reference.data, amount: params.get("amount"), version: params.get("version"),
+        reference: reference.data, amount: params.get("amount"), version: params.get("version"), media: media ?? undefined,
       });
       return openChat(draft.number, draft.text);
     }
-    if ((document !== null && document !== "invoice" && document !== "receipt") || params.has("amount") || params.has("version")) {
+    if ((document !== null && document !== "invoice" && document !== "receipt") || params.has("amount") || params.has("version") || params.has("media")) {
       return problem(400, "Open the booking and choose the message again.");
     }
 
@@ -71,7 +73,7 @@ export async function GET(request: Request) {
       if (error.status === 422) return problem(422, "Check the customer’s WhatsApp number and country code.");
       if (error.status === 404) return problem(404, "Booking not found. Check the reference.");
       if (error.status === 400) return problem(400, "Enter a valid amount within the remaining rental balance.");
-      if (error.status === 409) return problem(409, "Reopen the booking and check the latest balance and bank details before requesting payment.");
+      if (error.status === 409) return problem(409, "Reopen the booking and check the latest balance and payment details. Discard any previously copied QR image.");
     }
     return problem(503, "We couldn’t check the latest booking. Please try again shortly.");
   }

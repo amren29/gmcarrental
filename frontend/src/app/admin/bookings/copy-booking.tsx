@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight, MessageCircle, X } from "lucide-react";
-import { type MessageOptions, type MessageKind } from "@/lib/payment-request";
+import { paymentRequestPath, type MessageOptions, type MessageKind } from "@/lib/payment-request";
 import { formatSen, parseSen } from "@/lib/payments";
 import { dayLabel } from "@/lib/format-trip";
 import { Attachment } from "./whatsapp-attachment";
@@ -18,9 +18,7 @@ function SharingForm({ options }: { options: MessageOptions }) {
   const valid = sen !== null && sen <= summary.balance;
   const setup = hasQR || transfer !== null;
   const requestUrl = kind === "request" && canRequest && valid && number && transfer && !busy
-    ? "/admin/bookings/whatsapp?" + new URLSearchParams({
-      reference, document: "request", amount: amount.trim(), version: options.version,
-    })
+    ? paymentRequestPath(options, amount, "text")
     : undefined;
   const field = "mt-1.5 h-11 w-full rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
   return (
@@ -66,7 +64,7 @@ function SharingForm({ options }: { options: MessageOptions }) {
           </div>
           {setup ? <div className="border-l-2 border-[#8abd74] pl-3 text-xs leading-relaxed wrap-anywhere">
             {transfer && <p>{transfer.bank} · {transfer.holder} · {transfer.account}</p>}
-            {hasQR && !valid && <p>Enter an amount to share your merchant QR as a payment image.</p>}
+            {hasQR && !valid && <p>Enter an amount to prepare your QR and booking details.</p>}
             <a href="/admin/payments/setup" className="font-bold underline underline-offset-2">
               {hasQR ? "Payment setup" : "Add a payment QR"}
             </a>
@@ -76,15 +74,17 @@ function SharingForm({ options }: { options: MessageOptions }) {
           </div>}
           {hasQR && valid && <Attachment key={"qr-" + amount} options={options} kind="request"
             media="qr" amount={amount} disabled={busy} onBusy={setBusy} />}
-          {transfer && number && <div>
+          {hasQR && requestUrl && <a href={requestUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center justify-center gap-1 text-xs font-bold hover:underline">
+            Open bank details in WhatsApp without QR <ArrowUpRight size={14} aria-hidden="true" />
+          </a>}
+          {!hasQR && transfer && number && <div>
             <a href={requestUrl} target="_blank" rel="noopener noreferrer" aria-disabled={!requestUrl}
-              className={"inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-extrabold aria-disabled:cursor-not-allowed aria-disabled:bg-[#dce8e1] aria-disabled:text-[#52695f] " +
-                (hasQR ? "border border-[#bfd2c8] hover:bg-[#edf4ef]" : "bg-[#146544] text-white hover:bg-[#105137]")}>
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#146544] px-4 font-extrabold text-white hover:bg-[#105137] aria-disabled:cursor-not-allowed aria-disabled:bg-[#dce8e1] aria-disabled:text-[#52695f]">
               <MessageCircle size={18} aria-hidden="true" /> Request payment <ArrowUpRight size={15} aria-hidden="true" />
             </a>
             <p className="mt-2 text-xs leading-relaxed text-[#52695f]">
-              {hasQR ? "Opens the customer’s chat with a text draft. Paste the QR image in WhatsApp before sending." :
-                "Opens the customer’s WhatsApp chat with the booking, amount and bank details. Review the message and tap Send."}
+              Opens the customer’s WhatsApp chat with the booking, amount and bank details. Review the message and tap Send.
             </p>
           </div>}
         </>}

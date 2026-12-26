@@ -63,6 +63,8 @@ test("a WhatsApp payment draft uses the booking phone, trip and bank without a P
     assert.ok(text.includes(part), part);
   }
   assert.doesNotMatch(text, /Private booking memo|private@example|stub-only-token|attached|\/admin\//i);
+  await assert.rejects(paymentDraft(db, { ...input, media: "qr" }), { status: 409 });
+  await assert.rejects(paymentDraft(db, { ...input, media: "file" }), { status: 400 });
   const full = await paymentDraft(db, { ...input, amount: (options.booking.summary.balance / 100).toFixed(2) });
   assert.match(full.text, /Rental balance after payment · RM 0.00/);
   assert.deepEqual(await readPayments(db, reference), before);
@@ -122,10 +124,15 @@ test("QR-only requests prepare a private PNG with a standalone caption and leave
   assert.match(text, /QR/);
   assert.match(text, /RM 40\.50/);
   assert.doesNotMatch(text, /Account number|Private booking memo|private@example|PDF/i);
+  const draft = { reference, version: options.version, amount: input.amount, media: "qr" };
+  assert.deepEqual(await paymentDraft(db, draft), { number: "60120004444", text });
+  await assert.rejects(paymentDraft(db, { ...draft, number: "60120002222" }), { status: 400 });
+  await assert.rejects(paymentDraft(db, { ...draft, amount: "0" }), { status: 400 });
   for (const changes of [{ amount: "0" }, { amount: "999999" }, { kind: "receipt" }, { qr: "not-allowed" }]) {
     await assert.rejects(prepareQR(db, { ...input, ...changes }), { status: 400 });
   }
   await db.execute("UPDATE payment_settings SET qr=NULL,revision=revision+1 WHERE id=1");
+  await assert.rejects(paymentDraft(db, draft), { status: 409 });
   await assert.rejects(prepareQR(db, input), { status: 409 });
   assert.deepEqual(await readPayments(db, reference), before);
   assert.deepEqual(await states(), []);

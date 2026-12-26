@@ -16,6 +16,7 @@ const draftInput = z.strictObject({
   reference: referenceSchema, version: z.string().regex(/^[a-f0-9]{64}$/),
   amount: z.string().min(1).max(16),
 });
+const chatInput = draftInput.extend({ media: z.literal("qr").optional() });
 const preparation = draftInput.extend({
   kind: z.enum(["request", "receipt", "invoice"]), amount: z.string().max(16).default(""),
 });
@@ -62,14 +63,15 @@ function requestAmount({ booking }: MessageOptions, input: string) {
 
 // Recheck the payment destination and quote at click time. No document or send is created.
 export async function paymentDraft(db: Client, input: unknown) {
-  const parsed = draftInput.safeParse(input);
+  const parsed = chatInput.safeParse(input);
   if (!parsed.success) throw new RequestError(400, "Choose a booking and payment amount.");
-  const { reference, version, amount } = parsed.data;
+  const { reference, version, amount, media } = parsed.data;
   const options = await messageOptions(db, reference);
   if (options.version !== version) throw stale();
   if (!options.number) throw new RequestError(422, "Check the customer’s WhatsApp number.");
-  const text = transferText(options, requestAmount(options, amount));
-  if (!text) throw new RequestError(409, "Save a bank account in Payment setup to request payment by text.");
+  const text = transferText(options, requestAmount(options, amount), media);
+  if (!text) throw new RequestError(409, media === "qr" ? "Upload a merchant QR in Payment setup first." :
+    "Save a bank account in Payment setup to request payment by text.");
   return { number: options.number, text };
 }
 
