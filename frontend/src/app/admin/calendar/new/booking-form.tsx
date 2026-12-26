@@ -153,7 +153,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
         </>}
       </fieldset>
 
-      {showBooking && <aside className={panel + " lg:sticky lg:top-5"}>
+      {showBooking && <aside className={panel + " booking-review"}>
         <h2 className="text-xl font-extrabold tracking-tight">Booking summary</h2>
         {car && quote && amount !== undefined && securityDeposit !== undefined ? (
           <>
@@ -178,7 +178,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
                 </label>
               </div>
               <p className="mt-2 text-xs font-medium leading-5 text-[#52695f]">
-                Enter the agreed rental for the full trip before extras. Leave blank to use the listed rates.
+                Enter the trip price before extras. Leave blank for listed rates.
               </p>
             </fieldset>
             <dl aria-live="polite" className="totals tabular-nums">
@@ -195,7 +195,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
           </div>
         )}
         <p className="mt-5 text-sm leading-relaxed text-[#52695f]">
-          Confirming reserves this car immediately. No message will be sent and no payment will be taken.
+          Confirming reserves the car now. No message or payment is sent.
         </p>
         {message && <p role="alert" className="field-error">{message}</p>}
         <button type="submit" className="action lime mt-5 w-full" disabled={!car || saving}>

@@ -99,8 +99,11 @@ test("a WhatsApp booking reserves the car immediately, rejects a competing booki
     // Two tabs have each checked availability before either booking is saved.
     const otherTab = await staff.context().newPage();
     await otherTab.goto(staff.url());
+    await staff.setViewportSize({ width: 1366, height: 720 });
     await prepareBooking(staff, trip, "Calendar Renter");
     await prepareBooking(otherTab, trip, "Competing Renter");
+    await staff.getByLabel("Full name").scrollIntoViewIfNeeded();
+    await expect(staff.getByRole("button", { name: "Confirm booking" })).toBeInViewport({ ratio: 1 });
     await staff.getByRole("button", { name: "Confirm booking" }).click();
     await expect(staff).toHaveURL(/\/admin\/bookings\?.*reference=GM-[A-F0-9]{12}/);
     const reference = new URL(staff.url()).searchParams.get("reference")!;
