@@ -19,6 +19,13 @@ const clearButton = "min-h-10 text-xs font-bold text-red-800 underline underline
 const emptyBank = { bank: "", holder: "", account: "" };
 const uncertain = "We couldn’t verify the save. Refresh the details before making another change.";
 
+function missingBankField(bank: typeof emptyBank, number: string) {
+  if (!bank.bank.trim()) return { id: "bank-name", message: "Enter the bank name." };
+  if (!bank.holder.trim()) return { id: "account-holder", message: "Enter the account holder’s name." };
+  if (!/^\d{6,24}$/.test(number)) return { id: "account-number", message: "Enter an account number with 6–24 digits." };
+  return null;
+}
+
 function isSettings(value: unknown): value is Settings {
   if (!value || typeof value !== "object") return false;
   const data = value as Partial<Settings>;
@@ -37,20 +44,28 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   const [error, setError] = useState("");
   const [phase, setPhase] = useState<"idle" | "saving" | "saved" | "stale">("idle");
   const password = useRef<HTMLInputElement>(null);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const preview = qr === "keep" ? saved.qr : qr === "remove" ? null : qr.url;
   const number = bank.account.replace(/[\s-]/g, "");
   const hasBank = !!(bank.bank.trim() || bank.holder.trim() || bank.account.trim());
-  const validBank = !hasBank || !!(bank.bank.trim() && bank.holder.trim() && /^\d{6,24}$/.test(number));
+  const missing = hasBank ? missingBankField(bank, number) : null;
   const clearing = !hasBank && !preview && !!(saved.bank || saved.qr);
   const locked = phase === "saving" || phase === "stale";
-  const canVerify = validBank && !imageError && (preview ? ready === preview : hasBank || clearing);
+  const empty = !hasBank && !preview && !clearing;
+  const guidance = imageError || (missing
+    ? missing.message + (preview ? " For QR only, clear all three bank fields." : "")
+    : empty ? "Add a bank account or upload a merchant QR before you can verify and save."
+    : preview && ready !== preview ? "Waiting for the merchant QR preview to load."
+    : "");
+  const canVerify = !guidance;
 
   useEffect(() => () => {
     if (typeof qr !== "string") URL.revokeObjectURL(qr.url);
   }, [qr]);
 
   function changed() {
+    if (password.current) password.current.value = "";
     setVerified(false);
     setError("");
     setPhase("idle");
@@ -132,21 +147,21 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             <p className="mt-1 leading-relaxed text-[#52695f]">Complete all three fields or leave them blank for QR only.</p>
             <div className="mt-4 grid min-w-0 gap-4 font-bold">
               <label>Bank name
-                <input className={field} maxLength={60} required={hasBank} value={bank.bank}
+                <input id="bank-name" className={field + " scroll-mt-28"} maxLength={60} required={hasBank} value={bank.bank}
                   onChange={e => { changed(); setBank({ ...bank, bank: e.target.value }); }} />
               </label>
               <label>Account holder
-                <input className={field} maxLength={100} required={hasBank} value={bank.holder}
+                <input id="account-holder" className={field + " scroll-mt-28"} maxLength={100} required={hasBank} value={bank.holder}
                   onChange={e => { changed(); setBank({ ...bank, holder: e.target.value }); }} />
               </label>
               <label>Account number
-                <input type="text" inputMode="numeric" required={hasBank} className={field + " tabular-nums"}
+                <input id="account-number" type="text" inputMode="numeric" required={hasBank} className={field + " scroll-mt-28 tabular-nums"}
                   value={bank.account} aria-describedby="account-help"
                   onChange={e => { changed(); setBank({ ...bank, account: e.target.value }); }} />
               </label>
             </div>
             <p id="account-help" className="mt-2 text-xs leading-5 text-[#52695f]">Use 6–24 digits. Spaces and hyphens are removed when saved.</p>
-            {!validBank && <p className="mt-2 text-sm font-semibold text-amber-900">Enter a bank name, holder and valid account number, or clear all three.</p>}
+            {missing && <p className="mt-2 text-sm font-semibold text-amber-900">{missing.message}</p>}
           </section>
 
           <section className={panel}>
@@ -157,7 +172,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             <p className="mt-1 leading-relaxed text-[#52695f]">Use one clear, tested merchant QR screenshot. Include the whole code and its white border. PNG or JPEG, up to 3 MiB.</p>
             <label className="mt-4 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#95b1a4] bg-[#f4f7f5] px-3 font-bold hover:bg-[#edf4ef] focus-within:outline-2 focus-within:outline-[#41936d]">
               <Upload size={17} aria-hidden="true" /> {preview ? "Replace QR" : "Upload QR"}
-              <input type="file" aria-label="Merchant QR" accept="image/png,image/jpeg" className="sr-only" onChange={event => {
+              <input ref={uploadInput} type="file" aria-label="Merchant QR" accept="image/png,image/jpeg" className="sr-only" onChange={event => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
                 if (file) upload(file);
@@ -190,7 +205,9 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 onError={() => { setVerified(false); setImageError("This image couldn’t be displayed. Choose a different PNG or JPEG."); }} />
             </div>
           )}
-          {!hasBank && !preview && <p className="mt-3 leading-relaxed text-[#c8d7d0]">No bank or QR details selected.</p>}
+          {!hasBank && !preview && <p className="mt-3 leading-relaxed text-[#c8d7d0]">{clearing
+            ? "All payment methods will be removed when you save."
+            : "Your payment details will appear here when you add a bank account or upload a merchant QR."}</p>}
           <p className="mt-5 border-t border-white/20 pt-4 text-xs leading-5 text-[#d5e3dc]">
             Check the recipient and account digits. Scan the approved QR in your banking app and verify the merchant name before saving. No payment is needed.
           </p>
@@ -200,20 +217,44 @@ export function SettingsForm({ initial }: { initial: Settings }) {
 
         <section className={panel + " lg:col-span-2"}>
           <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight"><ShieldCheck size={20} aria-hidden="true" /> Verify changes</h2>
-          <p className="mt-2 text-[#52695f]">Use your staff password only. Never enter a banking password, PIN or card details.</p>
+          <div id="payment-setup-guidance" aria-live="polite" className={"mt-3 rounded-xl p-4 leading-relaxed " +
+            (guidance ? "bg-amber-50 text-amber-950" : "bg-[#f0f6f2] text-[#204c38]")}>
+            {guidance ? <>
+              <p className="font-bold">{guidance}</p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-bold">
+                {!imageError && (empty || missing) && <a href={"#" + (missing?.id ?? "bank-name")}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3 shadow-sm underline-offset-4 hover:underline">
+                  <Landmark size={16} aria-hidden="true" /> {missing ? "Complete bank details" : "Add bank details"}
+                </a>}
+                {(empty || imageError) && <button type="button" onClick={() => uploadInput.current?.click()}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3 shadow-sm underline-offset-4 hover:underline">
+                  <QrCode size={16} aria-hidden="true" /> {imageError ? "Choose another image" : "Choose QR image"}
+                </button>}
+                {imageError && <button type="button" onClick={() => selectQR("keep")} className="min-h-10 underline">
+                  {saved.qr ? "Use saved QR" : "Discard failed upload"}
+                </button>}
+                {!imageError && missing && preview && <button type="button" onClick={() => { changed(); setBank(emptyBank); }}
+                  className="min-h-10 underline">Clear bank fields and use QR only</button>}
+              </div>
+            </> : <p>{clearing ? "Confirm removal with your staff sign-in password." :
+              "Check the recipient preview, tick the box and enter the same password you use to sign in to GM Car Rental admin."}</p>}
+          </div>
+          <p className="mt-3 text-xs text-[#52695f]">Never enter a banking password, PIN or card details.</p>
           {clearing && <p role="alert" className="mt-4 rounded-xl bg-amber-100 p-3 font-bold text-amber-950">Saving will remove all saved bank and QR details.</p>}
           <div className="mt-4 grid min-w-0 items-end gap-4 sm:grid-cols-2">
-            <label className="min-w-0 font-bold">Staff password
-              <input ref={password} type="password" required autoComplete="current-password" className={field} />
-            </label>
             <label className="flex min-h-11 items-center gap-2.5 font-bold">
               <input type="checkbox" required checked={verified} disabled={!canVerify}
+                aria-describedby="payment-setup-guidance"
                 onChange={event => setVerified(event.target.checked)} className="size-5 shrink-0 accent-[#102e26]" />
-              I verified these payment details
+              {clearing ? "I want to remove all payment details" : "I verified these payment details"}
+            </label>
+            <label className="min-w-0 font-bold">Staff password
+              <input ref={password} type="password" required disabled={!canVerify} aria-describedby="payment-setup-guidance"
+                autoComplete="current-password" className={field + " disabled:bg-[#f4f7f5]"} />
             </label>
           </div>
-          <button type="submit" disabled={!canVerify || !verified || locked}
-            className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48] sm:w-auto">
+          <button type="submit" disabled={!canVerify || !verified || locked} aria-describedby="payment-setup-guidance"
+            className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48] disabled:cursor-not-allowed disabled:bg-[#e2ebe5] disabled:text-[#53685e] sm:w-auto">
             {phase === "saving" ? "Saving…" : "Save payment details"}
           </button>
         </section>

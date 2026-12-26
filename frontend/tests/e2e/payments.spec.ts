@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { defaultTrip } from "../../src/lib/rental";
 import { closeWhatsApp, inspectDraft, openWhatsApp } from "./whatsapp";
 
@@ -25,22 +26,74 @@ async function setupTestBank(page: Page) {
   const save = page.getByRole("button", { name: "Save payment details" });
   const account = page.getByLabel("Account number");
   const password = page.getByLabel("Staff password");
+  const guidance = page.locator("#payment-setup-guidance");
+  const upload = page.getByLabel("Merchant QR", { exact: true });
+  const preview = page.getByRole("img", { name: "Merchant QR preview" });
+  // Exercise image decoding without using real merchant or banking information.
+  const qr = {
+    name: "test-merchant.png", mimeType: "image/png",
+    buffer: await sharp({ create: { width: 256, height: 256, channels: 3, background: "#102e26" } }).png().toBuffer(),
+  };
+
+  await expect(verify).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await expect(guidance).toBeVisible();
+  await expect(guidance).toContainText(/bank/i);
+  await expect(guidance).toContainText(/QR/i);
+  await expect(password).toBeDisabled();
+  await guidance.getByRole("link", { name: "Add bank details" }).click();
+  await expect(page.getByLabel("Bank name")).toBeFocused();
+  const chooser = page.waitForEvent("filechooser");
+  await guidance.getByRole("button", { name: "Choose QR image" }).click();
+  await (await chooser).setFiles(qr);
+  await expect(preview).toBeVisible();
+  await expect(verify).toBeEnabled();
+  await expect(password).toBeEnabled();
+  await verify.check();
+  await expect(verify).toBeChecked();
+  await page.getByRole("button", { name: "Remove QR" }).click();
+  await expect(verify).not.toBeChecked();
+  await expect(verify).toBeDisabled();
+
   await page.getByLabel("Bank name").fill("Local Test Bank");
   await page.getByLabel("Account holder").fill("Test Fleet Only");
   await expect(verify).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await expect(guidance).toBeVisible();
+  await expect(guidance).toContainText(/account number/i);
   await account.fill("0000 0000 00");
+  await expect(password).toBeEnabled();
+  await password.fill("temporary-input");
   await verify.check();
   await account.fill("0000-0000-01");
+  await expect(password).toHaveValue("");
   await expect(verify).not.toBeChecked();
   await expect(save).toBeDisabled();
+
+  await verify.check();
+  await upload.setInputFiles({ name: "invalid.txt", mimeType: "text/plain", buffer: Buffer.from("not a QR") });
+  await expect(verify).not.toBeChecked();
+  await expect(verify).toBeDisabled();
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Reset upload" }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(verify).toBeEnabled();
+  await expect(account).toHaveValue("0000-0000-01");
+
+  await upload.setInputFiles(qr);
+  await expect(preview).toBeVisible();
   await password.fill(process.env.GM_E2E_PASSWORD!);
   await verify.check();
+  await expect(save).toBeEnabled();
   await save.click();
   await expect(page.getByRole("status").filter({ hasText: "Payment details saved." })).toBeVisible();
   await expect(password).toHaveValue("");
   await expect(verify).not.toBeChecked();
   await page.reload();
   await expect(account).toHaveValue("0000000001");
+  await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(preview).toBeVisible();
+  await expect(verify).toBeEnabled();
 }
 
 async function checkDepositRequest(page: Page, reference: string) {
