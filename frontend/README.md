@@ -32,6 +32,10 @@ The connection creates tables and the availability index on first use. When remo
 
 ## Catalogue and availability
 
+- Open **Calendar** for a seven-day or monthly view in Sabah time. Free days start a booking with the car and date selected. Open a day with activity for exact hours, blocked periods or booking details. Pending requests have no hold. **Check availability** filters by both locations and exact times.
+- For rentals agreed through WhatsApp, phone or in person, choose **Add booking**. Enter customer and trip details. Leave the amount and deposit blank for catalogue values or enter the agreed whole-ringgit amounts for that trip. Extras are added to the agreed rental. **Confirm booking** immediately reserves the car and generates a reference. **Copy for WhatsApp** copies a confirmation without notes or customer contact information. Staff send the message themselves.
+- Use **Manage booking → Cancel booking** before handover to release the dates. Use the usual check-out and check-in controls to record actual handovers.
+
 - Open **Fleet → Add car** or **Edit** in the staff area. Set the daily rate and deposit in whole ringgit. Weekly and monthly rates default to seven and thirty daily rates when left blank. The estimator uses the lowest applicable combination. Earlier requests keep their quoted prices.
 - Upload up to four JPG, PNG or WebP images per car, up to 15 MB each. The first photo is the cover. Staff can reorder and remove images. Uploads are resized and re-encoded without camera metadata. Keep the originals separately.
 - Turn off **Show on website** to hide a car from new searches and requests. Existing bookings and handovers remain accessible. Use a temporary block for servicing.

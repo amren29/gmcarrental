@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Inbox, Mail, Phone, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Inbox, Mail, Phone, Plus, RefreshCw, Search } from "lucide-react";
 import { updateStatus } from "@/lib/server/actions";
 import { listRequests, type StaffRequest } from "@/lib/server/requests";
 import { requireStaff } from "@/lib/server/staff";
 import { formatCurrency } from "@/lib/utils";
 import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./handover";
 import { StaffHeader } from "./staff-header";
+import { CopyBooking } from "./copy-booking";
+import { dayLabel, timeLabel } from "@/lib/format-trip";
 
 export const metadata = {
   title: "Rental requests",
@@ -40,6 +42,21 @@ function inboxUrl(filter: Filter, page = 1, reference = "") {
   return `/admin/bookings?${query}`;
 }
 
+// Nothing is sent automatically. Keep internal notes and contact information out of the text.
+function confirmationText(item: StaffRequest) {
+  const { trip, quote } = item;
+  return [
+    "Your GM Car Rental booking is confirmed.",
+    item.reference + " · " + item.vehicleName,
+    "Pick-up · " + dayLabel(trip.pickupDate) + " at " + timeLabel(trip.pickupTime) + " · " + item.pickupLocation,
+    "Return · " + dayLabel(trip.returnDate) + " at " + timeLabel(trip.returnTime) + " · " + item.returnLocation,
+    "All times are local to Sabah.",
+    ...(item.extras.length ? ["Extras · " + item.extras.join(", ")] : []),
+    "Rental including extras · " + formatCurrency(quote.total),
+    "Separate deposit · " + formatCurrency(quote.deposit),
+  ].join("\n");
+}
+
 function TripStop({ label, location, date, time }: {
   label: string; location: string; date: string; time: string;
 }) {
@@ -68,6 +85,7 @@ function RequestCard({ item, filter, page, reference, now }: {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#e5ece7] pb-4">
         <h2 id={item.reference} className="font-mono font-bold">{item.reference}</h2>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusStyle[status]}`}>{status}</span>
+        {item.source && <span className="rounded-full bg-[#edf4ef] px-3 py-1 text-xs font-bold">{item.source}</span>}
         {status === "active" && pastReturn && <strong className="text-red-800">Return overdue</strong>}
         {status === "confirmed" && !beforePickup && (
           <strong className="text-amber-900">{pastReturn ? "Missed pick-up" : "Pick-up due"}</strong>
@@ -97,18 +115,25 @@ function RequestCard({ item, filter, page, reference, now }: {
           {item.extras.length > 0 && <p className="mt-3"><strong>Extras</strong> · {item.extras.join(", ")}</p>}
         </div>
         <dl className="space-y-1 tabular-nums md:col-span-2 lg:col-span-1">
-          <div className="flex justify-between gap-3 text-base font-bold"><dt>Estimate</dt><dd>{formatCurrency(quote.total)}</dd></div>
-          <div className="flex justify-between gap-3"><dt>Rental</dt><dd>{formatCurrency(quote.rental)}</dd></div>
+          <div className="flex justify-between gap-3 text-base font-bold"><dt>{item.source ? "Total" : "Estimate"}</dt><dd>{formatCurrency(quote.total)}</dd></div>
+          <div className="flex justify-between gap-3"><dt>{item.agreedRental ? "Agreed rental" : "Rental"}</dt><dd>{formatCurrency(quote.rental)}</dd></div>
           <div className="flex justify-between gap-3"><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>
           <div className="flex justify-between gap-3 border-t border-[#e5ece7] pt-1 text-[#52695f]"><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
         </dl>
       </div>
       {item.notes && (
         <div className="mt-4 rounded-xl bg-[#f5f8f6] p-4">
-          <h3 className="mb-1 font-semibold">Customer notes</h3>
+          <h3 className="mb-1 font-semibold">{item.source ? "Staff notes" : "Customer notes"}</h3>
           <p className="whitespace-pre-wrap">{item.notes}</p>
         </div>
       )}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <Link className="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline"
+          href={"/admin/calendar?" + new URLSearchParams({ date: trip.pickupDate, vehicleId: item.vehicleId })}>
+          <CalendarDays size={16} /> View on calendar
+        </Link>
+        {status === "confirmed" && !pastReturn && <CopyBooking text={confirmationText(item)} />}
+      </div>
       <HandoverHistory item={item} />
       {((status === "confirmed" && !pastReturn) || status === "active") && (
         <HandoverForm key={status} context={context} item={item} early={beforePickup} />
@@ -159,6 +184,9 @@ export default async function AdminBookingsPage({
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Rental requests</h1>
+          <Link href="/admin/calendar/new" className="ml-auto flex min-h-11 items-center gap-2 rounded-xl bg-[#d3fa62] px-4 text-sm font-bold hover:bg-[#c4ed48]">
+            <Plus size={17} /> Add booking
+          </Link>
           <form action="/admin/bookings" method="get">
             <input type="hidden" name="status" value={filter} />
             <input type="hidden" name="page" value={page} />
@@ -202,6 +230,11 @@ export default async function AdminBookingsPage({
             {reference && <Link href={inboxUrl(filter)} className="py-2 text-sm underline">Clear</Link>}
           </form>
         </div>
+        {params.notice === "manual" && reference && result?.items[0]?.source && result.items[0].status === "confirmed" && (
+          <p role="status" className="mb-4 rounded-xl bg-emerald-100 p-4 text-sm font-semibold text-emerald-950">
+            Booking confirmed. The car is reserved. Copy the confirmation below to share it with your customer.
+          </p>
+        )}
         {notice && (
           <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
             {notice}

@@ -5,7 +5,7 @@ import { checkLimit } from "./security";
 const maxBytes = 12_000;
 const tooLarge = () => new RequestError(413, "Please shorten your request.");
 
-async function readJson(request: Request) {
+export async function readJson(request: Request) {
   const { headers, body } = request;
   const origin = headers.get("origin");
   const site = headers.get("sec-fetch-site");

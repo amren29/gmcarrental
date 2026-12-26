@@ -15,6 +15,9 @@ export class RequestError extends Error {
 export type Status = "pending" | "confirmed" | "declined" | "cancelled" | "active" | "returned";
 export type Handover = { at: string; odometer: number; fuel: number; notes: string };
 export type StaffRequest = {
+  source?: string;
+  agreedRental?: boolean;
+  agreedDeposit?: boolean;
   reference: string;
   vehicleId: string;
   status: Status;
@@ -75,24 +78,49 @@ const requestSchema = z.strictObject({
   }),
 });
 
+const manualSchema = z.strictObject({
+  ...requestSchema.shape,
+  revision: z.number().int().nonnegative(),
+  source: z.enum(["WhatsApp", "Phone", "Walk-in", "Other"]),
+  rentalOverride: z.number().int().min(0).max(9_999_999).optional(),
+  depositOverride: z.number().int().min(0).max(999_999).optional(),
+});
+
 export async function addRequest(db: Client, body: unknown) {
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
     throw new RequestError(400, "Check your name, phone number, email and trip details.");
   }
-  const { requestId, name, phone, email, notes, trip, vehicleId, addOnIds } = parsed.data;
+  return saveRequest(db, parsed.data);
+}
+
+// Called exclusively from the authenticated staff route. Public requests can
+// never supply a source, a price override or a confirmed status.
+export async function addManualBooking(db: Client, body: unknown) {
+  const parsed = manualSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new RequestError(400, "Check the customer, trip details and agreed amounts.");
+  }
+  return saveRequest(db, parsed.data);
+}
+
+async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.infer<typeof manualSchema>) {
+  const manual = "source" in data ? data : null;
+  const { requestId, name, phone, email, notes, trip, vehicleId, addOnIds } = data;
   const invalid = validateTrip(trip);
   if (invalid) throw new RequestError(400, invalid);
   const vehicle = await getCar(db, vehicleId);
-  const fingerprint = digest(JSON.stringify(parsed.data)).toString("hex");
-  const changed = new RequestError(409, "This listing changed. Refresh the estimate and review the price before sending.");
+  const fingerprint = digest(JSON.stringify(data)).toString("hex");
+  const changed = new RequestError(409, manual
+    ? "This listing changed. Refresh the page and review the rates before confirming."
+    : "This listing changed. Refresh the estimate and review the price before sending.");
   const findRequest = {
     sql: `SELECT r.reference, ${effectiveStatus} AS status, r.fingerprint FROM ${requestJoin}
           WHERE r.request_id = ?`,
     args: [requestId],
   };
   // A retry after a lost response must return the original receipt, even after a rate edit.
-  if (vehicle && vehicle.revision !== (parsed.data.revision ?? 0)) {
+  if (vehicle && vehicle.revision !== (data.revision ?? 0)) {
     const { rows } = await db.execute(findRequest);
     if (rows[0]?.fingerprint === fingerprint) {
       return { reference: String(rows[0].reference), status: rows[0].status as Status };
@@ -106,12 +134,23 @@ export async function addRequest(db: Client, body: unknown) {
   if (extras.length !== addOnIds.length) throw new RequestError(400, "Check your selected extras.");
 
   // Keep a snapshot of the submitted quote even when the catalogue changes.
+  const quote = estimate(vehicle, trip, addOnIds);
+  if (manual) {
+    quote.rental = manual.rentalOverride ?? quote.rental;
+    quote.deposit = manual.depositOverride ?? quote.deposit;
+    quote.total = quote.rental + quote.extras;
+  }
   const details = {
     name, phone, email, notes, trip, extras,
+    ...(manual && {
+      source: manual.source,
+      agreedRental: manual.rentalOverride !== undefined,
+      agreedDeposit: manual.depositOverride !== undefined,
+    }),
     vehicleName: `${vehicle.brand} ${vehicle.model}`,
     pickupLocation: LOCATIONS.find(item => item.id === trip.pickup)!.name,
     returnLocation: LOCATIONS.find(item => item.id === trip.return)!.name,
-    quote: estimate(vehicle, trip, addOnIds),
+    quote,
   };
   const reference = "GM-" + randomBytes(6).toString("hex").toUpperCase();
   const [start, end] = tripRange(trip);
@@ -119,15 +158,16 @@ export async function addRequest(db: Client, body: unknown) {
   const [, result] = await db.batch([
     {
       sql: `INSERT INTO rental_requests
-              (reference, request_id, fingerprint, vehicle_id, starts, ends, details, created_at, updated_at)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+              (reference, request_id, fingerprint, vehicle_id, starts, ends, details, created_at, updated_at, status)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE EXISTS (SELECT 1 FROM fleet_cars WHERE id = ? AND revision = ?)
+              AND ? > ${malaysiaNow}
               AND NOT EXISTS (
               SELECT 1 FROM (${busyPeriods}) WHERE vehicle_id = ?
               AND starts < ? AND (ends IS NULL OR ends > ?)
             ) ON CONFLICT(request_id) DO NOTHING`,
       args: [reference, requestId, fingerprint, vehicleId, start, end, JSON.stringify(details),
-        now, now, vehicleId, vehicle.revision, vehicleId, end, start],
+        now, now, manual ? "confirmed" : "pending", vehicleId, vehicle.revision, start, vehicleId, end, start],
     },
     findRequest,
   ], "write");

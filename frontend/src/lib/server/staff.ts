@@ -5,12 +5,16 @@ import { validSession } from "./security";
 
 export const sessionCookie = "gm_staff";
 
-export async function requireStaff() {
+export async function signedIn() {
   const token = (await cookies()).get(sessionCookie)?.value;
-  if (!token) redirect("/admin/login");
+  if (!token) return false;
+  return validSession(await database(), token, staffPassword());
+}
+
+export async function requireStaff() {
   let valid: boolean;
   try {
-    valid = await validSession(await database(), token, staffPassword());
+    valid = await signedIn();
   } catch {
     redirect("/admin/login?error=offline");
   }
