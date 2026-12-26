@@ -11,10 +11,12 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const staffPreview = process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_GIT_COMMIT_REF === "sabah-admin-preview";
   return (
     <html lang="en-MY">
       <body className="min-h-screen flex flex-col">
-        <ConditionalLayout>{children}</ConditionalLayout>
+        <ConditionalLayout staffPreview={staffPreview}>{children}</ConditionalLayout>
       </body>
     </html>
   );
