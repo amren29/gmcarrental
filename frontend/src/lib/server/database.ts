@@ -2,9 +2,23 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient, type Client } from "@libsql/client";
+import { VEHICLES } from "../catalogue";
 
 export async function initialize(db: Client) {
   await db.batch([
+    `CREATE TABLE IF NOT EXISTS fleet_cars (
+      id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 0,
+      details TEXT NOT NULL, last_edit TEXT
+    )`,
+    `CREATE TABLE IF NOT EXISTS fleet_photos (
+      id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL REFERENCES fleet_cars(id), data BLOB NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS photo_owner ON fleet_photos(vehicle_id)",
+    // Preserve the original vehicle IDs referenced by earlier rentals. Never overwrite staff edits.
+    {
+      sql: `INSERT OR IGNORE INTO fleet_cars (id, details) VALUES ${VEHICLES.map(() => "(?, ?)").join(", ")}`,
+      args: VEHICLES.flatMap(car => [car.id, JSON.stringify(car)]),
+    },
     `CREATE TABLE IF NOT EXISTS rental_requests (
       reference TEXT PRIMARY KEY,
       request_id TEXT UNIQUE NOT NULL,

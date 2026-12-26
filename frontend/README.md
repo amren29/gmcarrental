@@ -32,7 +32,10 @@ The connection creates tables and the availability index on first use. When remo
 
 ## Catalogue and availability
 
-- Edit `src/lib/catalogue.ts`. Add a local image under `public/fleet/` and use its public path in `images[0]`. Homepage picks are listed in `src/app/page.tsx`. The current default is KKIA, location 5, in `src/lib/rental.ts` and `src/lib/format-trip.ts`.
+- Open **Fleet → Add car** or **Edit** in the staff area. Set the daily rate and deposit in whole ringgit. Weekly and monthly rates default to seven and thirty daily rates when left blank. The estimator uses the lowest applicable combination. Earlier requests keep their quoted prices.
+- Upload up to four JPG, PNG or WebP images per car, up to 15 MB each. The first photo is the cover. Staff can reorder and remove images. Uploads are resized and re-encoded without camera metadata. Keep the originals separately.
+- Turn off **Show on website** to hide a car from new searches and requests. Existing bookings and handovers remain accessible. Use a temporary block for servicing.
+- Database initialization seeds the sample listings in `src/lib/catalogue.ts` once per ID. Staff edits and the compressed photos persist in the same database as bookings. Include the full database in backups. Pickup points and extras are still configured in that file.
 - The same vehicles must serve both ends of a trip. Opening hours use local time and accept a format such as `8:00 AM - 6:00 PM`. The current choices use 30-minute intervals.
 - Estimates count each started 24 hours and combine complete 7-day and 30-day rates with remaining days. Extras are per rental day. The deposit is shown separately. Staff verify the final price manually.
 - Requests preserve a snapshot of the quote and selected extras. Pending requests can be withdrawn. Confirmed rentals, cars out with customers and staff blocks affect availability. An overdue car remains unavailable until checked in. One vehicle ID represents one car. Two rentals may meet exactly at a return time. There is no turnaround buffer.

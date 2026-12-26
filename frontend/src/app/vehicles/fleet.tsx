@@ -10,8 +10,8 @@ import { categories } from "@/lib/format-trip";
 import { Compare } from "./compare";
 import type { Vehicle } from "@/types";
 
-export function Fleet({ vehicles, trip, savedOnly, category }: {
-  vehicles: Vehicle[]; trip: Trip; savedOnly: boolean; category: string;
+export function Fleet({ vehicles, trip, savedOnly, category, emptyFleet }: {
+  vehicles: Vehicle[]; trip: Trip; savedOnly: boolean; category: string; emptyFleet: boolean;
 }) {
   const { saved } = useSaved();
   const [group, setGroup] = useState(category);
@@ -24,6 +24,12 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
   const [unlimited, setUnlimited] = useState(false);
   const [aircon, setAircon] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  if (emptyFleet) return (
+    <section className="wrap mt-10 rounded-2xl bg-[var(--soft)] px-6 py-14 text-center">
+      <h2 className="font-extrabold text-2xl mb-2">No cars currently listed</h2>
+      <p>Check back later for available cars and rates.</p>
+    </section>
+  );
   const refinements = [transmission, fuel, seats, budget, unlimited, aircon].filter(Boolean).length;
   const pool = savedOnly ? vehicles.filter(v => saved.includes(v.id)) : vehicles;
   const comparison = pool.filter(v => selected.includes(v.id));
@@ -80,7 +86,7 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
       </div>}
       <div className="flex flex-wrap gap-3 items-baseline justify-between my-6 text-sm text-[#586760]">
         <p role="status">{filtered.length} {filtered.length === 1 ? "car" : "cars"} for your trip</p>
-        <p>Sample rates and pickup points · Staff confirmation required</p>
+        <p>Estimated prices · Staff confirmation required</p>
       </div>
       <div className="car-grid">{filtered.map(vehicle => <VehicleCard key={vehicle.id} trip={trip} vehicle={vehicle}
         compare={{
@@ -92,6 +98,7 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
       {!filtered.length && <div className="text-center bg-[#f4f6f4] px-6 py-14 rounded-2xl">
         <h2 className="font-extrabold text-2xl mb-2">{savedOnly && !saved.length ? "No saved cars yet" : "No matching cars"}</h2>
         <p className="mb-6">{savedOnly && !saved.length ? "Use the heart on any car to save it on this device." :
+          savedOnly && !pool.length ? "Your saved cars aren’t available for this trip. Try different dates or pickup locations." :
           "Try other dates or pickup points, or adjust your filters."}</p>
         {pool.length ? <button onClick={reset} className="action dark">Clear filters</button> :
           <Link className="action dark" href={savedOnly ? "/vehicles?" + tripQuery(trip) : "/vehicles"}>Browse all cars</Link>}

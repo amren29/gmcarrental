@@ -1,17 +1,20 @@
 import Link from "next/link";
-import { CalendarDays, CalendarOff } from "lucide-react";
+import { CalendarDays, CalendarOff, Plus } from "lucide-react";
 import { StaffHeader } from "@/app/admin/bookings/staff-header";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
-import { VEHICLES } from "@/lib/catalogue";
 import { dayLabel, timeLabel } from "@/lib/format-trip";
 import { updateBlock } from "@/lib/server/block-actions";
 import { listBlocks } from "@/lib/server/blocks";
 import { database } from "@/lib/server/database";
+import { listFleet } from "@/lib/server/fleet";
 import { requireStaff } from "@/lib/server/staff";
+import { Inventory } from "./inventory";
 
 export const metadata = { title: "Fleet", robots: { index: false, follow: false } };
 
 const messages = new Map([
+  ["added", "Car added."],
+  ["saved", "Car saved."],
   ["blocked", "Vehicle blocked. Customers cannot request it during this period."],
   ["released", "Block released. Customers can request this car again for the released dates."],
   ["invalid", "Choose a vehicle, enter a reason and check both times. The end must be after the start and still in the future."],
@@ -31,8 +34,12 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   await requireStaff();
   const { notice } = await searchParams;
   const message = typeof notice === "string" ? messages.get(notice) : undefined;
-  const success = notice === "blocked" || notice === "released";
-  const blocks = await database().then(listBlocks).catch(() => null);
+  const success = notice === "blocked" || notice === "released" || notice === "added" || notice === "saved";
+  const connection = database();
+  const [cars, blocks] = await Promise.all([
+    connection.then(db => listFleet(db)).catch(() => null),
+    connection.then(listBlocks).catch(() => null),
+  ]);
   const serverTime = new Date();
   const now = new Date(serverTime.getTime() + 8 * 3_600_000).toISOString().slice(0, 16);
 
@@ -42,25 +49,38 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Fleet</h1>
-          <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2 text-sm font-bold hover:underline">
-            <CalendarDays size={17} /> View schedule
+          <Link href="/admin/vehicles/new" className="flex min-h-12 items-center gap-2 rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">
+            <Plus size={18} aria-hidden="true" /> Add car
           </Link>
         </div>
-        <p className="mt-2 mb-6 max-w-2xl text-sm leading-6 text-[#52695f]">
-          Block a car for servicing or an offline booking. All times are local to Sabah.
-        </p>
+        <div className="mb-5 mt-2 flex flex-wrap items-center gap-x-6 text-sm font-bold">
+          <a href="#maintenance" className="flex min-h-11 items-center gap-2 hover:underline">
+            <CalendarOff size={17} aria-hidden="true" /> Manage blocks
+          </a>
+          <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2 hover:underline">
+            <CalendarDays size={17} aria-hidden="true" /> View schedule
+          </Link>
+        </div>
         {message && <p role={success ? "status" : "alert"} className={`mb-5 rounded-xl p-4 text-sm font-semibold ${success ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
           {message}
         </p>}
+        {cars ? (
+          <Inventory cars={cars} blockedIds={blocks?.filter(block => block.ongoing).map(block => block.vehicleId) ?? []} />
+        ) : (
+          <p role="alert" className="mb-8 rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load the fleet. Refresh this page to try again.</p>
+        )}
+        <p id="maintenance" className="mb-5 max-w-2xl scroll-mt-5 text-sm leading-6 text-[#52695f]">
+          Block a car for servicing or an offline booking. All times are local to Sabah.
+        </p>
         <div className="grid items-start gap-7 lg:grid-cols-[2fr_3fr]">
           <form action={updateBlock} className="min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6">
             <h2 className="text-xl font-extrabold tracking-tight">Block a vehicle</h2>
             <input type="hidden" name="action" value="block" />
-            <fieldset disabled={!blocks} className="mt-5 grid min-w-0 gap-4 text-sm font-semibold disabled:opacity-60">
+            <fieldset disabled={!blocks || !cars?.length} className="mt-5 grid min-w-0 gap-4 text-sm font-semibold disabled:opacity-60">
               <label className="min-w-0">Vehicle
                 <select className={field} name="vehicleId" defaultValue="" required>
                   <option value="" disabled>Select a car</option>
-                  {VEHICLES.map(car => <option key={car.id} value={car.id}>{car.brand} {car.model} · {car.id.toUpperCase()}</option>)}
+                  {cars?.map(car => <option key={car.id} value={car.id}>{car.brand} {car.model} · {car.id.toUpperCase()}</option>)}
                 </select>
               </label>
               <label className="min-w-0">Start
@@ -82,7 +102,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
             {!blocks ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load vehicle blocks. Refresh this page to try again.</p>
               : !blocks.length ? <p className="rounded-2xl border border-[#dce5df] bg-white p-6 text-sm text-[#52695f]">No active or upcoming blocks. Confirmed rentals appear on the schedule.</p>
               : blocks.map(block => {
-                const car = VEHICLES.find(vehicle => vehicle.id === block.vehicleId);
+                const car = cars?.find(vehicle => vehicle.id === block.vehicleId);
                 return (
                   <article key={block.id} className="mb-4 rounded-2xl border border-[#dce5df] bg-white p-5 text-sm sm:p-6">
                     <div className="flex flex-wrap items-center gap-3">

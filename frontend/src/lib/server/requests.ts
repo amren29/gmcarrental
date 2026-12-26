@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
-import { ADD_ONS, LOCATIONS, VEHICLES } from "../catalogue";
+import { ADD_ONS, LOCATIONS } from "../catalogue";
+import { getCar } from "./fleet";
 import { estimate, supportsTrip, validateTrip, type Trip } from "../rental";
 import { busyPeriods, malaysiaNow, tripRange } from "./availability";
 import { database } from "./database";
@@ -65,6 +66,7 @@ const requestSchema = z.strictObject({
   email: z.string().trim().max(254).pipe(z.email()).or(z.literal("")).default(""),
   notes: z.string().trim().max(1000).default(""),
   vehicleId: z.string().max(32),
+  revision: z.number().int().nonnegative().optional(),
   addOnIds: z.array(z.string().max(32)).max(ADD_ONS.length),
   trip: z.strictObject({
     pickup: z.string(), return: z.string(),
@@ -81,7 +83,22 @@ export async function addRequest(db: Client, body: unknown) {
   const { requestId, name, phone, email, notes, trip, vehicleId, addOnIds } = parsed.data;
   const invalid = validateTrip(trip);
   if (invalid) throw new RequestError(400, invalid);
-  const vehicle = VEHICLES.find(item => item.id === vehicleId);
+  const vehicle = await getCar(db, vehicleId);
+  const fingerprint = digest(JSON.stringify(parsed.data)).toString("hex");
+  const changed = new RequestError(409, "This listing changed. Refresh the estimate and review the price before sending.");
+  const findRequest = {
+    sql: `SELECT r.reference, ${effectiveStatus} AS status, r.fingerprint FROM ${requestJoin}
+          WHERE r.request_id = ?`,
+    args: [requestId],
+  };
+  // A retry after a lost response must return the original receipt, even after a rate edit.
+  if (vehicle && vehicle.revision !== (parsed.data.revision ?? 0)) {
+    const { rows } = await db.execute(findRequest);
+    if (rows[0]?.fingerprint === fingerprint) {
+      return { reference: String(rows[0].reference), status: rows[0].status as Status };
+    }
+    throw changed;
+  }
   if (!vehicle || !supportsTrip(vehicle, trip)) {
     throw new RequestError(400, "Choose a car offered at both locations.");
   }
@@ -96,7 +113,6 @@ export async function addRequest(db: Client, body: unknown) {
     returnLocation: LOCATIONS.find(item => item.id === trip.return)!.name,
     quote: estimate(vehicle, trip, addOnIds),
   };
-  const fingerprint = digest(JSON.stringify(parsed.data)).toString("hex");
   const reference = "GM-" + randomBytes(6).toString("hex").toUpperCase();
   const [start, end] = tripRange(trip);
   const now = new Date().toISOString();
@@ -105,20 +121,18 @@ export async function addRequest(db: Client, body: unknown) {
       sql: `INSERT INTO rental_requests
               (reference, request_id, fingerprint, vehicle_id, starts, ends, details, created_at, updated_at)
             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-            WHERE NOT EXISTS (
+            WHERE EXISTS (SELECT 1 FROM fleet_cars WHERE id = ? AND revision = ?)
+              AND NOT EXISTS (
               SELECT 1 FROM (${busyPeriods}) WHERE vehicle_id = ?
               AND starts < ? AND (ends IS NULL OR ends > ?)
             ) ON CONFLICT(request_id) DO NOTHING`,
       args: [reference, requestId, fingerprint, vehicleId, start, end, JSON.stringify(details),
-        now, now, vehicleId, end, start],
+        now, now, vehicleId, vehicle.revision, vehicleId, end, start],
     },
-    {
-      sql: `SELECT r.reference, ${effectiveStatus} AS status, r.fingerprint FROM ${requestJoin}
-            WHERE r.request_id = ?`,
-      args: [requestId],
-    },
+    findRequest,
   ], "write");
   const saved = result.rows[0];
+  if (!saved && (await getCar(db, vehicleId))?.revision !== vehicle.revision) throw changed;
   if (!saved) throw new RequestError(409, "This car is already reserved. Choose another car or different dates.");
   if (saved.fingerprint !== fingerprint) {
     throw new RequestError(409, "This request was already submitted with different details.");

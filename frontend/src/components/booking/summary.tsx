@@ -41,7 +41,7 @@ export function Summary({ vehicle, trip, extras, error, onEdit }: {
       {error && <p className="field-error" role="alert">{error}</p>}
       {!extras && !error && <Link className="action lime w-full mt-6" href={"/booking/" + vehicle.id + "?" + query}>
         Request this car <ArrowRight size={18} /></Link>}
-      <p className="sample-note">Sample rates. Staff will confirm the price and availability before pickup. No payment is taken online.</p>
+      <p className="sample-note">Staff will confirm the price and availability before pickup. No payment is taken online.</p>
     </aside>
   );
 }

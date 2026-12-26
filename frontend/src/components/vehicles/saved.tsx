@@ -23,7 +23,7 @@ function read() {
 
 export function useSaved() {
   const saved = useSyncExternalStore(subscribe, read, serverSnapshot)
-    .split(",").filter(id => /^v[0-9]+$/.test(id));
+    .split(",").filter(id => /^(?:v[0-9]+|c[a-f0-9]{12})$/.test(id));
   function toggle(id: string) {
     const next = (saved.includes(id) ? saved.filter(v => v !== id) : [...saved, id]).join(",");
     try { localStorage.setItem(key, next); fallback = undefined; }

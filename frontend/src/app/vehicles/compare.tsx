@@ -24,9 +24,9 @@ export function Compare({ cars, trip, clear }: { cars: Vehicle[]; trip: Trip; cl
   if (!cars.length) return null;
   return (
     <div className="compare-dock">
-      <div>
+      <div className="min-w-0">
         <p role="status" className="font-extrabold">{cars.length} of 3 selected</p>
-        <p className="hidden sm:block text-sm text-white/80">{cars.map(car => car.brand + " " + car.model).join(" · ")}</p>
+        <p className="hidden sm:block truncate text-sm text-white/80">{cars.map(car => car.brand + " " + car.model).join(" · ")}</p>
       </div>
       <button className="text-sm font-bold underline underline-offset-4 ml-auto" onClick={clear}>Clear</button>
       <button className="action lime" disabled={cars.length < 2} onClick={() => dialog.current?.showModal()}>
@@ -42,7 +42,7 @@ export function Compare({ cars, trip, clear }: { cars: Vehicle[]; trip: Trip; cl
             <thead>
               <tr>
                 <th scope="col">Your options</th>
-                {cars.map(car => <th key={car.id} scope="col"><div className="mx-auto max-w-44 aspect-[2]"><VehiclePhoto vehicle={car}/></div>{car.brand} {car.model}</th>)}
+                {cars.map(car => <th key={car.id} scope="col" className="wrap-anywhere"><div className="mx-auto max-w-44 aspect-[2]"><VehiclePhoto vehicle={car}/></div>{car.brand} {car.model}</th>)}
               </tr>
             </thead>
             <tbody>

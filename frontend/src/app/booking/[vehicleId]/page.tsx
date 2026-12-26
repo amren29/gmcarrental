@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { checkTrip } from "@/lib/check-trip";
-import { VEHICLES } from "@/lib/catalogue";
+import { publicFleet } from "@/lib/server/fleet";
+import { FleetUnavailable } from "@/components/vehicles/fleet-unavailable";
 import { tripQuery } from "@/lib/rental";
 import { tripFromQuery, type Query } from "@/lib/trip-params";
 import { RentalSteps } from "@/components/booking/rental-steps";
@@ -14,14 +15,16 @@ export default async function BookingPage({ params, searchParams }: {
   params: Promise<{ vehicleId: string }>; searchParams: Promise<Query>;
 }) {
   const { vehicleId } = await params;
-  const vehicle = VEHICLES.find(car => car.id === vehicleId);
+  const fleet = await publicFleet().catch(() => null);
+  if (!fleet) return <FleetUnavailable />;
+  const vehicle = fleet.find(car => car.id === vehicleId);
   if (!vehicle) notFound();
   const trip = tripFromQuery(await searchParams);
   const { error } = await checkTrip(trip, vehicle);
   const query = tripQuery(trip);
   const carLink = "/vehicles/" + vehicle.id + "?" + query;
   return (
-    <div className="wrap pt-8">
+    <div className="wrap pt-8 wrap-anywhere">
       <div className="mb-7 flex flex-wrap gap-4 items-center justify-between">
         <Link className="text-link" href={carLink}><ArrowLeft size={17} /> Back to {vehicle.brand} {vehicle.model}</Link>
         <RentalSteps step={3} />

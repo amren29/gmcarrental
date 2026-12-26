@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
-import { VEHICLES } from "../catalogue";
+import { getCar } from "./fleet";
 import { busyPeriods, malaysiaNow } from "./availability";
 
 // Store the same zero-padded Sabah wall times as rental_requests, regardless of host timezone.
@@ -12,7 +12,7 @@ const localMinute = z.string().refine(value => {
 });
 
 const blockSchema = z.strictObject({
-  vehicleId: z.string().refine(id => VEHICLES.some(vehicle => vehicle.id === id)),
+  vehicleId: z.string().min(1).max(32),
   starts: localMinute,
   ends: localMinute,
   reason: z.string().trim().min(1).max(160).regex(/^[^\p{Cc}]+$/u),
@@ -23,6 +23,7 @@ export async function addBlock(db: Client, input: unknown) {
   if (!parsed.success) return "invalid";
   const { vehicleId, starts, ends, reason } = parsed.data;
   if (starts >= ends || Date.parse(ends + ":00+08:00") <= Date.now()) return "invalid";
+  if (!await getCar(db, vehicleId)) return "invalid";
   const result = await db.execute({
     sql: `INSERT INTO vehicle_blocks (id, vehicle_id, starts, ends, reason, created_at)
           SELECT ?, ?, ?, ?, ?, ?

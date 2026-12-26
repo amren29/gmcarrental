@@ -11,11 +11,11 @@ The current Mac preview uses [the customer site](http://127.0.0.1:3195), [reques
 3. In the staff inbox, review the dates, contact details, estimate, extras and notes. Use **Confirm** or **Decline**, then contact the customer directly. Cancel a confirmed booking from **Manage booking** to release that car.
 4. Customers can check their trip and estimate, print the summary or withdraw a pending request using the reference and matching phone number.
 5. Open the [schedule](http://127.0.0.1:3195/admin/dashboard) for upcoming and overdue handovers. In the request, select **Check out** at pickup and **Check in** at return. Enter the odometer reading, fuel percentage and condition notes at each handover.
-6. Use [Fleet](http://127.0.0.1:3195/admin/vehicles) to block service appointments and offline bookings. A block cannot overlap another block or a reserved rental.
+6. In [Fleet](http://127.0.0.1:3195/admin/vehicles), choose **Add car** or **Edit** to manage listings, upload photos and update rates. Clear **Show on website** to hide a car. Use **Manage blocks** for service appointments and offline bookings.
 
 ## Before public launch
 
-- Replace the [illustrative catalogue](frontend/src/lib/catalogue.ts) and [vehicle pictures](frontend/public/fleet) with the actual vehicles, prices, deposits, extras, hours and pickup points. Give each physical car a distinct permanent ID.
+- Replace the sample listings in Fleet with actual vehicles, pictures, prices and deposits. Keep a separate listing per physical car. Verify the [extras, pickup points and hours](frontend/src/lib/catalogue.ts).
 - Verify the business contact details and rental conditions. Confirm how taxes, deposits, insurance, cancellation, late returns and data retention should work. Review the site copy, including the sample notices. No taxes or one-way fees are added by the estimator.
 - Set separate production credentials and persistent storage as described in [the setup guide](frontend/README.md). Check that someone monitors the inbox and calls or emails renters. Automated messages and online payments are off.
 - Test a request through confirmation and cancellation on a private deployment. Enable search indexing in `frontend/src/app/layout.tsx` for launch. Keep staff pages private.

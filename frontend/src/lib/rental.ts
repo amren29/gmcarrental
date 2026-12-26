@@ -127,9 +127,8 @@ export function rentalDays(trip: Trip): number {
   return duration > 0 ? Math.ceil(duration / DAY) : 0;
 }
 
-export function estimate(vehicle: Vehicle, trip: Trip, addOnIds: string[] = []) {
-  const days = rentalDays(trip);
-  const { dailyPrice, weeklyPrice, monthlyPrice, deposit } = vehicle;
+export function rentalCost(vehicle: Pick<Vehicle, "dailyPrice" | "weeklyPrice" | "monthlyPrice">, days: number) {
+  const { dailyPrice, weeklyPrice, monthlyPrice } = vehicle;
   const week = Math.min(weeklyPrice, 7 * dailyPrice);
   let rental = days * dailyPrice;
   // Five weeks may cost less than one 30-day month and five days.
@@ -138,6 +137,13 @@ export function estimate(vehicle: Vehicle, trip: Trip, addOnIds: string[] = []) 
     const amount = months * monthlyPrice + Math.floor(remaining / 7) * week + (remaining % 7) * dailyPrice;
     rental = Math.min(rental, amount);
   }
+  return rental;
+}
+
+export function estimate(vehicle: Vehicle, trip: Trip, addOnIds: string[] = []) {
+  const days = rentalDays(trip);
+  const rental = rentalCost(vehicle, days);
+  const { deposit } = vehicle;
   const extras = ADD_ONS.filter(item => addOnIds.includes(item.id))
     .reduce((total, item) => total + item.pricePerDay * days, 0);
   return { days, rental, extras, total: rental + extras, deposit };

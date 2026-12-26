@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, RefreshCw } from "lucide-react";
 import { Summary } from "@/components/booking/summary";
 import { useRequestDraft } from "@/components/booking/request-draft";
 import { ADD_ONS, LOCATIONS } from "@/lib/catalogue";
@@ -10,6 +11,7 @@ import { formatCurrency } from "@/lib/utils";
 import { estimate, type Trip } from "@/lib/rental";
 import { isReceipt, rememberReference, RequestDetails, type Receipt } from "@/app/request-status/request-details";
 import type { Vehicle } from "@/types";
+import type { FleetCar } from "@/lib/fleet-fields";
 
 function ReceiptView({ receipt, vehicle, trip, extras }: {
   receipt: Receipt; vehicle: Vehicle; trip: Trip; extras: string[];
@@ -40,8 +42,12 @@ function ReceiptView({ receipt, vehicle, trip, extras }: {
   );
 }
 
-export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip }) {
+export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }) {
   const { initial, save, clear } = useRequestDraft();
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const [staleRevision, setStaleRevision] = useState<number | null>(null);
+  const stale = staleRevision === vehicle.revision;
   const form = useRef<HTMLFormElement>(null);
   const [extras, setExtras] = useState<string[]>(initial?.extras ?? []);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -64,7 +70,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || refreshing || stale) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name")).trim();
     const phone = String(data.get("phone")).trim();
@@ -73,6 +79,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
       return setError("Enter a phone number with 7 to 15 digits.");
     }
     setPending(true);
+    setStaleRevision(null);
     setError("");
     try {
       // Reuse this key on a retry if the response is lost after the server saves a request.
@@ -80,12 +87,16 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
       const response = await fetch("/api/requests", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          requestId: id.current, vehicleId: vehicle.id, trip, addOnIds: extras, name, phone,
+          requestId: id.current, vehicleId: vehicle.id, revision: vehicle.revision, trip, addOnIds: extras, name, phone,
           email: String(data.get("email")).trim(), notes: String(data.get("notes")).trim(),
         }),
       });
       const result = await response.json();
       if (!response.ok) {
+        if (response.status === 409 && result.error?.startsWith("This listing changed.")) {
+          setStaleRevision(vehicle.revision);
+          return;
+        }
         setError(result.error || "Unable to send your request. Please try again.");
         return;
       }
@@ -134,9 +145,22 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
           <Link href="/terms" target="_blank" className="underline">rental terms</Link>.
         </div>
         {error && <p role="alert" className="field-error">{error}</p>}
-        <button className="action lime search-cta w-full mt-5" type="submit" disabled={pending}>
-          {pending ? "Sending…" : "Send request"} <ArrowRight size={18} />
-        </button>
+        {stale ? <>
+          <p className="field-error" role="alert">
+            This listing changed. Refresh the estimate to review the latest price before sending your request.
+          </p>
+          <button type="button" className="action lime search-cta w-full mt-5" disabled={refreshing}
+            onClick={() => startRefresh(() => router.refresh())}>
+            {refreshing ? "Refreshing…" : "Refresh estimate"} <RefreshCw size={18} />
+          </button>
+        </> : <>
+          {staleRevision !== null && <p role="status" className="mt-4 rounded-xl p-4 text-sm bg-[#eff9d8]">
+            Your updated estimate is <strong>{formatCurrency(quote.total)}</strong>. Please check the car and price before sending.
+          </p>}
+          <button className="action lime search-cta w-full mt-5" type="submit" disabled={pending || refreshing}>
+            {pending ? "Sending…" : "Send request"} <ArrowRight size={18} />
+          </button>
+        </>}
         <span className="sr-only" aria-live="polite">Estimated total {formatCurrency(quote.total)}</span>
       </div>
     </form>

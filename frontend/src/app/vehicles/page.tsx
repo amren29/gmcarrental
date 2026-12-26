@@ -1,5 +1,6 @@
 import { TripEditor } from "@/components/booking/trip-editor";
-import { VEHICLES } from "@/lib/catalogue";
+import { publicFleet } from "@/lib/server/fleet";
+import { FleetUnavailable } from "@/components/vehicles/fleet-unavailable";
 import { checkTrip } from "@/lib/check-trip";
 import { supportsTrip, tripQuery } from "@/lib/rental";
 import { tripFromQuery, type Query } from "@/lib/trip-params";
@@ -11,13 +12,14 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   const trip = tripFromQuery(params);
   const savedOnly = params.saved === "1";
-  const { error, unavailable, offline } = await checkTrip(trip);
-  const cars = VEHICLES.filter(v => supportsTrip(v, trip) && !unavailable.includes(v.id));
+  const [fleet, { error, unavailable, offline }] = await Promise.all([publicFleet().catch(() => null), checkTrip(trip)]);
+  if (!fleet) return <FleetUnavailable />;
+  const cars = fleet.filter(v => supportsTrip(v, trip) && !unavailable.includes(v.id));
   const category = typeof params.category === "string" ? params.category : "";
   return (
     <TripEditor trip={trip} key={tripQuery(trip)} savedOnly={savedOnly} error={error}>
       {(!error || offline) && <Fleet key={category + savedOnly} vehicles={cars} trip={trip} savedOnly={savedOnly}
-        category={category === "economy" ? "mini" : category} />}
+        emptyFleet={!fleet.length} category={category === "economy" && !fleet.some(v => v.category === "economy") ? "mini" : category} />}
     </TripEditor>
   );
 }

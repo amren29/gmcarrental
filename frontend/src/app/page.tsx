@@ -1,3 +1,5 @@
+import { publicFleet } from "@/lib/server/fleet";
+import { FleetUnavailable } from "@/components/vehicles/fleet-unavailable";
 import { connection } from "next/server";
 import { RentalHome } from "./rental-home";
 import { RentalFaq } from "@/components/layout/rental-faq";
@@ -5,10 +7,12 @@ import { defaultTrip, malaysiaToday } from "@/lib/rental";
 
 export default async function HomePage() {
   await connection();
+  const vehicles = await publicFleet().catch(() => null);
+  if (!vehicles) return <FleetUnavailable />;
   const now = new Date();
   return (
     <>
-      <RentalHome initial={defaultTrip(now)} today={malaysiaToday(now)} />
+      <RentalHome vehicles={vehicles} initial={defaultTrip(now)} today={malaysiaToday(now)} />
       <section className="how-section">
         <div className="wrap">
           <h2>How it works</h2>
