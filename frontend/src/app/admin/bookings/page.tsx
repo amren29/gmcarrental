@@ -7,7 +7,7 @@ import { formatCurrency } from "@/lib/utils";
 import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./handover";
 import { StaffHeader } from "./staff-header";
 import { CopyBooking } from "./copy-booking";
-import { dayLabel, timeLabel } from "@/lib/format-trip";
+import { confirmationText } from "@/lib/booking-edit";
 
 export const metadata = {
   title: "Rental requests",
@@ -40,21 +40,6 @@ function inboxUrl(filter: Filter, page = 1, reference = "") {
   const query = new URLSearchParams({ status: filter, page: String(page) });
   if (reference) query.set("reference", reference);
   return `/admin/bookings?${query}`;
-}
-
-// Nothing is sent automatically. Keep internal notes and contact information out of the text.
-function confirmationText(item: StaffRequest) {
-  const { trip, quote } = item;
-  return [
-    "Your GM Car Rental booking is confirmed.",
-    item.reference + " · " + item.vehicleName,
-    "Pick-up · " + dayLabel(trip.pickupDate) + " at " + timeLabel(trip.pickupTime) + " · " + item.pickupLocation,
-    "Return · " + dayLabel(trip.returnDate) + " at " + timeLabel(trip.returnTime) + " · " + item.returnLocation,
-    "All times are local to Sabah.",
-    ...(item.extras.length ? ["Extras · " + item.extras.join(", ")] : []),
-    "Rental including extras · " + formatCurrency(quote.total),
-    "Separate deposit · " + formatCurrency(quote.deposit),
-  ].join("\n");
 }
 
 function TripStop({ label, location, date, time }: {
@@ -132,7 +117,7 @@ function RequestCard({ item, filter, page, reference, now }: {
           href={"/admin/calendar?" + new URLSearchParams({ date: trip.pickupDate, vehicleId: item.vehicleId })}>
           <CalendarDays size={16} /> View on calendar
         </Link>
-        {status === "confirmed" && !pastReturn && <CopyBooking text={confirmationText(item)} />}
+        {(status === "confirmed" || status === "active") && !pastReturn && <CopyBooking text={confirmationText(item)} />}
       </div>
       <HandoverHistory item={item} />
       {((status === "confirmed" && !pastReturn) || status === "active") && (

@@ -25,13 +25,13 @@ export const busyPeriods = `${reservedPeriods}
   UNION ALL
   SELECT NULL, vehicle_id, starts, ends, 0 FROM vehicle_blocks`;
 
-export async function getUnavailableVehicleIds(trip: Trip, client?: Client): Promise<string[]> {
+export async function getUnavailableVehicleIds(trip: Trip, client?: Client, exceptReference?: string): Promise<string[]> {
   const [start, end] = tripRange(trip);
   const db = client ?? await database();
   const { rows } = await db.execute({
     sql: `SELECT DISTINCT vehicle_id FROM (${busyPeriods})
-          WHERE starts < ? AND (ends IS NULL OR ends > ?)`,
-    args: [end, start],
+          WHERE (? IS NULL OR reference IS NOT ?) AND starts < ? AND (ends IS NULL OR ends > ?)`,
+    args: [exceptReference ?? null, exceptReference ?? null, end, start],
   });
   return rows.map(row => String(row.vehicle_id));
 }

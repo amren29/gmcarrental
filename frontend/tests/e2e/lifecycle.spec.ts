@@ -1,5 +1,6 @@
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
-import { defaultTrip, tripQuery } from "../../src/lib/rental";
+import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
+import { dayLabel } from "../../src/lib/format-trip";
 
 const phone = "+60 12 000 3333";
 const mobile = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true };
@@ -95,7 +96,8 @@ test("the customer can keep or withdraw a pending request and staff see the canc
 });
 
 test("staff schedule, handovers, customer status and availability agree across a rental", async ({ page, staff }) => {
-  const query = tripQuery(defaultTrip());
+  const trip = defaultTrip();
+  const query = tripQuery(trip);
   const reference = await requestCar(page, "v8", query);
   const fleet = await page.context().newPage();
   const available = (expected: boolean) => checkFleet(fleet, query, "Toyota Hilux", expected);
@@ -130,6 +132,29 @@ test("staff schedule, handovers, customer status and availability agree across a
   await refreshStatus(page, "Active");
   await expect(page.getByText("Small mark on left door")).toHaveCount(0);
   await available(false);
+
+  await card.getByRole("link", { name: "View on calendar" }).tap();
+  await staff.getByRole("button", { name: "View Toyota Hilux on " + trip.pickupDate }).click();
+  const dialog = staff.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Extend rental" }).tap();
+  await expect(dialog.getByLabel("Pick-up date")).toBeDisabled();
+  await expect(dialog.getByLabel("Pick-up time")).toBeDisabled();
+  await expect(dialog.getByRole("radio")).toHaveCount(1);
+  await expect(dialog.getByRole("radio")).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "+1 day", exact: true }).tap();
+  const extension = withDuration(trip, 4);
+  await expect(dialog.getByLabel("Return date")).toHaveValue(extension.returnDate);
+  await dialog.getByLabel("Agreed rental (RM)").fill("720");
+  await dialog.getByRole("button", { name: "Save changes" }).tap();
+  await expect(dialog.getByRole("heading", { name: "Booking updated" })).toBeVisible();
+  await expect(dialog).toContainText(reference);
+  await expect(dialog).toContainText("RM 720");
+  await expect(dialog.getByRole("button", { name: "Copy for WhatsApp" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).tap();
+  await refreshStatus(page, "Active");
+  await expect(page.getByRole("article").filter({ hasText: reference })).toContainText(dayLabel(extension.returnDate));
+  await checkFleet(fleet, tripQuery({ ...extension, pickupDate: trip.returnDate }), "Toyota Hilux", false);
 
   await schedule.tap();
   await expect(events).toHaveCount(1);

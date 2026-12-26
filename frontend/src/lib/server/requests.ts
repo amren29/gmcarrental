@@ -61,7 +61,7 @@ export function toStaffRequest(row: Row): StaffRequest {
 
 const phoneSchema = z.string().trim().max(32).regex(/^\+?[\d ()-]+$/)
   .refine(value => /^\d{7,15}$/.test(value.replace(/\D/g, "")));
-const referenceSchema = z.string().trim().toUpperCase().regex(/^GM-[A-F0-9]{12}$/);
+export const referenceSchema = z.string().trim().toUpperCase().regex(/^GM-[A-F0-9]{12}$/);
 const requestSchema = z.strictObject({
   requestId: z.uuid(),
   name: z.string().trim().min(2).max(100).regex(/^[^\p{Cc}]+$/u),
@@ -78,7 +78,7 @@ const requestSchema = z.strictObject({
   }),
 });
 
-const manualSchema = z.strictObject({
+export const manualSchema = z.strictObject({
   ...requestSchema.shape,
   revision: z.number().int().nonnegative(),
   source: z.enum(["WhatsApp", "Phone", "Walk-in", "Other"]),

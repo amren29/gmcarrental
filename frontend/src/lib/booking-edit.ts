@@ -1,0 +1,38 @@
+import { dayLabel, timeLabel } from "./format-trip";
+import { formatCurrency } from "./utils";
+import type { FleetCar } from "./fleet-fields";
+import type { estimate, Trip } from "./rental";
+
+export type EditBooking = {
+  reference: string;
+  version: string;
+  status: "pending" | "confirmed" | "active";
+  name: string;
+  vehicleId: string;
+  vehicleName: string;
+  pickupLocation: string;
+  returnLocation: string;
+  trip: Trip;
+  extras: string[];
+  quote: ReturnType<typeof estimate>;
+};
+
+export type EditData = { booking: EditBooking; cars: FleetCar[] };
+export type EditPreview = { unavailable: string[]; quote: EditBooking["quote"] | null };
+
+// Nothing is sent automatically. Keep internal notes and contact information out of the text.
+export function confirmationText(item: Pick<EditBooking,
+  "trip" | "quote" | "reference" | "vehicleName" | "pickupLocation" | "returnLocation" | "extras"
+> & { status: string }) {
+  const { trip, quote } = item;
+  return [
+    item.status === "active" ? "Your GM Car Rental return time is confirmed." : "Your GM Car Rental booking is confirmed.",
+    item.reference + " · " + item.vehicleName,
+    "Pick-up · " + dayLabel(trip.pickupDate) + " at " + timeLabel(trip.pickupTime) + " · " + item.pickupLocation,
+    "Return · " + dayLabel(trip.returnDate) + " at " + timeLabel(trip.returnTime) + " · " + item.returnLocation,
+    "All times are local to Sabah.",
+    ...(item.extras.length ? ["Extras · " + item.extras.join(", ")] : []),
+    "Rental including extras · " + formatCurrency(quote.total),
+    "Separate deposit · " + formatCurrency(quote.deposit),
+  ].join("\n");
+}

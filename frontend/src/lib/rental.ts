@@ -100,7 +100,7 @@ export function isOpen(location: Location, time: string): boolean {
   return start <= minute && minute <= (end === 0 ? 1440 : end);
 }
 
-export function validateTrip(trip: Trip, now = new Date()): string | null {
+export function validateTrip(trip: Trip, now = new Date(), inProgress = false): string | null {
   const pickup = LOCATIONS.find(l => l.id === trip.pickup);
   const dropOff = LOCATIONS.find(l => l.id === trip.return);
   if (!pickup) return "Choose a pickup location from the list.";
@@ -109,7 +109,8 @@ export function validateTrip(trip: Trip, now = new Date()): string | null {
   const end = timestamp(trip.returnDate, trip.returnTime);
   if (!Number.isFinite(start)) return "Choose a valid pickup date and time.";
   if (!Number.isFinite(end)) return "Choose a valid return date and time.";
-  if (start <= now.getTime()) return "Choose a pickup time in the future (Malaysia time).";
+  if (!inProgress && start <= now.getTime()) return "Choose a pickup time in the future (Malaysia time).";
+  if (inProgress && end <= now.getTime()) return "Choose a future return time (Malaysia time).";
   if (end <= start) return "Return must be after pickup. Check both dates and times.";
   if (!isOpen(pickup, trip.pickupTime)) return `Pickup hours at ${pickup.name} are ${pickup.operatingHours}.`;
   if (!isOpen(dropOff, trip.returnTime)) return `Return hours at ${dropOff.name} are ${dropOff.operatingHours}.`;
