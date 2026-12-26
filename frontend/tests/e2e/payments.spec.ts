@@ -1,14 +1,19 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { defaultTrip } from "../../src/lib/rental";
 
 const recordPath = "/admin/payments/record";
+const pdfPath = (reference: string, type: "invoice" | "receipt") =>
+  "/admin/payments/pdf?" + new URLSearchParams({ reference, type });
+const chatPath = (reference: string, document: "invoice" | "receipt") =>
+  "/admin/bookings/whatsapp?" + new URLSearchParams({ reference, document });
 
 test.beforeEach(async ({ context, baseURL }) => {
   await context.route("**/*", route =>
     new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
 });
 
-test("the payments page and recording endpoint require a staff session", async ({ page, baseURL }) => {
+test("payments, recording and customer PDFs require a staff session", async ({ page, baseURL }) => {
   await page.goto("/admin/payments");
   await expect(page).toHaveURL(/\/admin\/login/);
   await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
@@ -16,6 +21,10 @@ test("the payments page and recording endpoint require a staff session", async (
     headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
   });
   expect(response.status()).toBe(401);
+  const pdf = await page.request.get(pdfPath("GM-123456789ABC", "invoice"), { maxRedirects: 0 });
+  expect(pdf.status()).toBe(401);
+  const draft = await page.request.get(chatPath("GM-123456789ABC", "receipt"), { maxRedirects: 0 });
+  expect(draft.status()).toBe(401);
 });
 
 test("a booking deposit reduces rent while a separate security deposit can be held and returned", async ({ page }) => {
@@ -35,6 +44,7 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await expect(page.getByRole("radio", { name: /Toyota Vios/ })).toBeChecked();
   await page.getByLabel("Full name").fill("Payment Test Renter");
   await page.getByLabel("Phone number").fill("+60 12 000 9999");
+  await page.getByLabel("Notes (optional)").fill("Private booking instruction");
   await page.getByRole("button", { name: "Confirm booking" }).click();
   await expect(page).toHaveURL(/\/admin\/bookings\?.*reference=GM-[A-F0-9]{12}/);
   const reference = new URL(page.url()).searchParams.get("reference")!;
@@ -49,6 +59,35 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   const held = page.getByText("Security held", { exact: true }).locator("..").locator("dd");
   const history = page.getByRole("region", { name: "Payment history" });
   const entries = history.getByRole("listitem");
+  const documents = page.getByRole("region", { name: "Customer documents" });
+  const invoice = documents.getByRole("group", { name: "Invoice PDF" });
+  const receipt = documents.getByRole("group", { name: "Payment receipt PDF" });
+  async function checkPdf(kind: "invoice" | "receipt") {
+    const response = await page.request.get(pdfPath(reference, kind), { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const headers = response.headers();
+    expect(headers["cache-control"]).toContain("private");
+    expect(headers["cache-control"]).toContain("no-store");
+    expect(headers["content-type"]).toMatch(/^application\/pdf\b/i);
+    expect(headers["content-disposition"]).toMatch(/^attachment\b/i);
+    expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
+
+    const group = kind === "invoice" ? invoice : receipt;
+    await expect(group.getByRole("button", { name: "Share", exact: true })).toBeEnabled();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      group.getByRole("button", { name: "Download PDF" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toContain(reference);
+    expect(download.suggestedFilename().toLowerCase()).toContain(kind);
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
+    const bytes = await readFile(await download.path());
+    expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    const chatLink = group.getByRole("link", { name: "Open WhatsApp" });
+    await expect(chatLink).toHaveAttribute("href", chatPath(reference, kind));
+    await expect(chatLink).toHaveAttribute("target", "_blank");
+  }
+
   const type = page.getByLabel("Payment type");
   const amount = page.getByLabel("Amount (RM)");
   async function record(kind: "advance" | "security" | "rental" | "release", value: string, note: string) {
@@ -66,8 +105,30 @@ test("a booking deposit reduces rent while a separate security deposit can be he
 
   await expect(balance).toHaveText(/^RM\s*120(?:\.00)?$/);
   await expect(charges.getByText(/^Unpaid$/i)).toBeVisible();
+  await expect(receipt.getByRole("button", { name: "Download PDF" })).toBeDisabled();
+  await expect(receipt.getByRole("button", { name: "Share" })).toBeDisabled();
+  expect((await page.request.get(pdfPath(reference, "receipt"), { maxRedirects: 0 })).status()).toBe(409);
+  expect((await page.request.get(chatPath(reference, "receipt"), { maxRedirects: 0 })).status()).toBe(409);
+  await checkPdf("invoice");
   await record("advance", "40.50", "Reservation transfer");
   await expect(balance).toHaveText(/^RM\s*79\.50$/);
+  await checkPdf("receipt");
+  const stale = pdfPath(reference, "receipt") + "&version=" + "0".repeat(64);
+  expect((await page.request.get(stale, { maxRedirects: 0 })).status()).toBe(409);
+
+  // Inspect the local redirect without opening WhatsApp or sending a document.
+  const draft = await page.request.get(chatPath(reference, "receipt"), { maxRedirects: 0 });
+  expect(draft.status()).toBe(302);
+  expect(draft.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(draft.headers()["cache-control"]).toContain("no-store");
+  const chat = new URL(draft.headers().location);
+  expect(chat.origin).toBe("https://wa.me");
+  expect(chat.pathname).toBe("/60120009999");
+  const text = chat.searchParams.get("text");
+  expect(text).toContain(reference);
+  expect(text).toMatch(/receipt/i);
+  expect(text).not.toMatch(/Reservation transfer|Private booking instruction|\/admin\//i);
+
   await record("security", "100.00", "Key handover");
   await expect(held).toHaveText(/^RM\s*100(?:\.00)?$/);
   await expect(balance).toHaveText(/^RM\s*79\.50$/);

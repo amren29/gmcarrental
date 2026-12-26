@@ -11,6 +11,7 @@ import {
   formatSen, paymentKinds, type PaymentDetailData, type PaymentEntry, type PaymentSummary,
 } from "@/lib/payments";
 import { PaymentForm } from "./payment-form";
+import { DocumentActions } from "./document-actions";
 
 const recordedAt = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kuching", day: "numeric", month: "short", year: "numeric",
@@ -128,7 +129,7 @@ function BookingPayments({ initial }: { initial: PaymentDetailData }) {
         <Link href={"/admin/bookings?reference=" + encodeURIComponent(reference)} prefetch={false}
           className="inline-flex min-h-11 items-center gap-2 hover:underline">View booking <ArrowUpRight size={16} /></Link>
       </nav>
-      <header className="mb-6">
+      <header className="mb-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Booking payments</h1>
           <span className="flex flex-wrap items-center gap-2 text-sm font-bold">
@@ -144,6 +145,7 @@ function BookingPayments({ initial }: { initial: PaymentDetailData }) {
           </span>
         </div>
       </header>
+      <DocumentActions key={version} detail={detail} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6">
         <div className="grid min-w-0 gap-5">
           <RentalSummary summary={summary} />

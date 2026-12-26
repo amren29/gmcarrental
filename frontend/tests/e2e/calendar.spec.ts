@@ -1,3 +1,4 @@
+import { confirmationDraft, draftPath } from "./whatsapp";
 import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration, type Trip } from "../../src/lib/rental";
 
@@ -26,6 +27,10 @@ test("the calendar and manual booking form both require a staff session", async 
   expect(availability.status()).toBe(401);
   const save = await page.request.post("/admin/calendar/save", { headers, data: {}, maxRedirects: 0 });
   expect(save.status()).toBe(401);
+  const denied = await page.request.get(draftPath("GM-000000000000"), { maxRedirects: 0 });
+  expect(denied.status()).toBe(401);
+  expect(denied.headers().location).toBeUndefined();
+  expect(await denied.text()).toContain("Sign in");
 });
 
 async function prepareBooking(page: Page, trip: Trip, name: string) {
@@ -37,6 +42,7 @@ async function prepareBooking(page: Page, trip: Trip, name: string) {
   await expect(page.getByRole("radio", { name: /Toyota Alphard/ })).toBeChecked();
   await page.getByLabel("Full name").fill(name);
   await page.getByLabel("Phone number").fill(phone);
+  await page.getByLabel("Notes (optional)").fill("Private staff note");
   await page.getByLabel("Booking source").selectOption({ label: "WhatsApp" });
   await page.getByLabel("Agreed rental (RM)").fill("575");
   await page.getByLabel("Deposit (RM)").fill("800");
@@ -111,7 +117,20 @@ test("a WhatsApp booking reserves the car immediately, rejects a competing booki
     await expect(card).toContainText("Calendar Renter");
     await expect(card).toContainText("confirmed");
     await expect(card).toContainText("WhatsApp");
-    await expect(card.getByRole("button", { name: "Copy for WhatsApp" })).toBeVisible();
+    const draft = await confirmationDraft(staff, card, reference, "60120007777");
+    expect(draft).toContain(car);
+    expect(draft).toMatch(/RM\s*575/);
+    expect(draft).not.toContain("Private staff note");
+    const path = draftPath(reference);
+    const invoice = await staff.request.get(path + "&document=invoice", { maxRedirects: 0 });
+    expect(invoice.status()).toBe(302);
+    const url = new URL(invoice.headers().location);
+    expect(url.origin + url.pathname).toBe("https://wa.me/60120007777");
+    expect(url.searchParams.get("text")).toContain("invoice");
+    expect(url.searchParams.get("text")).toContain(reference);
+    expect(url.searchParams.get("text")).not.toMatch(/staff note|https?:|[+]60 /i);
+    const receipt = await staff.request.get(path + "&document=receipt", { maxRedirects: 0 });
+    expect(receipt.status()).toBe(409);
     await expect(card).toContainText("RM 575");
     await expect(card).toContainText("RM 800");
 
@@ -151,6 +170,8 @@ test("a WhatsApp booking reserves the car immediately, rejects a competing booki
     await card.getByText("Manage booking", { exact: true }).click();
     await card.getByRole("button", { name: "Cancel booking" }).click();
     await expect(card).toContainText("cancelled");
+    await expect(card.getByRole("link", { name: "Send via WhatsApp" })).toHaveCount(0);
+    expect((await staff.request.get(path, { maxRedirects: 0 })).status()).toBe(409);
     await checkStatus(customer, reference, "Cancelled");
     await checkAvailability(customer, trip, true);
     await staff.goto(gridURL);

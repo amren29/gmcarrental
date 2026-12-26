@@ -1,3 +1,4 @@
+import { confirmationDraft } from "./whatsapp";
 import { expect, test } from "@playwright/test";
 import { dayLabel } from "../../src/lib/format-trip";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
@@ -62,7 +63,11 @@ test("a calendar car swap and extension update the same booking, quote and publi
   await expect(dialog).toContainText("RM 270");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog.getByRole("heading", { name: "Booking updated" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Copy for WhatsApp" })).toBeVisible();
+  const draft = await confirmationDraft(page, dialog, reference, "60120008888");
+  expect(draft).toContain("Toyota Vios");
+  expect(draft).not.toContain("Alphard");
+  expect(draft).toContain(dayLabel(extended.returnDate));
+  expect(draft).toMatch(/RM\s*270/);
   await dialog.getByRole("button", { name: "Close details" }).click();
   await expect(cell("v5", trip.pickupDate)).toHaveAttribute("data-status", "free");
   await expect(cell("v1", trip.pickupDate)).toHaveAttribute("data-status", "confirmed");

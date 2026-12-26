@@ -41,7 +41,7 @@ function toEntry(row: Row): PaymentEntry {
   };
 }
 
-async function snapshot(db: Client, reference: string) {
+export async function paymentSnapshot(db: Client, reference: string) {
   const [request, log] = await db.batch([
     { sql: bookingQuery + " WHERE r.reference = ?", args: [reference] },
     { sql: `SELECT * FROM booking_payments WHERE reference = ?
@@ -63,7 +63,7 @@ async function snapshot(db: Client, reference: string) {
 export async function readPayments(db: Client, reference: string): Promise<PaymentDetailData> {
   const parsed = referenceSchema.safeParse(reference);
   if (!parsed.success) throw new RequestError(400, "Choose a valid booking reference.");
-  return (await snapshot(db, parsed.data)).detail;
+  return (await paymentSnapshot(db, parsed.data)).detail;
 }
 
 function validatePayment(body: unknown) {
@@ -82,7 +82,7 @@ function validatePayment(body: unknown) {
 export async function recordPayment(db: Client, body: unknown): Promise<PaymentDetailData> {
   const data = validatePayment(body);
   const { reference, kind, requestId, amount, paidOn, method, note } = data;
-  const { row, detail } = await snapshot(db, reference);
+  const { row, detail } = await paymentSnapshot(db, reference);
   const stale = new RequestError(409, "This booking or its payments changed. Reload and review the latest balance.");
   // A retry after a lost response must not record the same money a second time.
   function alreadyRecorded(current: PaymentDetailData) {

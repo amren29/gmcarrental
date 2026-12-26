@@ -1,3 +1,4 @@
+import { confirmationDraft, draftPath } from "./whatsapp";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
 import { dayLabel } from "../../src/lib/format-trip";
@@ -103,6 +104,8 @@ test("staff schedule, handovers, customer status and availability agree across a
   const available = (expected: boolean) => checkFleet(fleet, query, "Toyota Hilux", expected);
   await available(true);
   const card = await inbox(staff, reference);
+  const path = draftPath(reference);
+  expect((await staff.request.get(path, { maxRedirects: 0 })).status()).toBe(409);
   await card.getByRole("button", { name: "Confirm", exact: true }).tap();
   await expect(card).toContainText("confirmed");
   await refreshStatus(page, "Confirmed");
@@ -150,7 +153,11 @@ test("staff schedule, handovers, customer status and availability agree across a
   await expect(dialog.getByRole("heading", { name: "Booking updated" })).toBeVisible();
   await expect(dialog).toContainText(reference);
   await expect(dialog).toContainText("RM 720");
-  await expect(dialog.getByRole("button", { name: "Copy for WhatsApp" })).toBeVisible();
+  const draft = await confirmationDraft(staff, dialog, reference, "60120003333");
+  expect(draft).toContain("return time is confirmed");
+  expect(draft).toContain(dayLabel(extension.returnDate));
+  expect(draft).toMatch(/RM\s*720/);
+  expect(draft).not.toContain("Small mark on left door");
   await dialog.getByRole("button", { name: "Done" }).tap();
   await refreshStatus(page, "Active");
   await expect(page.getByRole("article").filter({ hasText: reference })).toContainText(dayLabel(extension.returnDate));
@@ -168,6 +175,7 @@ test("staff schedule, handovers, customer status and availability agree across a
   await fitsViewport(staff);
   await card.getByRole("button", { name: "Record return" }).tap();
   await expect(card).toContainText("returned");
+  expect((await staff.request.get(path, { maxRedirects: 0 })).status()).toBe(409);
   await expect(card).toContainText("12,465 km · 90% fuel");
   await expect(card).toContainText("No new marks");
   await expect(card).toContainText("Distance travelled · 120 km");

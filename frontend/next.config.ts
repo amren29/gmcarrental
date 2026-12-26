@@ -3,7 +3,10 @@ import type { NextConfig } from "next";
 // Keep unused prototype pages inaccessible.
 const nextConfig: NextConfig = {
   devIndicators: false,
-  serverExternalPackages: ["@libsql/client", "libsql"],
+  serverExternalPackages: ["@libsql/client", "libsql", "pdf-lib", "@pdf-lib/fontkit"],
+  outputFileTracingIncludes: {
+    "/admin/payments/pdf": ["./src/lib/server/pdf/fonts/*.ttf"],
+  },
   async redirects() {
     return [
       ...["customers", "locations", "pricing", "reports", "reviews", "settings"]

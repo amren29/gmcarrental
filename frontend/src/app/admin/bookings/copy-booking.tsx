@@ -1,28 +1,14 @@
-"use client";
+import { MessageCircle } from "lucide-react";
 
-import { useState } from "react";
-import { Check, Copy } from "lucide-react";
-
-export function CopyBooking({ text }: { text: string }) {
-  const [state, setState] = useState<"ready" | "copied" | "select">("ready");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState("copied");
-    } catch {
-      setState("select");
-    }
-  }
+export function SendWhatsApp({ reference }: { reference: string }) {
   return (
-    <div>
-      <button type="button" onClick={copy} className="flex min-h-11 items-center gap-2 rounded-xl border border-[#ccdcd4] px-4 font-bold hover:bg-[#eff5f1]">
-        {state === "copied" ? <Check size={16} /> : <Copy size={16} />}
-        <span aria-live="polite">{state === "copied" ? "Copied for WhatsApp" : "Copy for WhatsApp"}</span>
-      </button>
-      {state === "select" && <label className="mt-3 block">Select and copy the confirmation
-        <textarea readOnly value={text} onFocus={event => event.target.select()}
-          className="mt-2 block h-36 w-full rounded-xl border p-3" />
-      </label>}
+    <div className="flex max-w-full flex-col items-start gap-1">
+      <a href={"/admin/bookings/whatsapp?reference=" + encodeURIComponent(reference)}
+        target="_blank" rel="noopener noreferrer"
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#ccdcd4] px-4 font-bold hover:bg-[#eff5f1]">
+        <MessageCircle size={17} aria-hidden="true" /> Send via WhatsApp
+      </a>
+      <p className="text-xs font-medium text-[#52695f]">Review the draft and tap Send in WhatsApp.</p>
     </div>
   );
 }

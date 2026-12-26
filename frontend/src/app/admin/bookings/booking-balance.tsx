@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, FileText } from "lucide-react";
 import { formatSen, type PaymentSummary } from "@/lib/payments";
 
 export function BookingBalance({ reference, summary }: { reference: string; summary: PaymentSummary }) {
@@ -15,6 +15,10 @@ export function BookingBalance({ reference, summary }: { reference: string; summ
         <div><dt>Security held</dt><dd>{formatSen(held)}</dd></div>
         {returnDue > 0 && <div><dt>Security to return</dt><dd>{formatSen(returnDue)}</dd></div>}
       </dl>
+      <Link href={"/admin/payments?reference=" + encodeURIComponent(reference) + "#documents"} prefetch={false}
+        className="inline-flex min-h-11 items-center gap-1.5 font-bold hover:underline">
+        <FileText size={16} aria-hidden="true" /> Customer PDFs
+      </Link>
       <Link href={"/admin/payments?reference=" + encodeURIComponent(reference)} prefetch={false}
         className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#102e26] px-4 font-bold text-white hover:bg-[#244b40]">
         Manage payments <ArrowUpRight size={16} aria-hidden="true" />

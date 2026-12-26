@@ -2,11 +2,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Check, CheckCircle2, RefreshCw, X } from "lucide-react";
-import { confirmationText, type EditBooking, type EditData } from "@/lib/booking-edit";
+import type { EditBooking, EditData } from "@/lib/booking-edit";
 import { dayLabel } from "@/lib/format-trip";
 import { rentalDays, type Trip } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
-import { CopyBooking } from "../bookings/copy-booking";
+import { SendWhatsApp } from "../bookings/copy-booking";
 import { EditTripFields } from "./edit-trip-fields";
 import { EditCars, EditQuote } from "./edit-review";
 import { editRequest, failure, useEditPreview } from "./edit-request";
@@ -50,7 +50,7 @@ function SavedDetails({ booking, close }: { booking: EditBooking; close: () => v
         No message or payment was sent.
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        {booking.status !== "pending" && <CopyBooking text={confirmationText(booking)} />}
+        {booking.status !== "pending" && <SendWhatsApp reference={booking.reference} />}
         <BookingLink reference={booking.reference} />
         <button type="button" onClick={close} className="ml-auto min-h-11 rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48]">Done</button>
       </div>

@@ -7,8 +7,7 @@ import { requireStaff } from "@/lib/server/staff";
 import { formatCurrency } from "@/lib/utils";
 import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./handover";
 import { StaffHeader } from "./staff-header";
-import { CopyBooking } from "./copy-booking";
-import { confirmationText } from "@/lib/booking-edit";
+import { SendWhatsApp } from "./copy-booking";
 import { BookingBalance } from "./booking-balance";
 
 export const metadata = {
@@ -120,7 +119,7 @@ function RequestCard({ item, filter, page, reference, now }: {
           href={"/admin/calendar?" + new URLSearchParams({ date: trip.pickupDate, vehicleId: item.vehicleId })}>
           <CalendarDays size={16} /> View on calendar
         </Link>
-        {(status === "confirmed" || status === "active") && !pastReturn && <CopyBooking text={confirmationText(item)} />}
+        {(status === "confirmed" || status === "active") && !pastReturn && <SendWhatsApp reference={item.reference} />}
       </div>
       <HandoverHistory item={item} />
       {((status === "confirmed" && !pastReturn) || status === "active") && (
@@ -220,7 +219,7 @@ export default async function AdminBookingsPage({
         </div>
         {params.notice === "manual" && reference && result?.items[0]?.source && result.items[0].status === "confirmed" && (
           <p role="status" className="mb-4 rounded-xl bg-emerald-100 p-4 text-sm font-semibold text-emerald-950">
-            Booking confirmed. The car is reserved. Copy the confirmation below to share it with your customer.
+            Booking confirmed. The car is reserved. You can now share the confirmation via WhatsApp.
           </p>
         )}
         {notice && (
