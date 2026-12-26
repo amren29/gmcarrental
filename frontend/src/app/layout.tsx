@@ -1,22 +1,18 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/manrope/wght.css";
 import "./globals.css";
+import "./rental.css";
 import { ConditionalLayout } from "@/components/layout/conditional-layout";
 
 export const metadata: Metadata = {
-  title: { default: "GM Car Rental – Premium Car Hire Malaysia", template: "%s | GM Car Rental" },
-  description: "Malaysia's trusted car rental platform. Browse 200+ premium vehicles, instant booking, free cancellation, and 24/7 support.",
-  keywords: ["car rental Malaysia", "rent a car KL", "KLIA car rental", "SUV rental Malaysia"],
-  openGraph: {
-    title: "GM Car Rental – Premium Car Hire Malaysia",
-    description: "Book your perfect rental car in Malaysia. Instant confirmation, free cancellation, 20+ locations.",
-    type: "website",
-    locale: "en_MY",
-  },
+  title: { default: "GM Car Rental | Kota Kinabalu, Sabah", template: "%s | GM Car Rental" },
+  description: "Compare rental cars for your Sabah trip. Choose pickup at Kota Kinabalu Airport or in the city, get an estimate and request a car.",
+  robots: { index: false, follow: false }, // The catalogue is still illustrative.
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en-MY">
       <body className="min-h-screen flex flex-col">
         <ConditionalLayout>{children}</ConditionalLayout>
       </body>

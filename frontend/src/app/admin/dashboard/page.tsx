@@ -3,16 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  TrendingUp, Car, Calendar, Users, DollarSign, CheckCircle2,
-  XCircle, Clock, AlertCircle, ArrowRight, Eye,
+  TrendingUp, Car, Users, DollarSign, CheckCircle2,
+  XCircle, Clock, ArrowRight,
 } from "lucide-react";
 import { AdminLayout } from "@/components/admin/admin-layout";
-import { Card, StatCard } from "@/components/ui/card";
+import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DASHBOARD_STATS, MOCK_BOOKINGS, REVENUE_DATA, BOOKING_TREND_DATA, VEHICLES } from "@/lib/mock-data";
-import { formatCurrency, formatDate } from "@/lib/utils";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Area, AreaChart } from "recharts";
+import { formatCurrency } from "@/lib/utils";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from "recharts";
 
 export default function AdminDashboardPage() {
   return (
@@ -21,7 +21,7 @@ export default function AdminDashboardPage() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-black text-white">Dashboard</h1>
-            <p className="text-slate-400 mt-1">Welcome back, Super Admin. Here's what's happening today.</p>
+            <p className="text-slate-400 mt-1">Welcome back, Super Admin. Here’s what’s happening today.</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-400 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5">
@@ -85,7 +85,7 @@ export default function AdminDashboardPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="month" stroke="#475569" tick={{ fontSize: 12, fill: "#475569" }} />
                 <YAxis stroke="#475569" tick={{ fontSize: 12, fill: "#475569" }} tickFormatter={(v) => `RM${(v/1000).toFixed(0)}k`} />
-                <Tooltip formatter={(v: any) => [formatCurrency(Number(v)), "Revenue"]} contentStyle={{ backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: 12, color: "#f1f5f9" }} />
+                <Tooltip formatter={(v) => [formatCurrency(Number(v)), "Revenue"]} contentStyle={{ backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: 12, color: "#f1f5f9" }} />
                 <Area type="monotone" dataKey="revenue" stroke="#2563EB" fill="url(#revenueGrad)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
@@ -98,7 +98,7 @@ export default function AdminDashboardPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="month" stroke="#475569" tick={{ fontSize: 12, fill: "#475569" }} />
                 <YAxis stroke="#475569" tick={{ fontSize: 12, fill: "#475569" }} />
-                <Tooltip formatter={(v: any) => [v, "Bookings"]} contentStyle={{ backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: 12, color: "#f1f5f9" }} />
+                <Tooltip formatter={(v) => [v, "Bookings"]} contentStyle={{ backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: 12, color: "#f1f5f9" }} />
                 <Bar dataKey="bookings" fill="#F97316" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -115,7 +115,7 @@ export default function AdminDashboardPage() {
             <div className="flex flex-col gap-3">
               {MOCK_BOOKINGS.concat(MOCK_BOOKINGS).slice(0, 4).map((b, i) => (
                 <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-800/50 hover:bg-slate-800 transition-colors">
-                  <img src={b.vehicle.images[0]} alt="" className="w-12 h-8 rounded-lg object-cover flex-shrink-0" />
+                  <div className="w-12 h-8 rounded-lg overflow-hidden shrink-0 bg-white"><VehiclePhoto vehicle={b.vehicle} /></div>
                   <div className="flex-1 min-w-0">
                     <p className="text-white text-sm font-semibold truncate">{b.vehicle.brand} {b.vehicle.model}</p>
                     <p className="text-xs text-slate-400 truncate">{b.driver.fullName} · {b.bookingRef}</p>
@@ -137,7 +137,7 @@ export default function AdminDashboardPage() {
             <div className="flex flex-col gap-3">
               {VEHICLES.slice(0, 4).map((v) => (
                 <div key={v.id} className="flex items-center gap-3 p-3 rounded-xl bg-slate-800/50 hover:bg-slate-800 transition-colors">
-                  <img src={v.images[0]} alt="" className="w-12 h-8 rounded-lg object-cover flex-shrink-0" />
+                  <div className="w-12 h-8 rounded-lg overflow-hidden shrink-0 bg-white"><VehiclePhoto vehicle={v} /></div>
                   <div className="flex-1 min-w-0">
                     <p className="text-white text-sm font-semibold truncate">{v.brand} {v.model}</p>
                     <p className="text-xs text-slate-400">{v.category} · {v.year}</p>

@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import {
   LayoutDashboard, Car, Calendar, FileText, User, Bell, Key, LogOut, ChevronRight,
-  Clock, CheckCircle2, XCircle, AlertCircle, Download,
+  Clock, CheckCircle2, Download,
 } from "lucide-react";
+import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -100,7 +101,7 @@ export default function DashboardPage() {
                     const statusInfo = STATUS_STYLES[booking.status];
                     return (
                       <Card key={booking.id} className="flex flex-col sm:flex-row sm:items-center gap-4">
-                        <img src={booking.vehicle.images[0]} alt="" className="w-full sm:w-24 h-20 object-cover rounded-xl flex-shrink-0" />
+                        <div className="w-full sm:w-24 h-20 rounded-xl overflow-hidden shrink-0"><VehiclePhoto vehicle={booking.vehicle} /></div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2 flex-wrap">
                             <div>

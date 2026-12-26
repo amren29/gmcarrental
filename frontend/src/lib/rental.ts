@@ -1,0 +1,125 @@
+import type { Location, Vehicle } from "../types";
+import { ADD_ONS, LOCATIONS } from "./catalogue";
+
+export type Trip = {
+  pickup: string;
+  return: string;
+  pickupDate: string;
+  pickupTime: string;
+  returnDate: string;
+  returnTime: string;
+};
+
+const DAY = 86_400_000;
+const MALAYSIA_OFFSET = 8 * 3_600_000;
+
+// Malaysia uses UTC+8 year-round. Interpret all fields in that zone, even abroad.
+export function malaysiaToday(now = new Date()): string {
+  return new Date(now.getTime() + MALAYSIA_OFFSET).toISOString().slice(0, 10);
+}
+
+function validDate(value: string): boolean {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+function plusDays(date: string, days: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") + days * DAY).toISOString().slice(0, 10);
+}
+
+export function defaultTrip(now = new Date()): Trip {
+  const today = malaysiaToday(now);
+  return {
+    pickup: "5", return: "5",
+    pickupDate: plusDays(today, 1), pickupTime: "10:00",
+    returnDate: plusDays(today, 4), returnTime: "10:00",
+  };
+}
+
+// Original links used the branch name instead of its ID.
+function locationId(value: string): string {
+  const name = value.trim().toLowerCase();
+  return LOCATIONS.find(l => l.name.toLowerCase() === name ||
+    l.name.replace(/ \(KKIA\)$/, "").toLowerCase() === name)?.id ?? value;
+}
+
+export function readTrip(params: URLSearchParams, now = new Date()): Trip {
+  const defaults = defaultTrip(now);
+  const pickup = locationId(params.get("pickup") ?? defaults.pickup);
+  const pickupDate = params.get("pickupDate") ?? defaults.pickupDate;
+  return {
+    pickup,
+    return: locationId(params.get("return") ?? pickup),
+    pickupDate,
+    pickupTime: params.get("pickupTime") ?? defaults.pickupTime,
+    returnDate: params.get("returnDate") ?? (validDate(pickupDate) ? plusDays(pickupDate, 3) : defaults.returnDate),
+    returnTime: params.get("returnTime") ?? defaults.returnTime,
+  };
+}
+
+export function tripQuery(trip: Trip): string {
+  const { pickup, return: dropOff, pickupDate, pickupTime, returnDate, returnTime } = trip;
+  return new URLSearchParams({ pickup, return: dropOff, pickupDate, pickupTime, returnDate, returnTime }).toString();
+}
+
+function timestamp(date: string, time: string): number {
+  if (!validDate(date) || typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
+  return Date.parse(`${date}T${time}:00+08:00`);
+}
+
+export function isOpen(location: Location, time: string): boolean {
+  if (location.operatingHours === "24 hours") return true;
+  const [start, end] = location.operatingHours.split(/\s*[-–]\s*/).map(value => {
+    const match = /^(\d{1,2}):(\d{2}) (AM|PM)$/i.exec(value);
+    if (!match) return NaN;
+    const hour = Number(match[1]) % 12 + (match[3].toUpperCase() === "PM" ? 12 : 0);
+    return hour * 60 + Number(match[2]);
+  });
+  const [hours, minutes] = time.split(":").map(Number);
+  const minute = hours * 60 + minutes;
+  return start <= minute && minute <= (end === 0 ? 1440 : end);
+}
+
+export function validateTrip(trip: Trip, now = new Date()): string | null {
+  const pickup = LOCATIONS.find(l => l.id === trip.pickup);
+  const dropOff = LOCATIONS.find(l => l.id === trip.return);
+  if (!pickup) return "Choose a pickup location from the list.";
+  if (!dropOff) return "Choose a return location from the list.";
+  const start = timestamp(trip.pickupDate, trip.pickupTime);
+  const end = timestamp(trip.returnDate, trip.returnTime);
+  if (!Number.isFinite(start)) return "Choose a valid pickup date and time.";
+  if (!Number.isFinite(end)) return "Choose a valid return date and time.";
+  if (start <= now.getTime()) return "Choose a pickup time in the future (Malaysia time).";
+  if (end <= start) return "Return must be after pickup. Check both dates and times.";
+  if (!isOpen(pickup, trip.pickupTime)) return `Pickup hours at ${pickup.name} are ${pickup.operatingHours}.`;
+  if (!isOpen(dropOff, trip.returnTime)) return `Return hours at ${dropOff.name} are ${dropOff.operatingHours}.`;
+  return null;
+}
+
+export function supportsTrip(vehicle: Vehicle, trip: Trip): boolean {
+  return vehicle.status === "available" &&
+    vehicle.pickupLocations.includes(trip.pickup) &&
+    vehicle.pickupLocations.includes(trip.return);
+}
+
+export function rentalDays(trip: Trip): number {
+  const duration = timestamp(trip.returnDate, trip.returnTime) - timestamp(trip.pickupDate, trip.pickupTime);
+  return duration > 0 ? Math.ceil(duration / DAY) : 0;
+}
+
+export function estimate(vehicle: Vehicle, trip: Trip, addOnIds: string[] = []) {
+  const days = rentalDays(trip);
+  const { dailyPrice, weeklyPrice, monthlyPrice, deposit } = vehicle;
+  const week = Math.min(weeklyPrice, 7 * dailyPrice);
+  let rental = days * dailyPrice;
+  // Five weeks may cost less than one 30-day month and five days.
+  for (let months = 0; months * 30 <= days; months++) {
+    const remaining = days - months * 30;
+    const amount = months * monthlyPrice + Math.floor(remaining / 7) * week + (remaining % 7) * dailyPrice;
+    rental = Math.min(rental, amount);
+  }
+  const extras = ADD_ONS.filter(item => addOnIds.includes(item.id))
+    .reduce((total, item) => total + item.pricePerDay * days, 0);
+  return { days, rental, extras, total: rental + extras, deposit };
+}

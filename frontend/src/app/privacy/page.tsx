@@ -1,31 +1,40 @@
-export const metadata = { title: "Privacy Policy" };
+import Link from "next/link";
+
+export const metadata = { title: "Privacy" };
+
 export default function PrivacyPage() {
   return (
-    <div className="pt-16 min-h-screen bg-slate-50">
-      <div className="bg-gradient-to-r from-blue-600 to-blue-800 py-12">
-        <div className="max-w-4xl mx-auto px-4 text-white">
-          <h1 className="text-4xl font-black mb-2">Privacy Policy</h1>
-          <p className="text-blue-200">Last updated: 1 January 2025</p>
-        </div>
+    <article className="mx-auto max-w-4xl bg-white px-5 py-12 text-[#102e26] sm:px-8 sm:py-20">
+      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Privacy</h1>
+      <div className="mt-9 max-w-2xl space-y-8 leading-relaxed text-[#4b6259]">
+        <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Your rental request</h2>
+          <p>
+            When you submit a request, we store your name, phone number, trip dates and times, locations,
+            chosen car, extras and price estimate. We also save any email address or notes you provide.
+          </p>
+        </section>
+        <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">How staff use your details</h2>
+          <p>
+            Staff review your trip, check the car’s availability and use your contact details to discuss
+            arrangements. To{" "}
+            <Link href="/request-status" className="font-bold underline underline-offset-4">check your request status</Link>,
+            enter the reference and the phone number you used for that request.
+          </p>
+        </section>
+        <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Saved cars</h2>
+          <p>
+            When you tap the heart on a car, this browser stores the car’s ID. Tap the heart again to
+            remove it. Clearing this site’s browser data also clears your saved list. This tab also remembers the most recent request reference to make it easier to check the status.
+          </p>
+        </section>
+        <p className="rounded-2xl bg-[#f4f6f4] p-5 font-semibold text-[#102e26]">
+          Keep your request reference private. Please leave card numbers, passwords and identity document
+          details out of the notes.
+        </p>
       </div>
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white rounded-2xl border border-slate-100 p-8 prose prose-slate max-w-none">
-          {[
-            { title: "1. Information We Collect", content: "We collect personal information you provide when making a booking, creating an account, or contacting us. This includes your name, email address, phone number, driving license details, and payment information." },
-            { title: "2. How We Use Your Information", content: "We use your information to process bookings, provide customer support, send booking confirmations and receipts, improve our services, and comply with legal obligations." },
-            { title: "3. Information Sharing", content: "We do not sell your personal information. We share data only with vehicle suppliers necessary to fulfill your booking, payment processors for secure transactions, and government authorities when legally required." },
-            { title: "4. Data Security", content: "We implement industry-standard security measures including SSL encryption, secure payment processing, and regular security audits to protect your personal information." },
-            { title: "5. Your Rights", content: "You have the right to access, correct, or delete your personal data. Contact us at privacy@gmcarrental.com to exercise these rights." },
-            { title: "6. Cookies", content: "We use cookies to improve your experience on our website. You can control cookie settings through your browser preferences." },
-            { title: "7. Contact Us", content: "For privacy-related queries, contact our Data Protection Officer at privacy@gmcarrental.com or call +60 12-345 6789." },
-          ].map(({ title, content }) => (
-            <div key={title} className="mb-8">
-              <h2 className="text-xl font-bold text-slate-900 mb-3">{title}</h2>
-              <p className="text-slate-600 leading-relaxed">{content}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+    </article>
   );
 }

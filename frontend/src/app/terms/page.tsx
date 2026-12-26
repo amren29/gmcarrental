@@ -1,32 +1,41 @@
-export const metadata = { title: "Terms & Conditions" };
+import Link from "next/link";
+
+export const metadata = { title: "Rental terms" };
+
 export default function TermsPage() {
   return (
-    <div className="pt-16 min-h-screen bg-slate-50">
-      <div className="bg-gradient-to-r from-blue-600 to-blue-800 py-12">
-        <div className="max-w-4xl mx-auto px-4 text-white">
-          <h1 className="text-4xl font-black mb-2">Terms & Conditions</h1>
-          <p className="text-blue-200">Last updated: 1 January 2025</p>
-        </div>
+    <article className="mx-auto max-w-4xl bg-white px-5 py-12 text-[#102e26] sm:px-8 sm:py-20">
+      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Rental terms</h1>
+      <div className="mt-9 max-w-2xl space-y-8 leading-relaxed text-[#4b6259]">
+        <p className="rounded-2xl bg-[#f4f6f4] p-5 font-semibold text-[#102e26]">
+          The cars, rates, pickup points and opening hours shown here are examples. Please wait for
+          staff confirmation before making collection plans.
+        </p>
+        <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Requests and confirmation</h2>
+          <p>
+            Sending a request gives you a reference. Your request stays pending while our team checks
+            availability. A car is reserved only when the team confirms your request. You can{" "}
+            <Link href="/request-status" className="font-bold underline underline-offset-4">check the status online</Link>.
+          </p>
+        </section>
+        <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Prices and payment</h2>
+          <p>
+            The estimate in Malaysian ringgit covers the car and selected extras. Each 24-hour period
+            you start counts as a rental day. The deposit appears separately. We collect no payment
+            online. Confirm the final price and payment arrangements with staff.
+          </p>
+        </section>
+        <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Pickup and return</h2>
+          <p>
+            Choose pickup and return points in Kota Kinabalu, Sabah. All times are local.
+            Check the exact handover arrangements, required documents and any cancellation conditions
+            with the team before collecting a car.
+          </p>
+        </section>
       </div>
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white rounded-2xl border border-slate-100 p-8">
-          {[
-            { title: "1. Eligibility", content: "Renters must be at least 21 years old (23 for luxury vehicles) with a valid driving license held for at least 1 year. A valid IC or passport is required." },
-            { title: "2. Booking & Payment", content: "Full payment is required at the time of booking. The deposit is collected at vehicle pickup and refunded within 3-5 business days upon return, subject to vehicle condition." },
-            { title: "3. Vehicle Use", content: "Vehicles may only be driven within Malaysia unless prior written consent is obtained. Off-road use is strictly prohibited unless renting an approved 4WD vehicle." },
-            { title: "4. Fuel Policy", content: "Vehicles are provided with a full tank and must be returned with a full tank. A fuel surcharge of RM50 plus actual fuel cost will be applied for vehicles returned with insufficient fuel." },
-            { title: "5. Damage & Insurance", content: "The renter is responsible for any damage to the vehicle during the rental period. Basic third-party liability insurance is included. Zero-excess insurance is available as an add-on." },
-            { title: "6. Cancellation Policy", content: "Free cancellation is available up to 48 hours before the scheduled pickup time. Cancellations made within 48 hours will be charged 50% of the rental fee. No-shows will be charged in full." },
-            { title: "7. Late Return", content: "Returns beyond 1 hour past the agreed return time will be charged at the applicable daily rate, prorated." },
-            { title: "8. Governing Law", content: "These terms are governed by Malaysian law. Any disputes shall be subject to the exclusive jurisdiction of Malaysian courts." },
-          ].map(({ title, content }) => (
-            <div key={title} className="mb-8 pb-8 border-b border-slate-100 last:border-0 last:mb-0 last:pb-0">
-              <h2 className="text-xl font-bold text-slate-900 mb-3">{title}</h2>
-              <p className="text-slate-600 leading-relaxed">{content}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+    </article>
   );
 }

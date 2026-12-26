@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local rental data and browser test output
+/data/
+/test-results/
+/playwright-report/

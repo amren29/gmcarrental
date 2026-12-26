@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { AdminLayout } from "@/components/admin/admin-layout";
-import { Plus, Pencil, Trash2, Tag, Percent, DollarSign, Calendar } from "lucide-react";
+import { Plus, Pencil, Trash2, Tag, Percent, DollarSign } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const RULES = [

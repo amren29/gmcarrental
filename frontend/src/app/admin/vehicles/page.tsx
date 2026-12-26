@@ -2,6 +2,7 @@
 import * as React from "react";
 import { Plus, Search, Edit2, Trash2, Eye, Upload } from "lucide-react";
 import { AdminLayout } from "@/components/admin/admin-layout";
+import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -54,7 +55,7 @@ export default function AdminVehiclesPage() {
                   <tr key={v.id} className="border-b border-slate-800 hover:bg-slate-800/50 transition-colors">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <img src={v.images[0]} alt="" className="w-14 h-9 rounded-lg object-cover flex-shrink-0" />
+                        <div className="w-14 h-9 rounded-lg overflow-hidden shrink-0 bg-white"><VehiclePhoto vehicle={v} /></div>
                         <div>
                           <p className="font-semibold text-white text-sm">{v.brand} {v.model}</p>
                           <p className="text-xs text-slate-400">{v.year} · {v.supplier}</p>

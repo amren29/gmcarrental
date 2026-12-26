@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GM Car Rental application
 
-## Getting Started
+Run these commands from `frontend/` with Node.js 22 and npm. The storefront, staff pages and server routes are one Next.js application.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+1. Run `npm ci`.
+2. Set `GM_ADMIN_PASSWORD` in `.env.local`. A random password was already generated for this Mac. For a new installation, use a unique password of at least 16 characters. The following creates the local file only if it is missing.
+
+```sh
+if [ ! -e .env.local ]; then
+  (umask 077 && printf 'GM_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env.local)
+fi
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+3. For a development preview run `npm run dev -- --hostname 127.0.0.1 --port 3195`. For a production preview run `npm run build` followed by `npm run start -- --hostname 127.0.0.1 --port 3195`.
+4. Open [the website](http://127.0.0.1:3195) or [the staff inbox](http://127.0.0.1:3195/admin/bookings). Sign in with the value of `GM_ADMIN_PASSWORD`. The shared staff session expires after eight hours. Changing the password and restarting the server invalidates existing sessions.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Local requests persist in `data/gm.db`. To change this, set `GM_LOCAL_DB` to a local file path outside public assets. Protect the database and its backups as customer data. Credentials, local data and test results are excluded from Git.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deployment
 
-## Learn More
+Use `frontend` as the Vercel project root. Set the following server-only environment variables separately for preview and production. Use distinct databases and credentials in each environment.
 
-To learn more about Next.js, take a look at the following resources:
+| Variable | Value |
+| --- | --- |
+| `GM_ADMIN_PASSWORD` | A new random staff password, at least 16 characters |
+| `TURSO_DATABASE_URL` | The persistent database URL starting with `libsql://` or `https://` |
+| `TURSO_AUTH_TOKEN` | A database token permitted to create tables and read and write requests and sessions |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The connection creates tables and the availability index on first use. When remote settings are incomplete on Vercel, the catalogue is readable and the app declines new requests. The website does not use the old PHP API or the root Compose setup. Do not upload local environment files or copy local test data into production.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Catalogue and availability
 
-## Deploy on Vercel
+- Edit `src/lib/catalogue.ts`. Add a local image under `public/fleet/` and use its public path in `images[0]`. Homepage picks are listed in `src/app/page.tsx`. The current default is KKIA, location 5, in `src/lib/rental.ts` and `src/lib/format-trip.ts`.
+- The same vehicles must serve both ends of a trip. Opening hours use local time and accept a format such as `8:00 AM - 6:00 PM`. The current choices use 30-minute intervals.
+- Estimates count each started 24 hours and combine complete 7-day and 30-day rates with remaining days. Extras are per rental day. The deposit is shown separately. Staff verify the final price manually.
+- Requests preserve a snapshot of the quote and selected extras. Only confirmed requests block inventory. One vehicle ID represents one car. Two rentals may meet exactly at a return time. There is no turnaround buffer.
+- Use the status filters, exact reference search and Refresh button in the inbox. New requests do not send email, WhatsApp or SMS notifications.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Verification
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```sh
+npm run lint
+npm test
+npm run build
+npm run test:e2e
+npm audit
+```
+
+The browser suite requires local Chrome and port 3197. It starts a production server with a temporary database and random staff credentials. Tests do not use your normal inbox. The legacy simulated checkout, accounts and management screens are redirected to the tracker or the protected inbox.

@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ADD_ONS, LOCATIONS, VEHICLES } from "../src/lib/catalogue";
+import {
+  defaultTrip, estimate, malaysiaToday, readTrip, rentalDays,
+  supportsTrip, tripQuery, validateTrip, type Trip,
+} from "../src/lib/rental";
+
+const now = new Date("2027-12-31T16:00:00Z"); // Midnight in Sabah
+const trip: Trip = {
+  pickup: "5", return: "5",
+  pickupDate: "2028-01-02", pickupTime: "10:00",
+  returnDate: "2028-01-05", returnTime: "10:00",
+};
+const car = { ...VEHICLES[0], dailyPrice: 120, weeklyPrice: 700, monthlyPrice: 2400, deposit: 300 };
+
+test("Sabah defaults roll over at midnight local time, including New Year", () => {
+  assert.equal(malaysiaToday(new Date(now.valueOf() - 1)), "2027-12-31");
+  assert.equal(malaysiaToday(now), "2028-01-01");
+  assert.deepEqual(defaultTrip(now), trip);
+  assert.deepEqual(readTrip(new URLSearchParams(), now), trip);
+  assert.equal(validateTrip(trip, now), null);
+});
+
+test("trip links include just the itinerary and preserve different drop-offs", () => {
+  const oneWay = { ...trip, return: "9", returnTime: "16:30" };
+  const query = tripQuery({ ...oneWay, ...{ total: 1, phone: "private" } });
+  assert.ok(!query.startsWith("?"));
+  assert.doesNotMatch(query, /total|phone/);
+  assert.deepEqual(readTrip(new URLSearchParams(query), now), oneWay);
+  assert.equal(validateTrip(oneWay, now), null);
+});
+
+test("legacy names resolve to IDs and missing return fields follow pickup", () => {
+  const params = new URLSearchParams({ pickup: LOCATIONS.find(l => l.id === "9")!.name, pickupDate: "2028-02-27" });
+  assert.deepEqual(readTrip(params, now), {
+    ...trip, pickup: "9", return: "9", pickupDate: "2028-02-27", returnDate: "2028-03-01",
+  });
+  params.set("pickup", "Kota Kinabalu International Airport");
+  assert.equal(readTrip(params, now).pickup, "5");
+});
+
+test("explicitly bad or empty fields stay invalid rather than switching to defaults", () => {
+  for (const query of ["pickup=", "return=999", "pickupDate=abc", "pickupTime=", "returnDate=2029-02-29", "returnTime=24:00"]) {
+    assert.ok(validateTrip(readTrip(new URLSearchParams(query), now), now), query);
+  }
+  for (const pickupDate of ["2028-02-30", "2028-1-02", "2028-13-10", "2028-01-01T13:00:00Z"]) {
+    assert.ok(validateTrip({ ...trip, pickupDate, returnDate: "2029-01-01" }, now));
+  }
+  for (const pickupTime of ["9:30", "10:60", "10:00:00"]) {
+    assert.ok(validateTrip({ ...trip, pickupTime }, now));
+  }
+});
+
+test("same-day pickup must be in the future and drop-off must follow pickup", () => {
+  const localMorning = new Date("2028-01-02T01:59:00Z");
+  const sameDay = { ...trip, returnDate: trip.pickupDate, returnTime: "10:01" };
+  assert.equal(validateTrip(sameDay, localMorning), null);
+  assert.ok(validateTrip(sameDay, new Date("2028-01-02T02:01:00Z")));
+  assert.ok(validateTrip({ ...trip, pickupDate: "2027-12-31" }, now));
+  assert.ok(validateTrip({ ...sameDay, returnTime: "10:00" }, now));
+  assert.ok(validateTrip({ ...sameDay, returnTime: "09:30" }, now));
+  assert.ok(validateTrip({ ...sameDay, returnDate: "2028-01-01" }, now));
+});
+
+test("both pickup and drop-off must be within their respective operating hours", () => {
+  const oneWay = { ...trip, pickupTime: "06:00", return: "10", returnTime: "18:00" };
+  assert.equal(validateTrip(oneWay, now), null);
+  assert.match(validateTrip({ ...oneWay, pickupTime: "05:59" }, now)!, /airport/i);
+  assert.match(validateTrip({ ...oneWay, returnTime: "18:01" }, now)!, /Tanjung Aru/i);
+  assert.ok(validateTrip({ ...trip, returnTime: "23:01" }, now));
+  assert.equal(validateTrip({ ...trip, returnTime: "23:00" }, now), null);
+});
+
+test("an available vehicle must serve both ends of the itinerary", () => {
+  const airportOnly = { ...car, pickupLocations: ["5"] };
+  assert.ok(supportsTrip(airportOnly, trip));
+  assert.ok(!supportsTrip(airportOnly, { ...trip, pickup: "9" }));
+  assert.ok(!supportsTrip(airportOnly, { ...trip, return: "9" }));
+  assert.ok(!supportsTrip({ ...car, status: "maintenance" }, trip));
+});
+
+test("each started 24-hour period counts, even on the same day", () => {
+  assert.equal(rentalDays({ ...trip, returnDate: trip.pickupDate, returnTime: "10:01" }), 1);
+  assert.equal(rentalDays({ ...trip, returnDate: "2028-01-03" }), 1);
+  assert.equal(rentalDays({ ...trip, returnDate: "2028-01-03", returnTime: "10:01" }), 2);
+  assert.equal(rentalDays({ ...trip, returnDate: trip.pickupDate }), 0);
+  assert.equal(rentalDays({ ...trip, pickupDate: "" }), 0);
+});
+
+test("a single estimate separates the deposit and applies each selected add-on once per day", () => {
+  const [first, second] = ADD_ONS;
+  const extras = (first.pricePerDay + second.pricePerDay) * 3;
+  assert.deepEqual(estimate(car, trip, [first.id, second.id, second.id, "unknown"]), {
+    days: 3, rental: 360, extras, total: 360 + extras, deposit: 300,
+  });
+});
+
+test("use complete weeks, 30-day months and daily remainders at the best combined rate", () => {
+  assert.equal(estimate(car, { ...trip, returnDate: "2028-01-09" }).rental, 700);
+  assert.equal(estimate(car, { ...trip, returnDate: "2028-01-10" }).rental, 820);
+  assert.equal(estimate(car, { ...trip, returnDate: "2028-02-01" }).rental, 2400);
+  assert.equal(estimate(car, { ...trip, returnDate: "2028-02-09" }).rental, 3220);
+  const weeklyDeal = { ...car, weeklyPrice: 500, monthlyPrice: 2200 };
+  assert.equal(estimate(weeklyDeal, { ...trip, returnDate: "2028-02-06" }).rental, 2500);
+});

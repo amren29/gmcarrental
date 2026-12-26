@@ -1,97 +1,61 @@
-"use client";
-import * as React from "react";
-import { useRouter } from "next/navigation";
-import { Car, Eye, EyeOff, Shield } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, LockKeyhole } from "lucide-react";
+import { Logo } from "@/components/layout/logo";
+import { login } from "@/lib/server/actions";
 
-export default function AdminLoginPage() {
-  const router = useRouter();
-  const [email, setEmail] = React.useState("admin@gmcarrental.com");
-  const [password, setPassword] = React.useState("");
-  const [showPw, setShowPw] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState("");
+export const metadata = {
+  title: "Staff sign in",
+  robots: { index: false, follow: false },
+};
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!password) { setError("Please enter your password"); return; }
-    setLoading(true);
-    setError("");
-    await new Promise(r => setTimeout(r, 1200));
-    router.push("/admin/dashboard");
-  };
+const errors = new Map([
+  ["invalid", "The password was incorrect. Please try again."],
+  ["limit", "Too many sign-in attempts. Please wait a few minutes and try again."],
+  ["offline", "Staff sign-in is temporarily unavailable. Please try again later."],
+]);
+
+export default async function AdminLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
+  const { error } = await searchParams;
+  const message = typeof error === "string" ? errors.get(error) : undefined;
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-      {/* Background grid */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#0f172a_1px,transparent_1px),linear-gradient(to_bottom,#0f172a_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_80%_80%_at_50%_50%,black,transparent)]" />
-      <div className="absolute inset-0 bg-gradient-to-br from-blue-950/30 via-transparent to-purple-950/20" />
-
-      <div className="relative w-full max-w-sm">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4 shadow-lg shadow-blue-600/30">
-            <Car size={28} className="text-white" />
-          </div>
-          <h1 className="text-2xl font-black text-white">GM Admin</h1>
-          <p className="text-slate-400 text-sm mt-1">Management Panel</p>
+    <main className="grid min-h-dvh place-items-center bg-[#102e26] px-5 py-10 text-[#102e26]">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex justify-center text-white">
+          <Logo />
         </div>
-
-        {/* Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
-          <div className="flex items-center gap-2 mb-6">
-            <Shield size={14} className="text-blue-400" />
-            <span className="text-slate-400 text-xs">Secure admin access</span>
-          </div>
-
-          {error && (
-            <div className="mb-4 px-3 py-2.5 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">Email Address</label>
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">Password</label>
-              <div className="relative">
-                <input
-                  type={showPw ? "text" : "password"}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full px-3 py-2.5 pr-10 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                  required
-                />
-                <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200">
-                  {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
+        <section className="rounded-3xl bg-white p-6 shadow-xl sm:p-8">
+          <LockKeyhole size={24} aria-hidden="true" />
+          <h1 className="mt-4 text-3xl font-bold tracking-tight">Staff sign in</h1>
+          <p className="mt-2 text-sm text-[#50645d]">Review and manage rental requests.</p>
+          <form action={login} className="mt-7">
+            <label htmlFor="password" className="text-sm font-semibold">Password</label>
+            <input
+              id="password"
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              required
+              aria-describedby={message ? "login-error" : undefined}
+              className="mt-2 block h-12 w-full rounded-xl border border-[#bbc9c3] px-3 focus:outline-2 focus:outline-[#316953]"
+            />
+            {message && <p id="login-error" role="alert" className="mt-3 text-sm text-red-800">{message}</p>}
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-70 text-white font-semibold rounded-xl text-sm transition-colors mt-1 flex items-center justify-center gap-2"
+              className="mt-5 flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d3fa62] font-bold hover:bg-[#c4ed48]"
             >
-              {loading ? (
-                <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Signing in...</>
-              ) : "Sign In"}
+              Sign in <ArrowRight size={17} aria-hidden="true" />
             </button>
           </form>
-
-          <p className="text-center text-xs text-slate-600 mt-5">
-            Demo: any password works
-          </p>
-        </div>
+        </section>
+        <Link href="/" className="mx-auto mt-6 flex min-h-11 w-fit items-center gap-2 text-sm text-white hover:underline">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to the rental site
+        </Link>
       </div>
-    </div>
+    </main>
   );
 }

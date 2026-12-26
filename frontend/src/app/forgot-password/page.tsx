@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
         {!sent ? (
           <>
             <h1 className="text-2xl font-black text-slate-900 mb-1">Reset Password</h1>
-            <p className="text-slate-500 mb-8">Enter your email and we'll send a reset link.</p>
+            <p className="text-slate-500 mb-8">Enter your email and we’ll send a reset link.</p>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <Input label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@email.com" leftIcon={<Mail size={15} />} required />
@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
               <Mail size={28} className="text-green-600" />
             </div>
             <h1 className="text-xl font-black text-slate-900 mb-2">Check Your Email</h1>
-            <p className="text-slate-500 mb-6">We've sent a password reset link to <strong>{email}</strong></p>
+            <p className="text-slate-500 mb-6">We’ve sent a password reset link to <strong>{email}</strong></p>
           </div>
         )}
 

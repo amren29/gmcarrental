@@ -2,7 +2,7 @@
 import * as React from "react";
 import { AdminLayout } from "@/components/admin/admin-layout";
 import { Download, TrendingUp, TrendingDown, Car, Users, DollarSign, Calendar } from "lucide-react";
-import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { formatCurrency } from "@/lib/utils";
 
 const REVENUE_DATA = [
@@ -73,7 +73,7 @@ export default function ReportsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
               <XAxis dataKey="month" tick={{fill:"#64748b",fontSize:11}}/>
               <YAxis tick={{fill:"#64748b",fontSize:11}} tickFormatter={v=>`RM${v/1000}k`}/>
-              <Tooltip contentStyle={{background:"#1e293b",border:"1px solid #334155",borderRadius:12}} formatter={(v:any)=>[formatCurrency(Number(v)),"Revenue"]}/>
+              <Tooltip contentStyle={{background:"#1e293b",border:"1px solid #334155",borderRadius:12}} formatter={(v)=>[formatCurrency(Number(v)),"Revenue"]}/>
               <Area type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={2} fill="url(#rev)"/>
             </AreaChart>
           </ResponsiveContainer>
@@ -87,7 +87,7 @@ export default function ReportsPage() {
               <Pie data={CATEGORY_DATA} cx="50%" cy="50%" innerRadius={45} outerRadius={70} dataKey="value" strokeWidth={0}>
                 {CATEGORY_DATA.map((entry,i)=><Cell key={i} fill={entry.color}/>)}
               </Pie>
-              <Tooltip contentStyle={{background:"#1e293b",border:"1px solid #334155",borderRadius:12}} formatter={(v:any)=>[`${v}%`,"Share"]}/>
+              <Tooltip contentStyle={{background:"#1e293b",border:"1px solid #334155",borderRadius:12}} formatter={(v)=>[`${v}%`,"Share"]}/>
             </PieChart>
           </ResponsiveContainer>
           <div className="flex flex-col gap-1.5 mt-2">
