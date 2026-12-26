@@ -62,10 +62,11 @@ test("closed, unconfirmed and overdue rentals never produce confirmation drafts"
   }
 });
 
-test("document drafts are short, omit staff links and require payment history for receipts", () => {
+test("document drafts are short, omit staff links and require payment history", () => {
   for (const status of ["active", "confirmed", "returned"]) {
     const item = { ...booking, status };
-    assert.equal(whatsAppMessage(item, "invoice", false), "Here is your GM Car Rental invoice for booking GM-ABCD12345678.");
+    assert.equal(whatsAppMessage(item, "invoice", false), null);
+    assert.equal(whatsAppMessage(item, "invoice", true), "Here is your GM Car Rental invoice for booking GM-ABCD12345678.");
     assert.equal(whatsAppMessage(item, "receipt", false), null);
     assert.equal(whatsAppMessage(item, "receipt", true), "Here is your GM Car Rental receipt for booking GM-ABCD12345678.");
   }

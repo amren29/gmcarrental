@@ -97,7 +97,10 @@ async function Overview({ params }: { params: Query }) {
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Payments</h1>
           <p className="mt-2 text-sm text-[#52695f]">Totals across all bookings. Choose a booking to record money received or returned.</p>
         </div>
-        <Link href="/admin/calendar/new" className="inline-flex min-h-11 items-center rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">Add booking</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/payments/setup" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#bfd2c8] bg-white px-4 text-sm font-bold hover:bg-[#edf4ef]">Payment setup</Link>
+          <Link href="/admin/calendar/new" className="inline-flex min-h-11 items-center rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">Add booking</Link>
+        </div>
       </header>
       <PaymentTotals totals={result.totals} />
       <section className="overflow-hidden rounded-2xl border border-[#dce5df] bg-white text-sm">

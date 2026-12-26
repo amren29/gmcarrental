@@ -35,7 +35,7 @@ export async function typography(pdf: PDFDocument, names: string[]) {
     for (const c of value.normalize("NFC")) {
       const code = c.codePointAt(0)!;
       const chosen = heavy && bold.chars.has(code) ? bold : fonts.find(f => f.chars.has(code));
-      if (!chosen) throw new RequestError(422, "A name contains a character the PDF cannot print. Please check the customer and vehicle names.");
+      if (!chosen) throw new RequestError(422, "The PDF cannot print one of the characters. Please check the customer, vehicle and payment details.");
       const last = spans[spans.length - 1];
       if (last?.font === chosen.font) last.value += c;
       else spans.push({ font: chosen.font, value: c });

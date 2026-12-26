@@ -11,7 +11,12 @@ export async function documentData(
 ) {
   const ref = referenceSchema.safeParse(reference);
   if (!ref.success) throw new RequestError(400, "Choose a valid booking.");
-  const { row, detail } = await paymentSnapshot(db, ref.data);
+  return snapshotDocument(await paymentSnapshot(db, ref.data), type, expectedVersion);
+}
+
+export function snapshotDocument(
+  { row, detail }: Awaited<ReturnType<typeof paymentSnapshot>>, type: BookingDocument, expectedVersion?: string,
+) {
   if (expectedVersion !== undefined && expectedVersion !== detail.version) {
     throw new RequestError(409, "This booking or its payments changed. Refresh before generating a new PDF.");
   }
@@ -22,7 +27,7 @@ export async function documentData(
     throw new RequestError(409, "Record a payment before preparing a receipt.");
   }
   const { pickupLocation, returnLocation, extras, quote }: StaffRequest = JSON.parse(String(row.details));
-  const id = ref.data.slice(3);
+  const id = detail.booking.reference.slice(3);
   const number = type === "invoice" ? "INV-" + id : "RCT-" + id + "-" + String(detail.entries.length).padStart(2, "0");
   return {
     type, number, issuedOn: malaysiaToday(), booking: detail.booking,
@@ -34,4 +39,15 @@ export async function documentData(
   };
 }
 
-export type CustomerDocument = Awaited<ReturnType<typeof documentData>>;
+type BaseDocument = Awaited<ReturnType<typeof documentData>>;
+export type CustomerDocument = BaseDocument | (Omit<BaseDocument,"type"> & {
+  type: "request";
+  instructions: {
+    bank: string;
+    holder: string;
+    account: string;
+    qr: Uint8Array | null;
+    amount: number;
+    purpose: "balance" | "advance";
+  };
+});

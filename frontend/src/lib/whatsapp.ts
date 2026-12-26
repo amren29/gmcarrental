@@ -27,8 +27,8 @@ export function whatsAppMessage(
     const end = Date.parse(item.trip.returnDate + "T" + item.trip.returnTime + ":00+08:00");
     return open && end > now ? confirmationText(item) : null;
   }
-  // Documents are downloaded separately. Never send a staff URL or a payment note.
+  // Legacy text drafts use the same payment gate as PDF sharing.
   if (!open && item.status !== "returned" && !(document === "receipt" && item.status === "cancelled")) return null;
-  if (document === "receipt" && !hasPayments) return null;
+  if (!hasPayments) return null;
   return "Here is your GM Car Rental " + document + " for booking " + item.reference + ".";
 }

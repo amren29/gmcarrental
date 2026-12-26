@@ -12,6 +12,7 @@ import {
 } from "@/lib/payments";
 import { PaymentForm } from "./payment-form";
 import { DocumentActions } from "./document-actions";
+import { SendWhatsApp } from "../bookings/copy-booking";
 
 const recordedAt = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kuching", day: "numeric", month: "short", year: "numeric",
@@ -136,6 +137,9 @@ function BookingPayments({ initial }: { initial: PaymentDetailData }) {
             <span className="font-mono">{reference}</span>
             <span className="rounded-full bg-[#e1ebe4] px-3 py-1 text-xs capitalize">{status}</span>
           </span>
+          {(status !== "cancelled" || entries.length > 0) && <div className="sm:ml-auto">
+            <SendWhatsApp key={version} reference={reference} />
+          </div>}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#52695f]">
           <strong className="text-[#102e26] wrap-anywhere">{name}</strong>

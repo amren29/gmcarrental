@@ -46,6 +46,17 @@ export async function initialize(db: Client) {
       created_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS payments_by_booking ON booking_payments(reference, paid_on)`,
+    `CREATE TABLE IF NOT EXISTS payment_settings (
+      id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL,
+      bank TEXT NOT NULL, holder TEXT NOT NULL, account TEXT NOT NULL, qr BLOB
+    )`,
+    "INSERT OR IGNORE INTO payment_settings(id,revision,bank,holder,account,qr) VALUES (1,0,'','','',NULL)",
+    `CREATE TABLE IF NOT EXISTS whatsapp_sends (
+      id TEXT PRIMARY KEY, reference TEXT NOT NULL REFERENCES rental_requests(reference),
+      fingerprint TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('sending','accepted','unknown','failed')),
+      created_at INTEGER NOT NULL, message_id TEXT
+    )`,
+    "CREATE INDEX IF NOT EXISTS whatsapp_recent ON whatsapp_sends(fingerprint,created_at)",
     `CREATE TABLE IF NOT EXISTS rental_handovers (
       reference TEXT PRIMARY KEY REFERENCES rental_requests(reference),
       out_at TEXT NOT NULL,

@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@libsql/client", "libsql", "pdf-lib", "@pdf-lib/fontkit"],
   outputFileTracingIncludes: {
     "/admin/payments/pdf": ["./src/lib/server/pdf/fonts/*.ttf"],
+    "/admin/bookings/whatsapp/prepare": ["./src/lib/server/pdf/fonts/*.ttf"],
+    "/admin/bookings/whatsapp/send": ["./src/lib/server/pdf/fonts/*.ttf"],
   },
   async redirects() {
     return [

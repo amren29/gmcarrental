@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, test, type TestContext } from "node:test";
+import { createClient } from "@libsql/client";
+import { PDFDocument } from "pdf-lib";
+import { defaultTrip, malaysiaToday } from "../src/lib/rental";
+import { messageOptions, prepareMessage, sendMessage } from "../src/lib/server/booking-messages";
+import { initialize } from "../src/lib/server/database";
+import { readPayments, recordPayment } from "../src/lib/server/payments";
+import { documentData } from "../src/lib/server/pdf/data";
+import { addManualBooking } from "../src/lib/server/requests";
+import { CloudError } from "../src/lib/server/whatsapp-cloud";
+
+type Sender = NonNullable<Parameters<typeof sendMessage>[2]>;
+type Outgoing = Parameters<Sender>[0];
+
+// Node runs each test file in isolation. All sends below go through the injected fake.
+function clearSettings() {
+  for (const key of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT"]) {
+    delete process.env["GM_WHATSAPP_" + key];
+  }
+}
+beforeEach(clearSettings);
+afterEach(clearSettings);
+
+async function fixture(t: TestContext, connected = true) {
+  if (connected) {
+    process.env.GM_WHATSAPP_TOKEN = "stub-only-token";
+    process.env.GM_WHATSAPP_PHONE_ID = "123456789";
+  }
+  const db = await initialize(createClient({ url: "file::memory:" }));
+  t.after(() => db.close());
+  await db.execute("UPDATE payment_settings SET revision=1,bank='Example Bank',holder='Test Merchant',account='0012345678' WHERE id=1");
+  const { reference } = await addManualBooking(db, {
+    requestId: randomUUID(), name: "Test Renter", phone: "012-000 4444", email: "private@example.test",
+    notes: "Private booking memo", vehicleId: "v1", revision: 0, trip: defaultTrip(), source: "Phone", addOnIds: [],
+  });
+  const options = await messageOptions(db, reference);
+  const request = { reference, kind: "request", amount: "40.50", version: options.version };
+  const delivery = { ...request, requestId: randomUUID(), consent: true, sessionConfirmed: true };
+  const outgoing: Outgoing[] = [];
+  const accept: Sender = async message => {
+    outgoing.push(message);
+    return { messageId: "wamid.test" };
+  };
+  async function states() {
+    const result = await db.execute("SELECT state, message_id FROM whatsapp_sends ORDER BY rowid");
+    return result.rows.map(row => [row.state, row.message_id]);
+  }
+  return { db, reference, options, request, delivery, outgoing, accept, states };
+}
+
+test("off mode permits a manual PDF but cannot send or reserve an attempt", async t => {
+  const { db, options, request, delivery, outgoing, accept, states } = await fixture(t, false);
+  assert.deepEqual(options.modes, { request: "off", invoice: "off", receipt: "off" });
+  const { filename, pdf } = await prepareMessage(db, request);
+  assert.equal(filename, request.reference + "-request.pdf");
+  assert.match((await PDFDocument.load(pdf)).getTitle()!, /Payment request/);
+  await assert.rejects(sendMessage(db, delivery, accept), { status: 409 });
+  assert.deepEqual(outgoing, []);
+  assert.deepEqual(await states(), []);
+});
+
+test("consent and a confirmed 24-hour session are required before free-form sending", async t => {
+  const { db, options, delivery, outgoing, accept, states } = await fixture(t);
+  assert.equal(options.modes.request, "session");
+  for (const invalid of [{ consent: false }, { consent: undefined }, { sessionConfirmed: false }, { sessionConfirmed: undefined }]) {
+    await assert.rejects(sendMessage(db, { ...delivery, ...invalid }, accept), { status: 400 });
+  }
+  assert.deepEqual(outgoing, []);
+  assert.deepEqual(await states(), []);
+});
+
+test("changing merchant instructions invalidates the PDF and send approval", async t => {
+  const { db, options, request, delivery, outgoing, accept, states } = await fixture(t);
+  await db.execute("UPDATE payment_settings SET account='0098765432',revision=revision+1 WHERE id=1");
+  const current = await messageOptions(db, request.reference);
+  assert.notEqual(current.version, options.version);
+  assert.equal(current.transfer?.account, "0098765432");
+  await assert.rejects(prepareMessage(db, request), { status: 409 });
+  await assert.rejects(sendMessage(db, delivery, accept), { status: 409 });
+  assert.deepEqual(outgoing, []);
+  assert.deepEqual(await states(), []);
+});
+
+test("simultaneous equal requests and later retries send one payment request", async t => {
+  const { db, options, delivery, outgoing, accept, states } = await fixture(t);
+  const outcomes = await Promise.allSettled([
+    sendMessage(db, delivery, accept),
+    sendMessage(db, { ...delivery, amount: "40.5", requestId: randomUUID() }, accept),
+  ]);
+  assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+  const blocked = outcomes.find(result => result.status === "rejected");
+  assert.equal(blocked?.reason.status, 409);
+  await assert.rejects(sendMessage(db, delivery, accept), { status: 409 });
+  assert.equal(outgoing.length, 1);
+  const { pdf, ...sent } = outgoing[0];
+  assert.equal(sent.number, "60120004444");
+  assert.equal(sent.kind, "request");
+  assert.equal(sent.reference, delivery.reference);
+  assert.equal(sent.filename, delivery.reference + "-request.pdf");
+  assert.match(sent.caption, /RM\s*40\.50/);
+  assert.doesNotMatch(JSON.stringify([sent, options]), /Private booking memo|private@example|stub-only-token/);
+  assert.match((await PDFDocument.load(pdf)).getTitle()!, /REQ-/);
+  assert.deepEqual(await states(), [["accepted", "wamid.test"]]);
+});
+
+test("a receipt template still needs consent and does not expose private payment or booking notes", async t => {
+  process.env.GM_WHATSAPP_TEMPLATE_RECEIPT = "payment_receipt";
+  const { db, reference, outgoing, accept } = await fixture(t);
+  const payment = await readPayments(db, reference);
+  await recordPayment(db, {
+    reference, version: payment.version, requestId: randomUUID(), amount: "40.50", kind: "advance",
+    method: "Cash", paidOn: malaysiaToday(), note: "Private payment memo",
+  });
+  const options = await messageOptions(db, reference);
+  assert.equal(options.modes.receipt, "template");
+  const receipt = { reference, kind: "receipt", version: options.version, requestId: randomUUID() };
+  await assert.rejects(sendMessage(db, receipt, accept), { status: 400 });
+  assert.deepEqual(await sendMessage(db, { ...receipt, consent: true }, accept), { accepted: true });
+  assert.equal(outgoing.length, 1);
+  const { pdf, ...sent } = outgoing[0];
+  assert.equal(sent.kind, "receipt");
+  assert.match(sent.caption, /receipt/i);
+  assert.match((await PDFDocument.load(pdf)).getTitle()!, /RCT-/);
+  const document = await documentData(db, reference, "receipt");
+  assert.doesNotMatch(JSON.stringify([document, options, sent]), /Private (booking|payment) memo|private@example|stub-only-token/);
+});
+
+test("an uncertain delivery blocks a second attempt even with a fresh ID", async t => {
+  const { db, delivery, outgoing, accept, states } = await fixture(t);
+  const timeout: Sender = async message => {
+    outgoing.push(message);
+    throw new CloudError("private provider detail", true);
+  };
+  await assert.rejects(sendMessage(db, delivery, timeout), { status: 502, message: /unknown/i });
+  await assert.rejects(sendMessage(db, { ...delivery, requestId: randomUUID() }, accept), { status: 409 });
+  assert.equal(outgoing.length, 1);
+  assert.deepEqual(await states(), [["unknown", null]]);
+});
+
+test("a rejected delivery permits an explicit new attempt without reusing its ID", async t => {
+  const { db, delivery, outgoing, accept, states } = await fixture(t);
+  const reject: Sender = async () => { throw new CloudError("private provider detail"); };
+  await assert.rejects(sendMessage(db, delivery, reject), { status: 502, message: /did not accept/i });
+  assert.deepEqual(await states(), [["failed", null]]);
+  await assert.rejects(sendMessage(db, delivery, accept), { status: 409 });
+  await sendMessage(db, { ...delivery, requestId: randomUUID() }, accept);
+  assert.equal(outgoing.length, 1);
+  assert.deepEqual(await states(), [["failed", null], ["accepted", "wamid.test"]]);
+});

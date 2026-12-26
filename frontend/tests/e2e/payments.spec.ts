@@ -1,22 +1,103 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip } from "../../src/lib/rental";
+import { closeWhatsApp, inspectDraft, openWhatsApp } from "./whatsapp";
 
 const recordPath = "/admin/payments/record";
+const setupPath = "/admin/payments/setup";
+const optionsPath = (reference: string) => "/admin/bookings/whatsapp/options?reference=" + encodeURIComponent(reference);
+const preparePath = "/admin/bookings/whatsapp/prepare";
 const pdfPath = (reference: string, type: "invoice" | "receipt") =>
   "/admin/payments/pdf?" + new URLSearchParams({ reference, type });
 const chatPath = (reference: string, document: "invoice" | "receipt") =>
   "/admin/bookings/whatsapp?" + new URLSearchParams({ reference, document });
 
 test.beforeEach(async ({ context, baseURL }) => {
+  expect(baseURL).toBe("http://127.0.0.1:3197");
   await context.route("**/*", route =>
     new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
 });
 
-test("payments, recording and customer PDFs require a staff session", async ({ page, baseURL }) => {
+async function setupTestBank(page: Page) {
+  await page.goto(setupPath);
+  await expect(page.getByRole("heading", { name: "Payment setup" })).toBeVisible();
+  const verify = page.getByRole("checkbox", { name: "I verified these payment details" });
+  const save = page.getByRole("button", { name: "Save payment details" });
+  const account = page.getByLabel("Account number");
+  const password = page.getByLabel("Staff password");
+  await page.getByLabel("Bank name").fill("Local Test Bank");
+  await page.getByLabel("Account holder").fill("Test Fleet Only");
+  await expect(verify).toBeDisabled();
+  await account.fill("0000 0000 00");
+  await verify.check();
+  await account.fill("0000-0000-01");
+  await expect(verify).not.toBeChecked();
+  await expect(save).toBeDisabled();
+  await password.fill(process.env.GM_E2E_PASSWORD!);
+  await verify.check();
+  await save.click();
+  await expect(page.getByRole("status").filter({ hasText: "Payment details saved." })).toBeVisible();
+  await expect(password).toHaveValue("");
+  await expect(verify).not.toBeChecked();
+  await page.reload();
+  await expect(account).toHaveValue("0000000001");
+}
+
+async function checkDepositRequest(page: Page, reference: string) {
+  const options = await page.request.get(optionsPath(reference), { maxRedirects: 0 });
+  expect(options.status()).toBe(200);
+  expect(options.headers()["cache-control"]).toContain("no-store");
+  const { version } = await options.json();
+  expect(typeof version).toBe("string");
+  const prepare = (kind: string, amount: string, origin = new URL(page.url()).origin) =>
+    page.request.post(preparePath, {
+      headers: { Origin: origin }, data: { reference, version, kind, amount }, maxRedirects: 0,
+    });
+  expect((await prepare("request", "40.50", "https://other.invalid")).status()).toBe(403);
+  for (const amount of ["0", "40.501", "120.01"]) {
+    expect((await prepare("request", amount)).status()).toBe(400);
+  }
+  for (const kind of ["invoice", "receipt"]) {
+    expect((await prepare(kind, "")).status()).toBe(409);
+  }
+
+  const dialog = await openWhatsApp(page, page);
+  await expect(dialog.getByRole("combobox", { name: "Document" })).toHaveValue("request");
+  const amount = dialog.getByLabel("Booking deposit (RM)");
+  const download = dialog.getByRole("link", { name: "Download PDF" });
+  const draft = dialog.getByRole("link", { name: "Open payment request in WhatsApp" });
+  await amount.fill("40.50");
+  await expect(draft).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Prepare PDF" }).click();
+  await expect(draft).toBeVisible();
+  // Inspect the destination as data only. Never click an external link.
+  const chat = new URL((await draft.getAttribute("href"))!);
+  expect(chat.origin + chat.pathname).toBe("https://wa.me/60120009999");
+  const message = chat.searchParams.get("text");
+  expect(message).toContain(reference);
+  expect(message).toMatch(/RM\s*40\.50/);
+  expect(message).toContain("0000000001");
+  expect(message).not.toMatch(/Private booking instruction|https?:|\/admin\//i);
+  await expect(download).toHaveAttribute("href", /^blob:/);
+  const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/i);
+  expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe("%PDF-");
+  // Editing the amount must invalidate the previously prepared PDF and draft.
+  await amount.fill("41.50");
+  await expect(download).toHaveCount(0);
+  await expect(draft).toHaveCount(0);
+  await closeWhatsApp(dialog);
+  return version;
+}
+
+test("payments, setup, recording and customer PDFs require a staff session", async ({ page, baseURL }) => {
   await page.goto("/admin/payments");
   await expect(page).toHaveURL(/\/admin\/login/);
   await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
+  await page.goto(setupPath);
+  await expect(page).toHaveURL(/\/admin\/login/);
+  const save = await page.request.post(setupPath + "/save", { maxRedirects: 0 });
+  expect(save.status()).toBe(401);
   const response = await page.request.post(recordPath, {
     headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
   });
@@ -25,6 +106,16 @@ test("payments, recording and customer PDFs require a staff session", async ({ p
   expect(pdf.status()).toBe(401);
   const draft = await page.request.get(chatPath("GM-123456789ABC", "receipt"), { maxRedirects: 0 });
   expect(draft.status()).toBe(401);
+  const options = await page.request.get(optionsPath("GM-123456789ABC"), { maxRedirects: 0 });
+  expect(options.status()).toBe(401);
+  const prepare = await page.request.post(preparePath, {
+    headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
+  });
+  expect(prepare.status()).toBe(401);
+  const send = await page.request.post("/admin/bookings/whatsapp/send", {
+    headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
+  });
+  expect(send.status()).toBe(401);
 });
 
 test("a booking deposit reduces rent while a separate security deposit can be held and returned", async ({ page }) => {
@@ -37,6 +128,7 @@ test("a booking deposit reduces rent while a separate security deposit can be he
     data: {}, maxRedirects: 0,
   });
   expect(crossSite.status()).toBe(403);
+  await setupTestBank(page);
 
   // A one-day booking outside the date ranges used by the other staff tests.
   const { pickupDate } = defaultTrip(new Date(Date.now() + 90 * 86_400_000));
@@ -73,7 +165,6 @@ test("a booking deposit reduces rent while a separate security deposit can be he
     expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
 
     const group = kind === "invoice" ? invoice : receipt;
-    await expect(group.getByRole("button", { name: "Share", exact: true })).toBeEnabled();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       group.getByRole("button", { name: "Download PDF" }).click(),
@@ -83,9 +174,6 @@ test("a booking deposit reduces rent while a separate security deposit can be he
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
     const bytes = await readFile(await download.path());
     expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
-    const chatLink = group.getByRole("link", { name: "Open WhatsApp" });
-    await expect(chatLink).toHaveAttribute("href", chatPath(reference, kind));
-    await expect(chatLink).toHaveAttribute("target", "_blank");
   }
 
   const type = page.getByLabel("Payment type");
@@ -106,28 +194,55 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await expect(balance).toHaveText(/^RM\s*120(?:\.00)?$/);
   await expect(charges.getByText(/^Unpaid$/i)).toBeVisible();
   await expect(receipt.getByRole("button", { name: "Download PDF" })).toBeDisabled();
-  await expect(receipt.getByRole("button", { name: "Share" })).toBeDisabled();
   expect((await page.request.get(pdfPath(reference, "receipt"), { maxRedirects: 0 })).status()).toBe(409);
   expect((await page.request.get(chatPath(reference, "receipt"), { maxRedirects: 0 })).status()).toBe(409);
+  expect((await page.request.get(chatPath(reference, "invoice"), { maxRedirects: 0 })).status()).toBe(409);
   await checkPdf("invoice");
+  const version = await checkDepositRequest(page, reference);
+  await page.reload();
+  await expect(charges.getByText(/^Unpaid$/i)).toBeVisible();
+  await expect(entries).toHaveCount(0);
   await record("advance", "40.50", "Reservation transfer");
   await expect(balance).toHaveText(/^RM\s*79\.50$/);
   await checkPdf("receipt");
   const stale = pdfPath(reference, "receipt") + "&version=" + "0".repeat(64);
   expect((await page.request.get(stale, { maxRedirects: 0 })).status()).toBe(409);
+  const staleDraft = await page.request.post(preparePath, {
+    headers: { Origin: new URL(page.url()).origin }, maxRedirects: 0,
+    data: { reference, version, kind: "request", amount: "40.50" },
+  });
+  expect(staleDraft.status()).toBe(409);
+  // Capture the in-memory file at the device share boundary. Never call the real share menu.
+  await page.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: (data: ShareData) => data.files?.length === 1 && data.files[0].type === "application/pdf" },
+      share: { value: async (data: ShareData) => {
+        const file = data.files![0];
+        document.body.dataset.shared = [file.name, file.type, await file.slice(0, 5).text()].join("|");
+      } },
+    });
+  });
+  const downloaded: string[] = [];
+  page.on("download", item => downloaded.push(item.suggestedFilename()));
+  const dialog = await openWhatsApp(page, page);
+  const documentType = dialog.getByRole("combobox", { name: "Document" });
+  await expect(documentType).toHaveValue("receipt");
+  const share = dialog.getByRole("button", { name: "Share PDF" });
+  await share.click();
+  await expect(page.locator("body")).toHaveAttribute("data-shared", reference + "-receipt.pdf|application/pdf|%PDF-");
+  await documentType.selectOption("invoice");
+  await expect(documentType).toHaveValue("invoice");
+  await share.click();
+  await expect(page.locator("body")).toHaveAttribute("data-shared", reference + "-invoice.pdf|application/pdf|%PDF-");
+  expect(downloaded).toEqual([]);
+  await closeWhatsApp(dialog);
 
   // Inspect the local redirect without opening WhatsApp or sending a document.
-  const draft = await page.request.get(chatPath(reference, "receipt"), { maxRedirects: 0 });
-  expect(draft.status()).toBe(302);
-  expect(draft.headers()["referrer-policy"]).toBe("no-referrer");
-  expect(draft.headers()["cache-control"]).toContain("no-store");
-  const chat = new URL(draft.headers().location);
-  expect(chat.origin).toBe("https://wa.me");
-  expect(chat.pathname).toBe("/60120009999");
-  const text = chat.searchParams.get("text");
-  expect(text).toContain(reference);
-  expect(text).toMatch(/receipt/i);
-  expect(text).not.toMatch(/Reservation transfer|Private booking instruction|\/admin\//i);
+  for (const kind of ["invoice", "receipt"] as const) {
+    const text = await inspectDraft(page, chatPath(reference, kind), reference, "60120009999");
+    expect(text.toLowerCase()).toContain(kind);
+    expect(text).not.toMatch(/Reservation transfer|Private booking instruction|https?:|\/admin\/|[+]60 /i);
+  }
 
   await record("security", "100.00", "Key handover");
   await expect(held).toHaveText(/^RM\s*100(?:\.00)?$/);

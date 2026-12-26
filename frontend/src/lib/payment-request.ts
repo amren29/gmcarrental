@@ -1,0 +1,40 @@
+import { dayLabel, timeLabel } from "./format-trip";
+import { formatSen, type PaymentBooking } from "./payments";
+
+export type MessageKind = "request" | "invoice" | "receipt";
+export type MessageOptions = {
+  booking: PaymentBooking;
+  version: string;
+  number: string | null;
+  pickupLocation: string;
+  returnLocation: string;
+  hasPayments: boolean;
+  canConfirm: boolean;
+  hasQR: boolean;
+  transfer: { bank: string; holder: string; account: string } | null;
+  modes: Record<MessageKind, "off" | "session" | "template">;
+};
+
+// The text-only fallback must make sense on its own without a QR or PDF attachment.
+export function transferText(options: MessageOptions, amount: number) {
+  const { booking, transfer, pickupLocation, returnLocation } = options;
+  const { reference, vehicleName, trip, summary } = booking;
+  if (!transfer || amount <= 0 || amount > summary.balance) return null;
+  return [
+    booking.status === "confirmed" ? "Your GM Car Rental booking is confirmed." : "GM Car Rental · Payment request",
+    reference + " · " + vehicleName,
+    "Pick-up · " + dayLabel(trip.pickupDate) + " at " + timeLabel(trip.pickupTime) + " · " + pickupLocation,
+    "Return · " + dayLabel(trip.returnDate) + " at " + timeLabel(trip.returnTime) + " · " + returnLocation,
+    "All times are local to Sabah.",
+    "",
+    "Rental total · " + formatSen(summary.total),
+    "Rental balance · " + formatSen(summary.balance),
+    (amount === summary.balance ? "Please pay " : "Please pay a booking deposit of ") + formatSen(amount) + ".",
+    "Rental balance after payment · " + formatSen(summary.balance - amount),
+    ...(summary.depositDue ? ["Separate security deposit due · " + formatSen(summary.depositDue)] : []),
+    "",
+    transfer.bank + " · " + transfer.holder,
+    "Account number · " + transfer.account,
+    "Use " + reference + " as the transfer reference and send us proof of payment here. Thank you!",
+  ].join("\n");
+}

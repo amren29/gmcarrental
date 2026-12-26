@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     const { items } = await listRequests("all", 1, undefined, reference.data);
     const item = items[0];
     if (!item) return problem(404, "We couldn’t find this booking. Check the reference and try again.");
-    const hasPayments = document === "receipt" && !!item.payment &&
+    const hasPayments = document !== null && !!item.payment &&
       (await readPayments(await database(), reference.data)).entries.length > 0;
     const text = whatsAppMessage(item, document, hasPayments);
     if (!text) {

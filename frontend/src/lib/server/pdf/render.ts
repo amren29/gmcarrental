@@ -8,6 +8,7 @@ const left = 38;
 const right = width - left;
 const span = right - left;
 const middle = 307;
+const titles = { invoice: "Invoice", receipt: "Payment receipt", request: "Payment request" };
 
 function block(page: PDFPage, x: number, top: number, w: number, h: number, color = pale) {
   page.drawRectangle({ x, y: height - top - h, width: w, height: h, color });
@@ -25,7 +26,7 @@ function header(page: PDFPage, data: CustomerDocument, { text }: TypeTools) {
     { x: left, y: height - 24, scale: 0.94, color: lime });
   text(page, "Car Rental", left + 72, 47, 17, true, white);
   text(page, "Kota Kinabalu, Sabah  /  Malaysia", left, 69, 9.5, false, white);
-  text(page, data.type === "invoice" ? "Invoice" : "Payment receipt", right, 48, 24, true, white, true);
+  text(page, titles[data.type], right, 48, 24, true, white, true);
   text(page, data.number, right, 69, 10, true, lime, true);
 
   text(page, "Booking", left, 124, 9, false, muted);
@@ -55,6 +56,103 @@ function tripInfo(page: PDFPage, data: CustomerDocument, tools: TypeTools) {
     text(page, stop.place, stop.x, y + 34, 9.8, false, muted);
   }
   return y + 58;
+}
+
+type PaymentRequest = CustomerDocument & { type: "request" };
+
+function requestedAmounts(page: PDFPage, data: PaymentRequest, { text }: TypeTools, y: number) {
+  const { amount, purpose } = data.instructions;
+  const { balance, depositDue } = data.booking.summary;
+  const description = purpose === "advance" ? "Booking deposit towards your rental" : "Rental balance";
+
+  block(page, left, y, span, 63, ink);
+  text(page, "Amount requested now", left + 14, y + 27, 14, true, white);
+  text(page, description, left + 14, y + 46, 10, false, white);
+  text(page, formatSen(amount), right - 14, y + 39, 20, true, lime, true);
+
+  block(page, left, y + 63, span, 84);
+  text(page, "Rental balance", left + 14, y + 108, 10.5, true);
+  text(page, "Refundable security deposit", left + 14, y + 131, 10.5, true);
+  const columns = [
+    { label: "OUTSTANDING", rent: balance, deposit: depositDue },
+    { label: "THIS REQUEST", rent: amount, deposit: 0 },
+    { label: "AFTER TRANSFER", rent: balance - amount, deposit: depositDue },
+  ];
+  columns.forEach((column, i) => {
+    const x = right - 14 - (2 - i) * 113;
+    text(page, column.label, x, y + 84, 8.5, true, muted, true);
+    text(page, formatSen(column.rent), x, y + 108, 10, i === 1, ink, true);
+    text(page, formatSen(column.deposit), x, y + 131, 10, i === 1, ink, true);
+  });
+}
+
+async function paymentRequest(pdf: PDFDocument, first: PDFPage, data: PaymentRequest, tools: TypeTools, start: number) {
+  const { bank, holder, account, qr } = data.instructions;
+  const { text, wrap } = tools;
+  const imageBox = 222;
+  const frame = 8;
+  const panelWidth = qr ? span - imageBox - frame : span;
+  const bankLines = wrap(bank, panelWidth - 32, 11, true);
+  const holderLines = wrap(holder, panelWidth - 32, 11, true);
+  const contentHeight = bank ? 170 + (bankLines.length + holderLines.length) * 15 : 222;
+  const panelHeight = Math.max(qr ? imageBox + 2 * frame : 0, contentHeight);
+  let page = first;
+  let y = start;
+  requestedAmounts(page, data, tools, y);
+  // Keep the full transfer instructions and merchant image together, even for long names.
+  if (y + 199 + panelHeight > 746) {
+    text(page, "See the next page for transfer instructions.", left, y + 179, 11, true);
+    page = pdf.addPage([width, height]);
+    header(page, data, tools);
+    y = 165;
+    requestedAmounts(page, data, tools, y);
+  }
+  const heading = qr ? bank ? "Scan the QR code or use bank transfer" : "Scan the QR code to pay" : "Bank transfer";
+  text(page, heading, left, y + 180, 13, true);
+  y += 199;
+  block(page, left, y, span, panelHeight);
+  const x = left + 16;
+  const top = y + (panelHeight - contentHeight) / 2;
+  text(page, "PAYMENT REFERENCE", x, top + 24, 9, true, muted);
+  text(page, data.booking.reference, x, top + 46, 15, true);
+  block(page, x, top + 60, panelWidth - 32, 0.7, line);
+  if (bank) {
+    let baseline = top + 81;
+    for (const [label, lines] of [["BANK", bankLines], ["ACCOUNT HOLDER", holderLines]] as const) {
+      text(page, label, x, baseline, 9, true, muted);
+      for (const row of lines) {
+        baseline += 15;
+        text(page, row, x, baseline, 11, true);
+      }
+      baseline += 24;
+    }
+    text(page, "ACCOUNT NUMBER", x, baseline, 9, true, muted);
+    text(page, account, x, baseline + 21, 13, true);
+  } else {
+    text(page, "Use your banking app", x, top + 90, 12, true);
+    const steps = [
+      "Scan the code and enter the amount requested above.",
+      "Use your booking number as the payment reference.",
+      "Check the recipient and amount before you send the transfer.",
+    ];
+    let baseline = top + 112;
+    for (const step of steps) {
+      for (const row of wrap(step, panelWidth - 32, 10.5)) {
+        text(page, row, x, baseline, 10.5);
+        baseline += 14;
+      }
+      baseline += 8;
+    }
+  }
+  if (qr) {
+    // Fit the entire uploaded PNG, including any branding, with a separate white margin.
+    const image = await pdf.embedPng(qr);
+    const boxX = right - imageBox - frame;
+    const boxY = y + (panelHeight - imageBox) / 2;
+    block(page, boxX, boxY, imageBox, imageBox, white);
+    const fit = image.scaleToFit(imageBox - 24, imageBox - 24);
+    page.drawImage(image, { ...fit, x: boxX + (imageBox - fit.width) / 2, y: height - boxY - (imageBox + fit.height) / 2 });
+  }
 }
 
 function invoice(page: PDFPage, data: CustomerDocument, tools: TypeTools, y: number) {
@@ -151,21 +249,24 @@ function receipt(pdf: PDFDocument, first: PDFPage, data: CustomerDocument, tools
 
 export async function renderDocument(data: CustomerDocument) {
   const pdf = await PDFDocument.create();
-  const title = data.type === "invoice" ? "Invoice" : "Payment receipt";
-  pdf.setTitle(title + " · " + data.number);
+  pdf.setTitle(titles[data.type] + " · " + data.number);
   pdf.setAuthor("GM Car Rental");
   pdf.setCreator("GM Car Rental");
-  const tools = await typography(pdf, [data.booking.name, data.booking.vehicleName]);
+  const names = [data.booking.name, data.booking.vehicleName];
+  if (data.type === "request") names.push(data.instructions.bank, data.instructions.holder);
+  const tools = await typography(pdf, names);
   const page = pdf.addPage([width, height]);
   header(page, data, tools);
   const start = tripInfo(page, data, tools);
   if (data.type === "invoice") invoice(page, data, tools, start);
+  else if (data.type === "request") await paymentRequest(pdf, page, data, tools, start);
   else receipt(pdf, page, data, tools, start);
 
   const pages = pdf.getPages();
   pages.forEach((sheet, i) => {
     rule(sheet, 766);
-    tools.text(sheet, data.type === "invoice" ? "Please quote your booking reference when making a payment." :
+    tools.text(sheet, data.type === "request" ? "Please send us proof of transfer with your booking reference." :
+      data.type === "invoice" ? "Please quote your booking reference when making a payment." :
       "This receipt includes all payments and returns recorded for this booking.", left, 786, 9.5, true);
     tools.text(sheet, "All amounts in Malaysian ringgit (MYR)  ·  All times in Sabah (UTC+8)", left, 805, 9, false, muted);
     tools.text(sheet, (i + 1) + " / " + pages.length, right, 805, 9.5, true, muted, true);

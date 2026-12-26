@@ -26,6 +26,15 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Payments and WhatsApp</h2>
+          <p>
+            Staff record payments and refunds against your booking, including the amounts, dates and methods.
+            When you agree to receive documents on WhatsApp, we may share your phone number and booking or payment
+            details with WhatsApp to send a confirmation, payment request, invoice or receipt.
+            For direct sends we keep the booking reference, time, send status and any message ID.
+          </p>
+        </section>
+        <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Saved cars</h2>
           <p>
             When you tap the heart on a car, this browser stores the car’s ID. Tap the heart again to

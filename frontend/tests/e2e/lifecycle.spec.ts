@@ -11,10 +11,14 @@ async function localOnly(context: BrowserContext, baseURL?: string) {
     new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
 }
 
-// Staff use a separate cookie jar. The customer never visits the staff sign-in page.
+// Reuse only the staff cookies in this worker to stay within the shared sign-in limit.
+// Each test still opens fresh, separate staff and customer contexts.
+let staffSession: Awaited<ReturnType<BrowserContext["storageState"]>> | undefined;
 const test = base.extend<{ staff: Page }>({
   staff: async ({ browser, baseURL, viewport, isMobile, hasTouch }, runTest) => {
-    const context = await browser.newContext({ viewport, isMobile, hasTouch, baseURL, serviceWorkers: "block" });
+    const context = await browser.newContext({
+      viewport, isMobile, hasTouch, baseURL, serviceWorkers: "block", storageState: staffSession,
+    });
     try {
       await localOnly(context, baseURL);
       await runTest(await context.newPage());
@@ -51,16 +55,24 @@ async function requestCar(page: Page, vehicle: string, query: string) {
   return value;
 }
 
-async function signIn(staff: Page) {
-  await staff.goto("/admin/login");
-  await staff.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-  await staff.getByRole("button", { name: "Sign in" }).click();
+async function openBookings(staff: Page) {
+  if (staffSession) {
+    await staff.goto("/admin/bookings");
+  } else {
+    await staff.goto("/admin/login");
+    await staff.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
+    await staff.getByRole("button", { name: "Sign in" }).click();
+  }
   await expect(staff).toHaveURL(/\/admin\/bookings/);
+  if (!staffSession) {
+    const { cookies } = await staff.context().storageState();
+    staffSession = { cookies, origins: [] };
+  }
   await fitsViewport(staff);
 }
 
 async function inbox(staff: Page, reference: string) {
-  await signIn(staff);
+  await openBookings(staff);
   const card = staff.getByRole("article").filter({ hasText: reference });
   await expect(card).toContainText("Mobile Renter");
   return card;
@@ -197,7 +209,7 @@ test.describe("desktop fleet", () => {
     const query = tripQuery(trip);
     const booking = "/booking/v2?" + query;
     await checkFleet(page, query, "Honda CR-V", true);
-    await signIn(staff);
+    await openBookings(staff);
     await staff.getByRole("link", { name: "Fleet", exact: true }).click();
     await expect(staff).toHaveURL(/\/admin\/vehicles/);
     await staff.getByRole("combobox", { name: "Vehicle", exact: true }).selectOption("v2");
