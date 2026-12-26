@@ -1,0 +1,8 @@
+// The booking table or its projection must use alias r. Keeping the net amounts
+// here ensures the inbox and the payments page count every entry the same way.
+export const paymentColumns = `
+  COALESCE((SELECT SUM(CASE WHEN kind = 'refund' THEN -amount_sen ELSE amount_sen END)
+    FROM booking_payments WHERE reference = r.reference AND kind IN ('rental','advance','refund')), 0) AS paid,
+  COALESCE((SELECT SUM(CASE WHEN kind = 'release' THEN -amount_sen ELSE amount_sen END)
+    FROM booking_payments WHERE reference = r.reference AND kind IN ('security','release')), 0) AS held,
+  (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS entry_count`;

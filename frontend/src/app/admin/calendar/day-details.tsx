@@ -62,6 +62,12 @@ export function DayDetails({ car, day, dismiss }: { car: FleetCar; day: DailySta
                     href={item.reference ? "/admin/bookings?reference=" + encodeURIComponent(item.reference) : "/admin/vehicles#maintenance"}>
                     {item.reference ?? "Manage blocks"} <ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
+                  {item.reference && item.kind !== "pending" && (
+                    <Link href={"/admin/payments?reference=" + encodeURIComponent(item.reference)}
+                      className="inline-flex min-h-10 items-center rounded-xl border border-[#cedccf] px-3 font-bold hover:bg-[#edf4ef]">
+                      Payments
+                    </Link>
+                  )}
                   {item.reference && item.kind !== "returned" && item.kind !== "blocked" &&
                     <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d3fa62] px-4 font-extrabold hover:bg-[#c4ed48]"
                       onClick={() => setEditing(item.reference)}>

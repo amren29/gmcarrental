@@ -48,6 +48,16 @@ The connection creates tables and the availability index on first use. When remo
 - Confirm a request in `/admin/bookings`. Use **Check out** and **Check in** to record times, mileage, fuel and condition notes. Handovers are separate records. Use `/admin/dashboard` to see upcoming or overdue handovers and `/admin/vehicles` to manage service and offline booking blocks.
 - Use the status filters, exact reference search and Refresh button in the inbox. New requests do not send email, WhatsApp or SMS notifications.
 
+## Staff payment records
+
+Open **Payments** or choose **Manage payments** on a confirmed, active or returned booking. The calendar also links to a booking’s payments. Existing bookings start with no recorded payments. Enter earlier receipts using the date the customer paid in Sabah.
+
+- **Booking deposit** and **Rental payment** reduce the rental balance, including extras. Use **Rental refund** for money given back.
+- **Security deposit** tracks refundable funds held separately. Use **Deposit return** when the customer gets that money back. Remaining security is marked due back after check-in or cancellation.
+- Enter each transaction separately in RM, with up to two decimal places. Select its method and date. Use the optional note for a receipt reference. Never enter card details or credentials.
+- Calendar edits retain payment history and recalculate balances. Reducing the price below the amount paid creates rental credit. Cancellation clears the rental charge and flags outstanding refunds. Recording or cancelling a booking does not transfer money.
+- **Payments** shows totals across all bookings. Search and filters narrow the list only. The staff-only history is kept in the same database as bookings. The app creates the empty `booking_payments` table and index on startup. Older builds ignore it. Keep it in backups and preserve it on rollback.
+
 ## Verification
 
 ```sh

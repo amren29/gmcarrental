@@ -2,12 +2,14 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Inbox, Mail, Phone, Plus, RefreshCw, Search } from "lucide-react";
 import { updateStatus } from "@/lib/server/actions";
 import { listRequests, type StaffRequest } from "@/lib/server/requests";
+import type { PaymentSummary } from "@/lib/payments";
 import { requireStaff } from "@/lib/server/staff";
 import { formatCurrency } from "@/lib/utils";
 import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./handover";
 import { StaffHeader } from "./staff-header";
 import { CopyBooking } from "./copy-booking";
 import { confirmationText } from "@/lib/booking-edit";
+import { BookingBalance } from "./booking-balance";
 
 export const metadata = {
   title: "Rental requests",
@@ -58,7 +60,7 @@ function TripStop({ label, location, date, time }: {
 }
 
 function RequestCard({ item, filter, page, reference, now }: {
-  item: StaffRequest; filter: Filter; page: number; reference: string; now: Date;
+  item: StaffRequest & { payment: PaymentSummary | null }; filter: Filter; page: number; reference: string; now: Date;
 }) {
   const { trip, quote, status } = item;
   const context = { reference: item.reference, referenceFilter: reference, filter, page };
@@ -106,6 +108,7 @@ function RequestCard({ item, filter, page, reference, now }: {
           <div className="flex justify-between gap-3 border-t border-[#e5ece7] pt-1 text-[#52695f]"><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
         </dl>
       </div>
+      {item.payment && <BookingBalance reference={item.reference} summary={item.payment} />}
       {item.notes && (
         <div className="mt-4 rounded-xl bg-[#f5f8f6] p-4">
           <h3 className="mb-1 font-semibold">{item.source ? "Staff notes" : "Customer notes"}</h3>

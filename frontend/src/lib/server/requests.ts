@@ -7,6 +7,8 @@ import { estimate, supportsTrip, validateTrip, type Trip } from "../rental";
 import { busyPeriods, malaysiaNow, tripRange } from "./availability";
 import { database } from "./database";
 import { digest } from "./security";
+import { paymentColumns } from "./payment-sql";
+import { summarizePayments } from "../payments";
 
 export class RequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -37,7 +39,7 @@ export type StaffRequest = {
 };
 
 // Preserve compatibility with the original rental_requests status constraint.
-const effectiveStatus = `CASE WHEN h.in_at IS NOT NULL THEN 'returned'
+export const effectiveStatus = `CASE WHEN h.in_at IS NOT NULL THEN 'returned'
   WHEN h.out_at IS NOT NULL THEN 'active' ELSE r.status END`;
 const requestJoin = "rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference";
 export const staffSelect = `SELECT r.reference, r.details, r.created_at, r.vehicle_id,
@@ -317,11 +319,16 @@ export async function listRequests(
   const query = reference.trim().toUpperCase();
   if (query && !referenceSchema.safeParse(query).success) return { items: [], hasMore: false };
   const { rows } = await db.execute({
-    sql: `SELECT * FROM (${staffSelect})
+    sql: `SELECT r.*, ${paymentColumns} FROM (${staffSelect}) r
           WHERE (? = 'all' OR status = ?) AND (? = '' OR reference = ?)
           ORDER BY created_at DESC, reference DESC LIMIT ? OFFSET ?`,
     args: [status, status, query, query, size + 1, (page - 1) * size],
   });
-  const items = rows.slice(0, size).map(toStaffRequest);
+  const items = rows.slice(0, size).map(row => {
+    const item = toStaffRequest(row);
+    const track = item.status === "confirmed" || item.status === "active" || item.status === "returned" || Number(row.entry_count) > 0;
+    const payment = track ? summarizePayments(item.status, item.quote, Number(row.paid), Number(row.held)) : null;
+    return { ...item, payment };
+  });
   return { items, hasMore: rows.length > size };
 }

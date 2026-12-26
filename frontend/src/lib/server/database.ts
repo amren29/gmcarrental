@@ -34,6 +34,18 @@ export async function initialize(db: Client) {
     )`,
     `CREATE INDEX IF NOT EXISTS booked_dates
       ON rental_requests(vehicle_id, starts, ends) WHERE status = 'confirmed'`,
+    // A separate, append-only ledger keeps every receipt intact across booking edits.
+    `CREATE TABLE IF NOT EXISTS booking_payments (
+      id TEXT PRIMARY KEY,
+      reference TEXT NOT NULL REFERENCES rental_requests(reference),
+      kind TEXT NOT NULL CHECK(kind IN ('advance','rental','security','refund','release')),
+      amount_sen INTEGER NOT NULL CHECK(typeof(amount_sen) = 'integer' AND amount_sen > 0),
+      method TEXT NOT NULL,
+      paid_on TEXT NOT NULL,
+      note TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS payments_by_booking ON booking_payments(reference, paid_on)`,
     `CREATE TABLE IF NOT EXISTS rental_handovers (
       reference TEXT PRIMARY KEY REFERENCES rental_requests(reference),
       out_at TEXT NOT NULL,
