@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
@@ -12,18 +11,13 @@ const merchant = { bank: "Example Bank", holder: "Test Merchant", account: "00 1
 
 async function fixture(t: TestContext) {
   const db = createClient({ url: "file::memory:" });
-  const password = randomUUID();
-  process.env.GM_ADMIN_PASSWORD = password;
-  t.after(() => {
-    db.close();
-    delete process.env.GM_ADMIN_PASSWORD;
-  });
+  t.after(() => db.close());
   await initialize(db);
 
   function form(changes: Record<string, string | File> = {}) {
     const fields = new FormData();
     for (const [key, value] of Object.entries({
-      revision: "0", bank: "", holder: "", account: "", verified: "yes", password, qrAction: "keep", ...changes,
+      revision: "0", bank: "", holder: "", account: "", verified: "yes", qrAction: "keep", ...changes,
     })) fields.set(key, value);
     return fields;
   }
@@ -69,13 +63,16 @@ test("bank-only, QR-only and combined instructions can be replaced or removed wi
   assert.equal(removed.holder, merchant.holder);
 });
 
-test("incorrect reauthentication fails, shares the login attempt limit and never changes settings", async t => {
-  const { form, post, read } = await fixture(t);
-  for (let i = 0; i < 8; i++) {
-    await assert.rejects(post(form({ ...merchant, password: randomUUID() })), { status: 403 });
-  }
-  await assert.rejects(post(form(merchant)), { status: 429 });
+test("payment setup accepts only verified changes without password fields or login attempts", async t => {
+  const { db, form, post, read } = await fixture(t);
+  const unchecked = form(merchant);
+  unchecked.delete("verified");
+  await assert.rejects(post(unchecked), { status: 400 });
+  await assert.rejects(post(form({ ...merchant, password: "obsolete-field" })), { status: 400 });
   assert.equal((await read()).revision, 0);
+  const saved = await post(form(merchant));
+  assert.equal(saved.revision, 1);
+  assert.equal((await db.execute("SELECT bucket FROM request_limits")).rows.length, 0);
 });
 
 test("rejects foreign origins, wrong scheme, missing origin, malformed and oversized multipart streams", async t => {

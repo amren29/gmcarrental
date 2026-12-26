@@ -20,7 +20,7 @@ export default async function PaymentSetupPage() {
         </Link>
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Payment setup</h1>
         <p className="mt-2 mb-7 max-w-2xl text-sm leading-relaxed text-[#52695f]">
-          First add a bank account, a merchant QR image or both. Check the recipient preview, then confirm with your staff sign-in password.
+          Add a bank account, a merchant QR image or both. Check the recipient preview before saving.
         </p>
         {settings ? <SettingsForm key={settings.revision} initial={settings} /> :
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950" role="alert">

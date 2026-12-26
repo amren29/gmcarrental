@@ -25,7 +25,7 @@ async function setupTestBank(page: Page) {
   const verify = page.getByRole("checkbox", { name: "I verified these payment details" });
   const save = page.getByRole("button", { name: "Save payment details" });
   const account = page.getByLabel("Account number");
-  const password = page.getByLabel("Staff password");
+  const password = page.locator('input[type="password"]');
   const guidance = page.locator("#payment-setup-guidance");
   const upload = page.getByLabel("Merchant QR", { exact: true });
   const preview = page.getByRole("img", { name: "Merchant QR preview" });
@@ -40,7 +40,7 @@ async function setupTestBank(page: Page) {
   await expect(guidance).toBeVisible();
   await expect(guidance).toContainText(/bank/i);
   await expect(guidance).toContainText(/QR/i);
-  await expect(password).toBeDisabled();
+  await expect(password).toHaveCount(0);
   await guidance.getByRole("link", { name: "Add bank details" }).click();
   await expect(page.getByLabel("Bank name")).toBeFocused();
   const chooser = page.waitForEvent("filechooser");
@@ -48,9 +48,9 @@ async function setupTestBank(page: Page) {
   await (await chooser).setFiles(qr);
   await expect(preview).toBeVisible();
   await expect(verify).toBeEnabled();
-  await expect(password).toBeEnabled();
   await verify.check();
   await expect(verify).toBeChecked();
+  await expect(save).toBeEnabled();
   await page.getByRole("button", { name: "Remove QR" }).click();
   await expect(verify).not.toBeChecked();
   await expect(verify).toBeDisabled();
@@ -62,11 +62,8 @@ async function setupTestBank(page: Page) {
   await expect(guidance).toBeVisible();
   await expect(guidance).toContainText(/account number/i);
   await account.fill("0000 0000 00");
-  await expect(password).toBeEnabled();
-  await password.fill("temporary-input");
   await verify.check();
   await account.fill("0000-0000-01");
-  await expect(password).toHaveValue("");
   await expect(verify).not.toBeChecked();
   await expect(save).toBeDisabled();
 
@@ -82,15 +79,16 @@ async function setupTestBank(page: Page) {
 
   await upload.setInputFiles(qr);
   await expect(preview).toBeVisible();
-  await password.fill(process.env.GM_E2E_PASSWORD!);
+  await expect(save).toBeDisabled();
   await verify.check();
+  await expect(password).toHaveCount(0);
   await expect(save).toBeEnabled();
   await save.click();
   await expect(page.getByRole("status").filter({ hasText: "Payment details saved." })).toBeVisible();
-  await expect(password).toHaveValue("");
   await expect(verify).not.toBeChecked();
   await page.reload();
   await expect(account).toHaveValue("0000000001");
+  await expect(password).toHaveCount(0);
   await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
   await expect(preview).toBeVisible();
   await expect(verify).toBeEnabled();

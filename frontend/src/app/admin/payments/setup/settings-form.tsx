@@ -43,7 +43,6 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState("");
   const [phase, setPhase] = useState<"idle" | "saving" | "saved" | "stale">("idle");
-  const password = useRef<HTMLInputElement>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const preview = qr === "keep" ? saved.qr : qr === "remove" ? null : qr.url;
@@ -65,7 +64,6 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   }, [qr]);
 
   function changed() {
-    if (password.current) password.current.value = "";
     setVerified(false);
     setError("");
     setPhase("idle");
@@ -89,13 +87,12 @@ export function SettingsForm({ initial }: { initial: Settings }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || locked || !verified || !canVerify || !password.current?.value) return;
+    if (inFlight.current || locked || !verified || !canVerify) return;
     const body = new FormData();
     body.set("revision", String(saved.revision));
     body.set("bank", bank.bank.trim());
     body.set("holder", bank.holder.trim());
     body.set("account", number);
-    body.set("password", password.current.value);
     body.set("verified", "yes");
     body.set("qrAction", typeof qr === "string" ? qr : "replace");
     if (typeof qr !== "string") body.set("qr", qr.file);
@@ -129,7 +126,6 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       setError(uncertain);
     } finally {
       inFlight.current = false;
-      if (password.current) password.current.value = "";
       setVerified(false);
     }
   }
@@ -218,7 +214,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         <section className={panel + " lg:col-span-2"}>
           <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight"><ShieldCheck size={20} aria-hidden="true" /> Verify changes</h2>
           <div id="payment-setup-guidance" aria-live="polite" className={"mt-3 rounded-xl p-4 leading-relaxed " +
-            (guidance ? "bg-amber-50 text-amber-950" : "bg-[#f0f6f2] text-[#204c38]")}>
+            (guidance || clearing ? "bg-amber-50 text-amber-950" : "bg-[#f0f6f2] text-[#204c38]")}>
             {guidance ? <>
               <p className="font-bold">{guidance}</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-bold">
@@ -236,27 +232,21 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 {!imageError && missing && preview && <button type="button" onClick={() => { changed(); setBank(emptyBank); }}
                   className="min-h-10 underline">Clear bank fields and use QR only</button>}
               </div>
-            </> : <p>{clearing ? "Confirm removal with your staff sign-in password." :
-              "Check the recipient preview, tick the box and enter the same password you use to sign in to GM Car Rental admin."}</p>}
+            </> : <p>{clearing ? "Saving will remove all saved bank and QR details." :
+              "Check the recipient preview, then tick the box to save your payment details."}</p>}
           </div>
-          <p className="mt-3 text-xs text-[#52695f]">Never enter a banking password, PIN or card details.</p>
-          {clearing && <p role="alert" className="mt-4 rounded-xl bg-amber-100 p-3 font-bold text-amber-950">Saving will remove all saved bank and QR details.</p>}
-          <div className="mt-4 grid min-w-0 items-end gap-4 sm:grid-cols-2">
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <label className="flex min-h-11 items-center gap-2.5 font-bold">
               <input type="checkbox" required checked={verified} disabled={!canVerify}
                 aria-describedby="payment-setup-guidance"
                 onChange={event => setVerified(event.target.checked)} className="size-5 shrink-0 accent-[#102e26]" />
               {clearing ? "I want to remove all payment details" : "I verified these payment details"}
             </label>
-            <label className="min-w-0 font-bold">Staff password
-              <input ref={password} type="password" required disabled={!canVerify} aria-describedby="payment-setup-guidance"
-                autoComplete="current-password" className={field + " disabled:bg-[#f4f7f5]"} />
-            </label>
+            <button type="submit" disabled={!canVerify || !verified || locked} aria-describedby="payment-setup-guidance"
+              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48] disabled:cursor-not-allowed disabled:bg-[#e2ebe5] disabled:text-[#53685e] sm:w-auto">
+              {phase === "saving" ? "Saving…" : "Save payment details"}
+            </button>
           </div>
-          <button type="submit" disabled={!canVerify || !verified || locked} aria-describedby="payment-setup-guidance"
-            className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48] disabled:cursor-not-allowed disabled:bg-[#e2ebe5] disabled:text-[#53685e] sm:w-auto">
-            {phase === "saving" ? "Saving…" : "Save payment details"}
-          </button>
         </section>
       </fieldset>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 font-semibold text-red-900">{error}</p>}

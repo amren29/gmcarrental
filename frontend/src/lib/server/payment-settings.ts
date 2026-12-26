@@ -1,9 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import sharp from "sharp";
 import { z } from "zod";
-import { staffPassword } from "./database";
-import { checkLimit, digest } from "./security";
 
 export type PaymentSettings = {
   revision: number;
@@ -87,7 +84,6 @@ const schema = z.strictObject({
   holder: label(100),
   account: z.string().max(48).trim().transform(value => value.replace(/[ -]/g, "")),
   verified: z.literal("yes"),
-  password: z.string().min(1).max(1024),
   qrAction: z.enum(["keep", "remove", "replace"]),
   qr: z.instanceof(File).optional(),
 });
@@ -120,8 +116,8 @@ async function encodeQR(file: File) {
 export async function savePaymentSettings(db: Client, request: Request): Promise<PaymentSettings> {
   const form = await readForm(request);
   const parsed = schema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) throw new PaymentSettingsError(400, "Check the payment details, verification and staff password.");
-  const { revision, bank, holder, account, password, qrAction, qr } = parsed.data;
+  if (!parsed.success) throw new PaymentSettingsError(400, "Check the payment details and tick the confirmation box.");
+  const { revision, bank, holder, account, qrAction, qr } = parsed.data;
   if ((bank || holder || account) && (!bank || !holder || !/^\d{6,24}$/.test(account))) {
     throw new PaymentSettingsError(400, "Enter a bank, account holder and 6–24 digit account number, or clear all three fields.");
   }
@@ -129,12 +125,6 @@ export async function savePaymentSettings(db: Client, request: Request): Promise
     throw new PaymentSettingsError(400, "Select one image to replace the merchant QR.");
   }
 
-  if (!await checkLimit(db, request.headers, "login")) {
-    throw new PaymentSettingsError(429, "Too many attempts. Wait ten minutes and try again.");
-  }
-  if (!timingSafeEqual(digest(password), digest(staffPassword()))) {
-    throw new PaymentSettingsError(403, "The staff password was incorrect. Please try again.");
-  }
   const uploaded = qr ? await encodeQR(qr) : null;
   const result = await db.execute({
     sql: `UPDATE payment_settings SET revision = revision + 1, bank = ?, holder = ?, account = ?,
