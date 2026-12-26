@@ -1,6 +1,6 @@
 import type { Client } from "@libsql/client";
 import { z } from "zod";
-import { bankDetailsText, type MessageOptions } from "../payment-request";
+import { bankDetailsText, transferText, type MessageOptions } from "../payment-request";
 import { formatSen, parseSen } from "../payments";
 import { whatsAppNumber } from "../whatsapp";
 import { readPaymentSettings } from "./payment-settings";
@@ -11,8 +11,11 @@ import { effectiveStatus, referenceSchema, RequestError, type StaffRequest } fro
 import { digest } from "./security";
 import { CloudError, cloudMode, sendCloudDocument } from "./whatsapp-cloud";
 
-const preparation = z.strictObject({
+const draftInput = z.strictObject({
   reference: referenceSchema, version: z.string().regex(/^[a-f0-9]{64}$/),
+  amount: z.string().min(1).max(16),
+});
+const preparation = draftInput.extend({
   kind: z.enum(["request", "receipt", "invoice"]), amount: z.string().max(16).default(""),
 });
 const delivery = preparation.extend({
@@ -45,6 +48,29 @@ export async function messageOptions(db: Client, reference: string) {
   return (await context(db, reference)).options;
 }
 
+function requestAmount({ booking }: MessageOptions, input: string) {
+  const { balance } = booking.summary;
+  if (!balance || booking.status === "cancelled") throw new RequestError(409, "There’s no rental balance to collect.");
+  const amount = parseSen(input);
+  if (!amount || amount > balance) {
+    throw new RequestError(400, "Enter an amount between RM 0.01 and " + formatSen(balance) + ".");
+  }
+  return amount;
+}
+
+// Recheck the payment destination and quote at click time. No document or send is created.
+export async function paymentDraft(db: Client, input: unknown) {
+  const parsed = draftInput.safeParse(input);
+  if (!parsed.success) throw new RequestError(400, "Choose a booking and payment amount.");
+  const { reference, version, amount } = parsed.data;
+  const options = await messageOptions(db, reference);
+  if (options.version !== version) throw stale();
+  if (!options.number) throw new RequestError(422, "Check the customer’s WhatsApp number.");
+  const text = transferText(options, requestAmount(options, amount));
+  if (!text) throw new RequestError(409, "Save a bank account in Payment setup to request payment by text.");
+  return { number: options.number, text };
+}
+
 async function prepare(db: Client, data: z.infer<typeof preparation>) {
   const { kind, reference, version } = data;
   const { options, snapshot, settings } = await context(db, reference);
@@ -54,11 +80,7 @@ async function prepare(db: Client, data: z.infer<typeof preparation>) {
   let document: CustomerDocument;
   let caption: string;
   if (kind === "request") {
-    if (!balance || booking.status === "cancelled") throw new RequestError(409, "There’s no rental balance to collect.");
-    const amount = parseSen(data.amount);
-    if (!amount || amount > balance) {
-      throw new RequestError(400, "Enter an amount between RM 0.01 and " + formatSen(balance) + ".");
-    }
+    const amount = requestAmount(options, data.amount);
     if (!transfer && !hasQR) throw new RequestError(409, "Add your bank account or merchant QR in Payment setup first.");
     const { bank, holder, account, qr } = settings;
     const purpose = amount < balance ? "advance" : "balance";

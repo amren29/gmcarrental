@@ -4,7 +4,7 @@ import { afterEach, beforeEach, test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
 import { PDFDocument } from "pdf-lib";
 import { defaultTrip, malaysiaToday } from "../src/lib/rental";
-import { messageOptions, prepareMessage, sendMessage } from "../src/lib/server/booking-messages";
+import { messageOptions, paymentDraft, prepareMessage, sendMessage } from "../src/lib/server/booking-messages";
 import { initialize } from "../src/lib/server/database";
 import { readPayments, recordPayment } from "../src/lib/server/payments";
 import { documentData } from "../src/lib/server/pdf/data";
@@ -49,6 +49,40 @@ async function fixture(t: TestContext, connected = true) {
   }
   return { db, reference, options, request, delivery, outgoing, accept, states };
 }
+
+test("a WhatsApp payment draft uses the booking phone, trip and bank without a PDF or a ledger entry", async t => {
+  const { db, options, reference, states } = await fixture(t, false);
+  const input = { reference, version: options.version, amount: "40.50" };
+  const before = await readPayments(db, reference);
+  const { number, text } = await paymentDraft(db, input);
+  assert.equal(number, "60120004444");
+  for (const part of [reference, options.booking.vehicleName, options.pickupLocation, options.returnLocation,
+    "Pick-up", "Return", "booking deposit of RM 40.50", "Example Bank", "Test Merchant", "0012345678"]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.doesNotMatch(text, /Private booking memo|private@example|stub-only-token|attached|\/admin\//i);
+  const full = await paymentDraft(db, { ...input, amount: (options.booking.summary.balance / 100).toFixed(2) });
+  assert.match(full.text, /Rental balance after payment · RM 0.00/);
+  assert.deepEqual(await readPayments(db, reference), before);
+  assert.deepEqual(await states(), []);
+});
+
+test("payment drafts reject missing bank details, unsupported numbers, stale changes and extra inputs", async t => {
+  const { db, reference, options } = await fixture(t, false);
+  const input = { reference, version: options.version, amount: "1.00" };
+  for (const invalid of [{ number: "60120002222" }, { version: "" }, { amount: "NaN" }, { amount: "0" }]) {
+    await assert.rejects(paymentDraft(db, { ...input, ...invalid }), { status: 400 });
+  }
+  await db.execute({ sql: "UPDATE rental_requests SET details=json_set(details,'$.phone','1234') WHERE reference=?", args: [reference] });
+  await assert.rejects(paymentDraft(db, input), { status: 409 });
+  const updated = await messageOptions(db, reference);
+  await assert.rejects(paymentDraft(db, { ...input, version: updated.version }), { status: 422 });
+  await db.execute({ sql: "UPDATE rental_requests SET details=json_set(details,'$.phone','0120004444') WHERE reference=?", args: [reference] });
+  await db.execute("UPDATE payment_settings SET bank='',holder='',account='',revision=revision+1 WHERE id=1");
+  await assert.rejects(paymentDraft(db, input), { status: 409 });
+  const empty = await messageOptions(db, reference);
+  await assert.rejects(paymentDraft(db, { ...input, version: empty.version }), { status: 409 });
+});
 
 test("off mode permits a manual PDF but cannot send or reserve an attempt", async t => {
   const { db, options, request, delivery, outgoing, accept, states } = await fixture(t, false);

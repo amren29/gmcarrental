@@ -23,7 +23,7 @@ export function bankDetailsText(transfer: NonNullable<MessageOptions["transfer"]
   ].join("\n");
 }
 
-// The text-only fallback must make sense on its own without a QR or PDF attachment.
+// The WhatsApp draft must make sense on its own without a QR or PDF attachment.
 export function transferText(options: MessageOptions, amount: number) {
   const { booking, transfer, pickupLocation, returnLocation } = options;
   const { reference, vehicleName, trip, summary } = booking;

@@ -1,6 +1,7 @@
+import { paymentDraft } from "@/lib/server/booking-messages";
 import { database } from "@/lib/server/database";
 import { readPayments } from "@/lib/server/payments";
-import { listRequests, referenceSchema } from "@/lib/server/requests";
+import { listRequests, referenceSchema, RequestError } from "@/lib/server/requests";
 import { signedIn } from "@/lib/server/staff";
 import { whatsAppMessage, whatsAppNumber } from "@/lib/whatsapp";
 
@@ -22,14 +23,32 @@ function problem(status: number, message: string) {
     </main></html>`, { status, headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
 }
 
+function openChat(number: string, text: string) {
+  return new Response(null, {
+    status: 302,
+    headers: { ...headers, Location: "https://wa.me/" + number + "?text=" + encodeURIComponent(text) },
+  });
+}
+
 export async function GET(request: Request) {
   try {
     if (!await signedIn()) return problem(401, "Sign in to your staff account, then open the booking again.");
     const params = new URL(request.url).searchParams;
     const reference = referenceSchema.safeParse(params.get("reference"));
     const document = params.get("document");
-    if (!reference.success || params.getAll("reference").length !== 1 || params.getAll("document").length > 1 ||
-        (document !== null && document !== "invoice" && document !== "receipt")) {
+    if (!reference.success || params.getAll("reference").length !== 1 || params.getAll("document").length > 1) {
+      return problem(400, "Open the booking and choose the message again.");
+    }
+    if (document === "request") {
+      if (params.size !== 4 || params.getAll("amount").length !== 1 || params.getAll("version").length !== 1) {
+        return problem(400, "Open the booking and enter the payment amount again.");
+      }
+      const draft = await paymentDraft(await database(), {
+        reference: reference.data, amount: params.get("amount"), version: params.get("version"),
+      });
+      return openChat(draft.number, draft.text);
+    }
+    if ((document !== null && document !== "invoice" && document !== "receipt") || params.has("amount") || params.has("version")) {
       return problem(400, "Open the booking and choose the message again.");
     }
 
@@ -46,11 +65,14 @@ export async function GET(request: Request) {
     }
     const number = whatsAppNumber(item.phone);
     if (!number) return problem(422, "Check the customer’s WhatsApp number and country code before contacting them.");
-    return new Response(null, {
-      status: 302,
-      headers: { ...headers, Location: "https://wa.me/" + number + "?text=" + encodeURIComponent(text) },
-    });
-  } catch {
+    return openChat(number, text);
+  } catch (error) {
+    if (error instanceof RequestError) {
+      if (error.status === 422) return problem(422, "Check the customer’s WhatsApp number and country code.");
+      if (error.status === 404) return problem(404, "Booking not found. Check the reference.");
+      if (error.status === 400) return problem(400, "Enter a valid amount within the remaining rental balance.");
+      if (error.status === 409) return problem(409, "Reopen the booking and check the latest balance and bank details before requesting payment.");
+    }
     return problem(503, "We couldn’t check the latest booking. Please try again shortly.");
   }
 }

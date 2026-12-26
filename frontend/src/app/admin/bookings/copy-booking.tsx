@@ -17,6 +17,11 @@ function SharingForm({ options }: { options: MessageOptions }) {
   const sen = parseSen(amount);
   const valid = sen !== null && sen <= summary.balance;
   const setup = hasQR || transfer !== null;
+  const requestUrl = kind === "request" && canRequest && valid && number && transfer && !busy
+    ? "/admin/bookings/whatsapp?" + new URLSearchParams({
+      reference, document: "request", amount: amount.trim(), version: options.version,
+    })
+    : undefined;
   const field = "mt-1.5 h-11 w-full rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
   return (
     <div className="grid min-w-0 gap-4">
@@ -60,12 +65,24 @@ function SharingForm({ options }: { options: MessageOptions }) {
             </p>}
           </div>
           {setup ? <div className="border-l-2 border-[#8abd74] pl-3 text-xs leading-relaxed wrap-anywhere">
-            {hasQR && <p className="font-bold">Merchant QR included in the PDF</p>}
-            {transfer && <p>{transfer.bank} · {transfer.holder} · {transfer.account}</p>}
-            <a href="/admin/payments/setup" className="font-bold underline underline-offset-2">Review payment details</a>
+            {transfer ? <p>{transfer.bank} · {transfer.holder} · {transfer.account}</p>
+              : <p>Add a bank account to request payment by WhatsApp text.</p>}
+            {hasQR && <p>The optional PDF includes your merchant QR.</p>}
+            <a href="/admin/payments/setup" className="font-bold underline underline-offset-2">
+              {transfer ? "Review payment details" : "Add bank details"}
+            </a>
           </div> : <div className="rounded-xl bg-amber-50 p-4 leading-relaxed text-amber-950">
-            Add your merchant QR or bank account before requesting a payment.
+            Add a bank account for WhatsApp payment requests or a merchant QR for PDF requests.
             <a href="/admin/payments/setup" className="mt-1 block font-bold underline">Set up payment details</a>
+          </div>}
+          {transfer && number && <div>
+            <a href={requestUrl} target="_blank" rel="noopener noreferrer" aria-disabled={!requestUrl}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#146544] px-4 font-extrabold text-white hover:bg-[#105137] aria-disabled:cursor-not-allowed aria-disabled:bg-[#dce8e1] aria-disabled:text-[#52695f]">
+              <MessageCircle size={18} aria-hidden="true" /> Request payment <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+            <p className="mt-2 text-xs leading-relaxed text-[#52695f]">
+              Opens the customer’s WhatsApp chat with the booking, amount and bank details. Review the message and tap Send.
+            </p>
           </div>}
         </>}
         {(kind !== "request" || setup) && <Attachment key={kind + "-" + amount} options={options} kind={kind}

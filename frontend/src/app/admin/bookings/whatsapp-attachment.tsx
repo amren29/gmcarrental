@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Download, FileText, Send, Share2 } from "lucide-react";
+import { Download, FileText, Send, Share2 } from "lucide-react";
 import { transferText, type MessageKind, type MessageOptions } from "@/lib/payment-request";
 import { parseSen } from "@/lib/payments";
 
 const primary = "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-[#102e26] px-3 py-2 font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-50";
 const link = "inline-flex min-h-10 items-center gap-1 font-bold hover:underline";
+const secondary = "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl border border-[#bfd2c8] px-3 py-2 font-bold hover:bg-[#edf4ef] disabled:cursor-not-allowed disabled:opacity-50";
 const uncertain = "Couldn’t confirm sending. Check the chat before trying again.";
 
 async function post(action: "prepare" | "send", body: object, signal?: AbortSignal) {
@@ -136,7 +137,8 @@ export function Attachment({ options, kind, amount, disabled, onBusy }: Props) {
       {result === "accepted" ? <p role="status" className="rounded-xl bg-[#edf7e8] p-3 font-bold">
         WhatsApp accepted the PDF for sending to +{number}. Delivery is unconfirmed.
       </p> : result === "check" ? null : !ready ?
-        <button type="button" className={primary} disabled={disabled || preparing} onClick={() => { setError(""); setPreparing(true); }}>
+        <button type="button" className={kind === "request" && options.transfer && number ? secondary : primary}
+          disabled={disabled || preparing} onClick={() => { setError(""); setPreparing(true); }}>
           <FileText size={17} aria-hidden="true" /> {preparing ? "Preparing…" : "Prepare PDF"}
         </button> : <>
           <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
@@ -172,14 +174,8 @@ export function Attachment({ options, kind, amount, disabled, onBusy }: Props) {
             This browser can’t share PDF files directly. Use a browser with file sharing, or download and attach the PDF in WhatsApp.
           </p>}
           {!direct && number && <p className="text-xs leading-relaxed text-[#52695f]">
-            Direct sending to this number needs a WhatsApp Business Platform connection.
+            Sending a PDF directly to this number needs a WhatsApp Business Platform connection.
           </p>}
-          {text && number && <div className="border-t border-[#dce5df] pt-2">
-            <a href={"https://wa.me/" + number + "?text=" + encodeURIComponent(text)} target="_blank" rel="noopener noreferrer" className={link}>
-              Open payment request in WhatsApp <ArrowUpRight size={15} aria-hidden="true" />
-            </a>
-            <p className="text-xs text-[#52695f]">Text only with booking details, amount and bank account. The QR is in the PDF if provided.</p>
-          </div>}
         </>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">{error}</p>}
     </div>
