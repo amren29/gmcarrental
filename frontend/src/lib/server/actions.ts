@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { database, staffPassword } from "./database";
-import { changeStatus } from "./requests";
+import { changeStatus, recordHandover } from "./requests";
 import { checkLimit, issueSession, revokeSession, SESSION_LIFETIME } from "./security";
 import { requireStaff, sessionCookie } from "./staff";
 
@@ -47,20 +47,51 @@ export async function logout() {
   redirect("/admin/login");
 }
 
-export async function updateStatus(form: FormData) {
-  await requireStaff();
+function inboxParams(form: FormData) {
   if (!(form instanceof FormData)) redirect("/admin/bookings?notice=stale");
-  const reference = String(form.get("reference"));
-  const status = String(form.get("status"));
   const filter = String(form.get("filter"));
   const referenceFilter = String(form.get("referenceFilter"));
   const page = String(form.get("page"));
   const search = new URLSearchParams();
-  if (["all", "pending", "confirmed", "declined", "cancelled"].includes(filter)) search.set("status", filter);
+  if (["all", "pending", "confirmed", "active", "returned", "declined", "cancelled"].includes(filter)) search.set("status", filter);
   if (/^[1-9]\d{0,5}$/.test(page)) search.set("page", page);
   if (/^GM-[A-F0-9]{12}$/.test(referenceFilter)) search.set("reference", referenceFilter);
+  return search;
+}
+
+export async function updateStatus(form: FormData) {
+  await requireStaff();
+  const search = inboxParams(form);
+  const reference = String(form.get("reference"));
+  const status = String(form.get("status"));
   try {
     search.set("notice", await changeStatus(await database(), reference, status));
+  } catch {
+    search.set("notice", "offline");
+  }
+  redirect(`/admin/bookings?${search}`);
+}
+
+export async function saveHandover(form: FormData) {
+  await requireStaff();
+  const search = inboxParams(form);
+  const reference = String(form.get("reference"));
+  const action = form.get("action");
+  const km = form.get("odometer");
+  const fuel = form.get("fuel");
+  const notes = form.get("notes") ?? "";
+  if ((action !== "pickup" && action !== "return") ||
+      typeof km !== "string" || !/^\d{1,7}$/.test(km) ||
+      typeof fuel !== "string" || !/^\d{1,3}$/.test(fuel) ||
+      typeof notes !== "string") {
+    search.set("notice", "invalid");
+    redirect(`/admin/bookings?${search}`);
+  }
+  try {
+    const result = await recordHandover(await database(), reference, action, {
+      odometer: Number(km), fuel: Number(fuel), notes: notes.trim(), early: form.get("early") === "yes",
+    });
+    search.set("notice", result === "updated" ? action : result);
   } catch {
     search.set("notice", "offline");
   }

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Check, BriefcaseBusiness, Gauge, Snowflake } from "lucide-react";
-import { SearchForm } from "@/components/booking/search-form";
+import { ArrowLeft, Check, Fuel, Gauge, Snowflake } from "lucide-react";
+import { TripEditor } from "@/components/booking/trip-editor";
+import { RentalSteps } from "@/components/booking/rental-steps";
 import { Summary } from "@/components/booking/summary";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { Specs } from "@/components/vehicles/vehicle-card";
@@ -25,7 +26,10 @@ export default async function VehicleDetails({ params, searchParams }: {
   const query = tripQuery(trip);
   return (
     <div className="wrap pt-8">
-      <Link className="text-link mb-7" href={"/vehicles?" + query}><ArrowLeft size={17} /> Back to cars</Link>
+      <div className="mb-7 flex flex-wrap gap-4 items-center justify-between">
+        <Link className="text-link" href={"/vehicles?" + query}><ArrowLeft size={17} /> Back to cars</Link>
+        <RentalSteps step={2} />
+      </div>
       <div className="detail-grid">
         <article>
           <div className="flex items-end justify-between gap-4 flex-wrap">
@@ -39,7 +43,7 @@ export default async function VehicleDetails({ params, searchParams }: {
           <div className="vehicle-features">
             <Specs vehicle={vehicle} />
             <ul className="car-specs">
-              <li><BriefcaseBusiness />{vehicle.luggage} {vehicle.luggage === 1 ? "bag" : "bags"}</li>
+              <li className="capitalize"><Fuel />{vehicle.fuelType}</li>
               <li><Gauge />{vehicle.unlimitedMileage ? "Unlimited mileage" : vehicle.mileage}</li>
               {vehicle.airConditioning && <li><Snowflake />Air conditioning</li>}
             </ul>
@@ -53,14 +57,12 @@ export default async function VehicleDetails({ params, searchParams }: {
               <p key={days} className="text-sm">{days} {days === 1 ? "day" : "days"}<strong className="block text-xl font-extrabold">{formatCurrency(rate)}</strong></p>)}
           </div>
         </article>
+        <TripEditor key={query} trip={trip} vehicleId={id}>
         {validateTrip(trip) ? <div className="summary">
           <h2>Update your trip</h2><p role="alert" className="field-error">{error}</p><Link href="#edit-trip" className="action dark mt-4">Edit trip</Link>
         </div> : <Summary vehicle={vehicle} trip={trip} error={error} />}
+        </TripEditor>
       </div>
-      <section id="edit-trip" className="scroll-mt-6 mt-10">
-        <h2 className="mb-4 text-2xl font-extrabold tracking-tight">Edit your trip</h2>
-        <SearchForm key={query} initial={trip} target={"/vehicles/" + id} action="Update trip" />
-      </section>
     </div>
   );
 }

@@ -16,7 +16,8 @@ export default function TermsPage() {
           <p>
             Sending a request gives you a reference. Your request stays pending while our team checks
             availability. A car is reserved only when the team confirms your request. You can{" "}
-            <Link href="/request-status" className="font-bold underline underline-offset-4">check the status online</Link>.
+            <Link href="/request-status" className="font-bold underline underline-offset-4">check the status online</Link>
+            {" "}and withdraw a pending request. For changes after confirmation, contact the team that arranged your rental.
           </p>
         </section>
         <section>

@@ -1,137 +1,117 @@
-"use client";
-import * as React from "react";
-import { Plus, Search, Edit2, Trash2, Eye, Upload } from "lucide-react";
-import { AdminLayout } from "@/components/admin/admin-layout";
+import Link from "next/link";
+import { CalendarDays, CalendarOff } from "lucide-react";
+import { StaffHeader } from "@/app/admin/bookings/staff-header";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
-import { Input, Select, Textarea } from "@/components/ui/input";
-import { VEHICLES } from "@/lib/mock-data";
-import { formatCurrency } from "@/lib/utils";
+import { VEHICLES } from "@/lib/catalogue";
+import { dayLabel, timeLabel } from "@/lib/format-trip";
+import { updateBlock } from "@/lib/server/block-actions";
+import { listBlocks } from "@/lib/server/blocks";
+import { database } from "@/lib/server/database";
+import { requireStaff } from "@/lib/server/staff";
 
-export default function AdminVehiclesPage() {
-  const [search, setSearch] = React.useState("");
-  const [addOpen, setAddOpen] = React.useState(false);
-  const [deleteId, setDeleteId] = React.useState<string | null>(null);
+export const metadata = { title: "Fleet", robots: { index: false, follow: false } };
 
-  const filtered = VEHICLES.filter((v) =>
-    `${v.brand} ${v.model} ${v.category}`.toLowerCase().includes(search.toLowerCase())
-  );
+const messages = new Map([
+  ["blocked", "Vehicle blocked. Customers cannot request it during this period."],
+  ["released", "Block released. Customers can request this car again for the released dates."],
+  ["invalid", "Choose a vehicle, enter a reason and check both times. The end must be after the start and still in the future."],
+  ["conflict", "This period overlaps a rental or another block. Check the schedule before choosing different dates."],
+  ["stale", "This block has expired or was already released."],
+  ["offline", "The update could not be verified. Check the list before trying again."],
+]);
+
+const field = "block mt-2 h-12 w-full min-w-0 max-w-full rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
+
+function localDate(value: string) {
+  const [date, time] = value.split("T");
+  return dayLabel(date) + " · " + timeLabel(time);
+}
+
+export default async function FleetPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
+  await requireStaff();
+  const { notice } = await searchParams;
+  const message = typeof notice === "string" ? messages.get(notice) : undefined;
+  const success = notice === "blocked" || notice === "released";
+  const blocks = await database().then(listBlocks).catch(() => null);
+  const serverTime = new Date();
+  const now = new Date(serverTime.getTime() + 8 * 3_600_000).toISOString().slice(0, 16);
 
   return (
-    <AdminLayout>
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-black text-white">Vehicles</h1>
-            <p className="text-slate-400 mt-1">Manage your fleet of {VEHICLES.length} vehicles</p>
-          </div>
-          <Button variant="primary" leftIcon={<Plus size={16} />} onClick={() => setAddOpen(true)}>Add Vehicle</Button>
+    <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
+      <StaffHeader active="fleet" />
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Fleet</h1>
+          <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2 text-sm font-bold hover:underline">
+            <CalendarDays size={17} /> View schedule
+          </Link>
         </div>
-
-        {/* Search */}
-        <div className="bg-slate-900 rounded-2xl border border-slate-800 p-4 mb-6">
-          <div className="relative max-w-sm">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search vehicles..."
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
+        <p className="mt-2 mb-6 max-w-2xl text-sm leading-6 text-[#52695f]">
+          Block a car for servicing or an offline booking. All times are local to Sabah.
+        </p>
+        {message && <p role={success ? "status" : "alert"} className={`mb-5 rounded-xl p-4 text-sm font-semibold ${success ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
+          {message}
+        </p>}
+        <div className="grid items-start gap-7 lg:grid-cols-[2fr_3fr]">
+          <form action={updateBlock} className="min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6">
+            <h2 className="text-xl font-extrabold tracking-tight">Block a vehicle</h2>
+            <input type="hidden" name="action" value="block" />
+            <fieldset disabled={!blocks} className="mt-5 grid min-w-0 gap-4 text-sm font-semibold disabled:opacity-60">
+              <label className="min-w-0">Vehicle
+                <select className={field} name="vehicleId" defaultValue="" required>
+                  <option value="" disabled>Select a car</option>
+                  {VEHICLES.map(car => <option key={car.id} value={car.id}>{car.brand} {car.model} · {car.id.toUpperCase()}</option>)}
+                </select>
+              </label>
+              <label className="min-w-0">Start
+                <input className={field} type="datetime-local" name="starts" defaultValue={now} required />
+              </label>
+              <label className="min-w-0">End
+                <input className={field} type="datetime-local" name="ends" min={now} required />
+              </label>
+              <label className="min-w-0">Reason
+                <input className={field} name="reason" placeholder="Service or offline booking" required maxLength={160} />
+              </label>
+              <button className="mt-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-4 font-bold hover:bg-[#c4ed48]">
+                <CalendarOff size={17} /> Block vehicle
+              </button>
+            </fieldset>
+          </form>
+          <section className="min-w-0">
+            <h2 className="mb-4 text-xl font-extrabold tracking-tight">Current and upcoming blocks</h2>
+            {!blocks ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load vehicle blocks. Refresh this page to try again.</p>
+              : !blocks.length ? <p className="rounded-2xl border border-[#dce5df] bg-white p-6 text-sm text-[#52695f]">No active or upcoming blocks. Confirmed rentals appear on the schedule.</p>
+              : blocks.map(block => {
+                const car = VEHICLES.find(vehicle => vehicle.id === block.vehicleId);
+                return (
+                  <article key={block.id} className="mb-4 rounded-2xl border border-[#dce5df] bg-white p-5 text-sm sm:p-6">
+                    <div className="flex flex-wrap items-center gap-3">
+                      {car && <div className="w-20"><VehiclePhoto vehicle={car} /></div>}
+                      <h3 className="text-base font-extrabold">{car && car.brand + " " + car.model + " · "}{block.vehicleId.toUpperCase()}</h3>
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold sm:ml-auto ${block.ongoing ? "bg-amber-100 text-amber-950" : "bg-[#edf2ee]"}`}>
+                        {block.ongoing ? "In progress" : "Upcoming"}
+                      </span>
+                    </div>
+                    <p className="mt-4 font-bold [overflow-wrap:anywhere]">{block.reason}</p>
+                    <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <div><dt className="text-xs text-[#52695f]">Start</dt><dd>{localDate(block.starts)}</dd></div>
+                      <div><dt className="text-xs text-[#52695f]">End</dt><dd>{localDate(block.ends)}</dd></div>
+                    </dl>
+                    <details className="mt-4 border-t border-[#e5ece7] pt-1">
+                      <summary className="cursor-pointer py-3 font-semibold">Release block</summary>
+                      <form action={updateBlock}>
+                        <input type="hidden" name="action" value="release" />
+                        <input type="hidden" name="id" value={block.id} />
+                        <p className="mb-3 text-[#52695f]">Release these dates for new rental requests?</p>
+                        <button className="min-h-11 rounded-xl bg-[#102e26] px-5 font-semibold text-white hover:bg-[#244b40]">Confirm release</button>
+                      </form>
+                    </details>
+                  </article>
+                );
+              })}
+          </section>
         </div>
-
-        {/* Table */}
-        <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-slate-800">
-                  {["Vehicle", "Category", "Transmission", "Daily Price", "Status", "Rating", "Actions"].map((h) => (
-                    <th key={h} className="px-5 py-4 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((v) => (
-                  <tr key={v.id} className="border-b border-slate-800 hover:bg-slate-800/50 transition-colors">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-14 h-9 rounded-lg overflow-hidden shrink-0 bg-white"><VehiclePhoto vehicle={v} /></div>
-                        <div>
-                          <p className="font-semibold text-white text-sm">{v.brand} {v.model}</p>
-                          <p className="text-xs text-slate-400">{v.year} · {v.supplier}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4">
-                      <Badge variant="info">{v.category}</Badge>
-                    </td>
-                    <td className="px-5 py-4 text-sm text-slate-300 capitalize">{v.transmission}</td>
-                    <td className="px-5 py-4 text-sm font-bold text-white">{formatCurrency(v.dailyPrice)}</td>
-                    <td className="px-5 py-4">
-                      <Badge variant={v.status === "available" ? "success" : "warning"}>{v.status}</Badge>
-                    </td>
-                    <td className="px-5 py-4 text-sm text-yellow-400 font-semibold">⭐ {v.rating}</td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2">
-                        <button className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"><Eye size={15} /></button>
-                        <button className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-blue-400 transition-colors"><Edit2 size={15} /></button>
-                        <button onClick={() => setDeleteId(v.id)} className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-red-400 transition-colors"><Trash2 size={15} /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* Add vehicle modal */}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add New Vehicle" size="lg">
-        <div className="grid grid-cols-2 gap-4">
-          <Input label="Brand" placeholder="e.g. Toyota" required />
-          <Input label="Model" placeholder="e.g. Vios" required />
-          <Input label="Year" type="number" placeholder="2023" required />
-          <Select label="Category" options={[
-            { value: "mini", label: "Mini" }, { value: "economy", label: "Economy" },
-            { value: "sedan", label: "Sedan" }, { value: "suv", label: "SUV" },
-            { value: "mpv", label: "MPV" }, { value: "luxury", label: "Luxury" }, { value: "van", label: "Van" },
-          ]} required />
-          <Select label="Transmission" options={[{ value: "automatic", label: "Automatic" }, { value: "manual", label: "Manual" }]} required />
-          <Select label="Fuel Type" options={[
-            { value: "petrol", label: "Petrol" }, { value: "diesel", label: "Diesel" },
-            { value: "hybrid", label: "Hybrid" }, { value: "electric", label: "Electric" },
-          ]} required />
-          <Input label="Seats" type="number" placeholder="5" required />
-          <Input label="Doors" type="number" placeholder="4" required />
-          <Input label="Luggage Capacity" type="number" placeholder="2" required />
-          <Input label="Daily Price (RM)" type="number" placeholder="120" required />
-          <Input label="Weekly Price (RM)" type="number" placeholder="700" required />
-          <Input label="Monthly Price (RM)" type="number" placeholder="2400" required />
-          <Input label="Deposit (RM)" type="number" placeholder="300" required />
-          <div className="col-span-2">
-            <Textarea label="Description" rows={3} placeholder="Vehicle description..." required />
-          </div>
-          <div className="col-span-2 border-2 border-dashed border-slate-200 rounded-xl p-6 flex flex-col items-center gap-2 cursor-pointer hover:border-blue-400 transition-colors">
-            <Upload size={24} className="text-slate-400" />
-            <p className="text-sm font-medium text-slate-700">Upload Vehicle Images</p>
-            <p className="text-xs text-slate-400">JPG, PNG · Max 10MB each · Up to 10 images</p>
-          </div>
-        </div>
-        <div className="flex justify-end gap-3 mt-6 pt-6 border-t border-slate-100">
-          <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-          <Button variant="primary" leftIcon={<Plus size={16} />}>Add Vehicle</Button>
-        </div>
-      </Modal>
-
-      {/* Delete confirm */}
-      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Delete Vehicle" size="sm">
-        <p className="text-slate-600 mb-6">Are you sure you want to delete this vehicle? This action cannot be undone.</p>
-        <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setDeleteId(null)}>Cancel</Button>
-          <Button variant="danger" onClick={() => setDeleteId(null)}>Delete Vehicle</Button>
-        </div>
-      </Modal>
-    </AdminLayout>
+      </main>
+    </div>
   );
 }

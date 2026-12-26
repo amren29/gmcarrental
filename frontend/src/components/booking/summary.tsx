@@ -6,8 +6,9 @@ import { tripLines } from "@/lib/format-trip";
 import type { Vehicle } from "@/types";
 import { VehiclePhoto } from "../vehicles/vehicle-photo";
 
-export function Summary({ vehicle, trip, extras, error }: {
+export function Summary({ vehicle, trip, extras, error, onEdit }: {
   vehicle: Vehicle; trip: Trip; extras?: string[]; error?: string | null;
+  onEdit?: (event: { preventDefault: () => void }) => void;
 }) {
   const quote = estimate(vehicle, trip, extras);
   const query = tripQuery(trip);
@@ -16,12 +17,12 @@ export function Summary({ vehicle, trip, extras, error }: {
       {extras && <div className="flex items-center gap-4 mb-6">
         <div className="w-[35%]"><VehiclePhoto vehicle={vehicle} /></div>
         <div><p className="font-extrabold text-xl tracking-tight">{vehicle.brand} {vehicle.model}</p>
-          <Link className="text-sm underline underline-offset-4" href={"/vehicles?" + query}>Change car</Link>
+          <Link className="text-sm underline underline-offset-4" href={"/vehicles?" + query} onNavigate={onEdit}>Change car</Link>
         </div>
       </div>}
       <div className="flex items-center justify-between mb-4">
         <h2>Your trip</h2>
-        <Link className="text-link" href={extras ? "/vehicles/" + vehicle.id + "?" + query + "#edit-trip" : "#edit-trip"}>
+        <Link className="text-link" onNavigate={onEdit} href={extras ? "/vehicles/" + vehicle.id + "?" + query + "#edit-trip" : "#edit-trip"}>
           <Pencil size={14} /> Edit trip
         </Link>
       </div>

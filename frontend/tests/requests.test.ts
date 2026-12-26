@@ -2,11 +2,11 @@ import { randomUUID, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
-import { ADD_ONS, VEHICLES } from "../src/lib/catalogue";
+import { ADD_ONS, LOCATIONS, VEHICLES } from "../src/lib/catalogue";
 import { defaultTrip, estimate } from "../src/lib/rental";
 import { initialize } from "../src/lib/server/database";
 import { getUnavailableVehicleIds } from "../src/lib/server/availability";
-import { addRequest, changeStatus, listRequests, lookupStatus } from "../src/lib/server/requests";
+import { addRequest, changeStatus, listRequests, lookupStatus, recordHandover, withdrawRequest } from "../src/lib/server/requests";
 import { checkLimit, issueSession, revokeSession, validSession } from "../src/lib/server/security";
 import { POST } from "../src/app/api/requests/route";
 import { POST as statusPOST } from "../src/app/api/requests/status/route";
@@ -100,12 +100,139 @@ test("staff reference search finds only the matching booking and combines with s
 
 test("status lookup requires both fields and never returns personal data", async t => {
   const { db, request } = await fixture(t);
-  const { reference } = await addRequest(db, request);
+  const { reference } = await addRequest(db, { ...request, email: "renter@example.test", notes: "Private customer note" });
   await changeStatus(db, reference, "confirmed");
+  const car = VEHICLES.find(item => item.id === request.vehicleId)!;
+  const airport = LOCATIONS.find(item => item.id === request.trip.pickup)!.name;
   assert.deepEqual(await lookupStatus(db, { reference: reference.toLowerCase(), phone: "0120001111" }),
-    { reference, status: "confirmed" });
+    {
+      reference, status: "confirmed", trip: request.trip, vehicleName: car.brand + " " + car.model,
+      pickupLocation: airport, returnLocation: airport, quote: estimate(car, request.trip, request.addOnIds),
+      extras: [ADD_ONS[0].name],
+    });
   await assert.rejects(lookupStatus(db, { reference, phone: "0120001112" }), { status: 404 });
   await assert.rejects(lookupStatus(db, { reference: "GM-000000000000", phone: request.phone }), { status: 404 });
+});
+
+test("only a matching customer can withdraw a pending request", async t => {
+  const { db, request } = await fixture(t);
+  const { reference } = await addRequest(db, request);
+  const credentials = { reference, phone: "0120001111" };
+  await assert.rejects(withdrawRequest(db, { reference, phone: "0120002222" }), { status: 404 });
+  const pending = await lookupStatus(db, credentials);
+  assert.equal(pending.status, "pending");
+  const withdrawn = await withdrawRequest(db, credentials);
+  assert.deepEqual(withdrawn, { ...pending, status: "cancelled" });
+  assert.deepEqual(await lookupStatus(db, credentials), withdrawn);
+  assert.equal(await changeStatus(db, reference, "confirmed"), "stale");
+  await assert.rejects(withdrawRequest(db, credentials), { status: 409 });
+});
+
+test("racing customer withdrawal and staff confirmation have a single winner", async t => {
+  const { db, request } = await fixture(t);
+  const { reference } = await addRequest(db, request);
+  const credentials = { reference, phone: request.phone };
+  const [withdrawal, confirmation] = await Promise.allSettled([
+    withdrawRequest(db, credentials), changeStatus(db, reference, "confirmed"),
+  ]);
+  assert.equal(confirmation.status, "fulfilled");
+  const result = await lookupStatus(db, credentials);
+  if (withdrawal.status === "fulfilled") {
+    assert.equal(confirmation.value, "stale");
+    assert.equal(result.status, "cancelled");
+  } else {
+    assert.equal(withdrawal.reason.status, 409);
+    assert.equal(confirmation.value, "updated");
+    assert.equal(result.status, "confirmed");
+  }
+});
+
+const pickup = { odometer: 15000, fuel: 90, notes: "Small scratch", early: true };
+const dropoff = { odometer: 15250, fuel: 80, notes: "No new damage" };
+
+test("pickup and return capture readings once, update both views and release availability", async t => {
+  const { db, request } = await fixture(t);
+  const { reference } = await addRequest(db, request);
+  const credentials = { reference, phone: request.phone };
+  assert.equal(await recordHandover(db, reference, "pickup", pickup), "stale");
+  await changeStatus(db, reference, "confirmed");
+  assert.equal(await recordHandover(db, reference, "return", dropoff), "stale");
+  for (const invalid of [{ fuel: -1 }, { fuel: 101 }, { odometer: 1.5 }, { early: false }, { notes: "x".repeat(1001) }]) {
+    assert.equal(await recordHandover(db, reference, "pickup", { ...pickup, ...invalid }), "invalid");
+  }
+  const competing = await Promise.all([1, 2].map(() => recordHandover(db, reference, "pickup", pickup)));
+  assert.deepEqual(competing.sort(), ["stale", "updated"]);
+  assert.equal(await changeStatus(db, reference, "cancelled"), "stale");
+  await assert.rejects(withdrawRequest(db, credentials), { status: 409 });
+  const active = await lookupStatus(db, credentials);
+  assert.equal(active.status, "active");
+  assert.equal((await addRequest(db, request)).status, "active");
+  assert.equal((await listRequests("confirmed", 1, db)).items.length, 0);
+  const { items } = await listRequests("active", 1, db);
+  assert.equal(items[0].pickup?.odometer, pickup.odometer);
+  assert.equal(items[0].pickup?.notes, pickup.notes);
+  assert.equal(items[0].dropoff, null);
+  assert.equal("pickup" in active, false);
+  assert.equal(await recordHandover(db, reference, "return", { ...dropoff, odometer: 13500 }), "invalid");
+  assert.equal(await recordHandover(db, reference, "return", dropoff), "updated");
+  assert.equal(await recordHandover(db, reference, "return", dropoff), "stale");
+  assert.equal(await changeStatus(db, reference, "cancelled"), "stale");
+  const returned = (await listRequests("returned", 1, db)).items[0];
+  assert.equal(returned.dropoff?.fuel, dropoff.fuel);
+  assert.equal(returned.dropoff?.notes, dropoff.notes);
+  assert.ok(Date.parse(returned.dropoff!.at) >= Date.parse(returned.pickup!.at));
+  assert.deepEqual(await lookupStatus(db, credentials), { ...active, status: "returned" });
+  assert.deepEqual(await getUnavailableVehicleIds(request.trip, db), []);
+});
+
+test("an early pickup cannot cross another booking, then blocks the earlier dates", async t => {
+  const { db, request } = await fixture(t);
+  const later = { ...request, requestId: randomUUID(), trip: defaultTrip(new Date(Date.now() + 7 * 86400000)) };
+  const first = await addRequest(db, request);
+  const next = await addRequest(db, later);
+  await changeStatus(db, first.reference, "confirmed");
+  await changeStatus(db, next.reference, "confirmed");
+  assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
+  assert.equal(await recordHandover(db, first.reference, "pickup", pickup), "updated");
+  assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
+  await recordHandover(db, first.reference, "return", dropoff);
+  const earlier = await addRequest(db, { ...request, requestId: randomUUID() });
+  assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "updated");
+  assert.deepEqual(await getUnavailableVehicleIds(request.trip, db), [request.vehicleId]);
+  assert.equal(await changeStatus(db, earlier.reference, "confirmed"), "conflict");
+  await assert.rejects(addRequest(db, { ...request, requestId: randomUUID() }), { status: 409 });
+});
+
+test("an overdue rental blocks even future dates until the car is returned", async t => {
+  const { db, request } = await fixture(t);
+  const { reference } = await addRequest(db, request);
+  await changeStatus(db, reference, "confirmed");
+  await recordHandover(db, reference, "pickup", pickup);
+  const future = defaultTrip(new Date(Date.now() + 10 * 86400000));
+  assert.deepEqual(await getUnavailableVehicleIds(future, db), []);
+  await db.execute("UPDATE rental_requests SET starts='2001-01-01T10:00', ends='2001-01-02T10:00'");
+  assert.deepEqual(await getUnavailableVehicleIds(future, db), [request.vehicleId]);
+  assert.equal(await recordHandover(db, reference, "return", dropoff), "updated");
+  assert.deepEqual(await getUnavailableVehicleIds(future, db), []);
+});
+
+test("a maintenance block prevents search, requests, confirmation and early pickup", async t => {
+  const { db, request } = await fixture(t);
+  const { reference } = await addRequest(db, request);
+  const later = { ...request, requestId: randomUUID(), trip: defaultTrip(new Date(Date.now() + 7 * 86400000)) };
+  const next = await addRequest(db, later);
+  await db.execute({
+    sql: "INSERT INTO vehicle_blocks (id, vehicle_id, starts, ends, reason, created_at) VALUES (?,?,?,?,?,?)",
+    args: [randomUUID(), request.vehicleId, request.trip.pickupDate + "T10:00",
+      request.trip.returnDate + "T10:00", "Service", new Date().toISOString()],
+  });
+  assert.deepEqual(await getUnavailableVehicleIds(request.trip, db), [request.vehicleId]);
+  const adjacent = { ...request.trip, pickupDate: request.trip.returnDate, returnTime: "13:00" };
+  assert.deepEqual(await getUnavailableVehicleIds(adjacent, db), []);
+  await assert.rejects(addRequest(db, { ...request, requestId: randomUUID() }), { status: 409 });
+  assert.equal(await changeStatus(db, reference, "confirmed"), "conflict");
+  assert.equal(await changeStatus(db, next.reference, "confirmed"), "updated");
+  assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
 });
 
 test("session tokens are revocable, expire and become invalid when the password changes", async t => {

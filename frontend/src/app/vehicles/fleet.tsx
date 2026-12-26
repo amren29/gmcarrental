@@ -5,8 +5,9 @@ import Link from "next/link";
 import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
 import { VehicleCard } from "@/components/vehicles/vehicle-card";
 import { useSaved } from "@/components/vehicles/saved";
-import { tripQuery, type Trip } from "@/lib/rental";
+import { estimate, tripQuery, type Trip } from "@/lib/rental";
 import { categories } from "@/lib/format-trip";
+import { Compare } from "./compare";
 import type { Vehicle } from "@/types";
 
 export function Fleet({ vehicles, trip, savedOnly, category }: {
@@ -22,14 +23,17 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
   const [advanced, setAdvanced] = useState(false);
   const [unlimited, setUnlimited] = useState(false);
   const [aircon, setAircon] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const refinements = [transmission, fuel, seats, budget, unlimited, aircon].filter(Boolean).length;
   const pool = savedOnly ? vehicles.filter(v => saved.includes(v.id)) : vehicles;
+  const comparison = pool.filter(v => selected.includes(v.id));
   const filtered = pool.filter(v =>
     (!group || v.category === group) && (!transmission || v.transmission === transmission) &&
     (!fuel || v.fuelType === fuel) && v.seats >= seats && (!budget || v.dailyPrice <= budget) &&
     (!unlimited || v.unlimitedMileage) && (!aircon || v.airConditioning));
-  if (sort === "asc") filtered.sort((a, b) => a.dailyPrice - b.dailyPrice);
-  if (sort === "desc") filtered.sort((a, b) => b.dailyPrice - a.dailyPrice);
+  const byPrice = (a: Vehicle, b: Vehicle) => estimate(a, trip).total - estimate(b, trip).total;
+  if (sort === "asc") filtered.sort(byPrice);
+  if (sort === "desc") filtered.sort((a, b) => byPrice(b, a));
   if (sort === "seats") filtered.sort((a, b) => b.seats - a.seats);
   function reset() {
     setGroup(""); setTransmission(""); setFuel(""); setSeats(0); setBudget(0); setUnlimited(false); setAircon(false);
@@ -76,9 +80,15 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
       </div>}
       <div className="flex flex-wrap gap-3 items-baseline justify-between my-6 text-sm text-[#586760]">
         <p role="status">{filtered.length} {filtered.length === 1 ? "car" : "cars"} for your trip</p>
-        <p>Test preview · Sample cars, rates and pickup points</p>
+        <p>Sample rates and pickup points · Staff confirmation required</p>
       </div>
-      <div className="car-grid">{filtered.map(vehicle => <VehicleCard key={vehicle.id} trip={trip} vehicle={vehicle} />)}</div>
+      <div className="car-grid">{filtered.map(vehicle => <VehicleCard key={vehicle.id} trip={trip} vehicle={vehicle}
+        compare={{
+          selected: selected.includes(vehicle.id),
+          full: comparison.length >= 3,
+          toggle: () => setSelected(comparison.some(car => car.id === vehicle.id)
+            ? selected.filter(id => id !== vehicle.id) : [...comparison.map(car => car.id), vehicle.id]),
+        }} />)}</div>
       {!filtered.length && <div className="text-center bg-[#f4f6f4] px-6 py-14 rounded-2xl">
         <h2 className="font-extrabold text-2xl mb-2">{savedOnly && !saved.length ? "No saved cars yet" : "No matching cars"}</h2>
         <p className="mb-6">{savedOnly && !saved.length ? "Use the heart on any car to save it on this device." :
@@ -86,6 +96,7 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
         {pool.length ? <button onClick={reset} className="action dark">Clear filters</button> :
           <Link className="action dark" href={savedOnly ? "/vehicles?" + tripQuery(trip) : "/vehicles"}>Browse all cars</Link>}
       </div>}
+      <Compare cars={comparison} trip={trip} clear={() => setSelected([])} />
     </section>
   );
 }

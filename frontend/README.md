@@ -35,7 +35,8 @@ The connection creates tables and the availability index on first use. When remo
 - Edit `src/lib/catalogue.ts`. Add a local image under `public/fleet/` and use its public path in `images[0]`. Homepage picks are listed in `src/app/page.tsx`. The current default is KKIA, location 5, in `src/lib/rental.ts` and `src/lib/format-trip.ts`.
 - The same vehicles must serve both ends of a trip. Opening hours use local time and accept a format such as `8:00 AM - 6:00 PM`. The current choices use 30-minute intervals.
 - Estimates count each started 24 hours and combine complete 7-day and 30-day rates with remaining days. Extras are per rental day. The deposit is shown separately. Staff verify the final price manually.
-- Requests preserve a snapshot of the quote and selected extras. Only confirmed requests block inventory. One vehicle ID represents one car. Two rentals may meet exactly at a return time. There is no turnaround buffer.
+- Requests preserve a snapshot of the quote and selected extras. Pending requests can be withdrawn. Confirmed rentals, cars out with customers and staff blocks affect availability. An overdue car remains unavailable until checked in. One vehicle ID represents one car. Two rentals may meet exactly at a return time. There is no turnaround buffer.
+- Confirm a request in `/admin/bookings`. Use **Check out** and **Check in** to record times, mileage, fuel and condition notes. Handovers are separate records. Use `/admin/dashboard` to see upcoming or overdue handovers and `/admin/vehicles` to manage service and offline booking blocks.
 - Use the status filters, exact reference search and Refresh button in the inbox. New requests do not send email, WhatsApp or SMS notifications.
 
 ## Verification

@@ -7,12 +7,13 @@ export default function RequestStatusPage() {
   return (
     <section className="wrap py-10 sm:py-16">
       <div className="mx-auto max-w-lg">
-        <div className="mb-5 grid size-12 place-items-center rounded-2xl bg-[var(--lime)]">
+        <div className="mb-5 grid size-12 place-items-center rounded-2xl bg-[var(--lime)] print:hidden">
           <CalendarCheck size={25} aria-hidden="true" />
         </div>
-        <h1 className="page-heading">Track my request</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-[var(--muted)]">
-          Preview only. Track your latest test request in this tab using the sample details.
+        <h1 className="page-heading no-print">Track my request</h1>
+        <p className="no-print mt-3 text-[15px] leading-relaxed text-[var(--muted)]">
+          Enter the reference you received after submitting your rental request
+          and the phone number you used.
         </p>
         <StatusForm />
       </div>

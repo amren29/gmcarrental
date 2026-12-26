@@ -1,0 +1,195 @@
+import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { defaultTrip, tripQuery } from "../../src/lib/rental";
+
+const phone = "+60 12 000 3333";
+const mobile = { viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true };
+
+async function localOnly(context: BrowserContext, baseURL?: string) {
+  await context.route("**/*", route =>
+    new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+}
+
+// Staff use a separate cookie jar. The customer never visits the staff sign-in page.
+const test = base.extend<{ staff: Page }>({
+  staff: async ({ browser, baseURL, viewport, isMobile, hasTouch }, runTest) => {
+    const context = await browser.newContext({ viewport, isMobile, hasTouch, baseURL, serviceWorkers: "block" });
+    try {
+      await localOnly(context, baseURL);
+      await runTest(await context.newPage());
+    } finally {
+      await context.close();
+    }
+  },
+});
+
+test.use(mobile);
+test.beforeEach(async ({ context, baseURL }) => localOnly(context, baseURL));
+
+async function fitsViewport(page: Page) {
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width, "Horizontal overflow on " + page.url()).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+async function requestCar(page: Page, vehicle: string, query: string) {
+  await page.goto("/booking/" + vehicle + "?" + query);
+  await page.getByLabel("Full name").fill("Mobile Renter");
+  await page.getByLabel("Phone number").fill(phone);
+  await fitsViewport(page);
+  await page.getByRole("button", { name: "Send request" }).tap();
+  const reference = page.getByText(/^GM-[A-F0-9]{12}$/);
+  await expect(reference).toBeVisible();
+  const value = await reference.innerText();
+  await fitsViewport(page);
+  await page.getByRole("link", { name: "Track request", exact: true }).tap();
+  await expect(page.getByLabel("Request reference")).toHaveValue(value);
+  await page.getByLabel("Phone number").fill(phone);
+  await page.getByRole("button", { name: "Check status" }).tap();
+  await expect(page.getByRole("heading", { name: "Pending", exact: true })).toBeVisible();
+  await fitsViewport(page);
+  return value;
+}
+
+async function signIn(staff: Page) {
+  await staff.goto("/admin/login");
+  await staff.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
+  await staff.getByRole("button", { name: "Sign in" }).click();
+  await expect(staff).toHaveURL(/\/admin\/bookings/);
+  await fitsViewport(staff);
+}
+
+async function inbox(staff: Page, reference: string) {
+  await signIn(staff);
+  const card = staff.getByRole("article").filter({ hasText: reference });
+  await expect(card).toContainText("Mobile Renter");
+  return card;
+}
+
+async function checkFleet(page: Page, query: string, model: string, available: boolean) {
+  await page.goto("/vehicles?" + query);
+  await expect(page.getByRole("link", { name: "Toyota Vios" })).toBeVisible();
+  await expect(page.getByRole("link", { name: model })).toHaveCount(available ? 1 : 0);
+  await fitsViewport(page);
+}
+
+async function refreshStatus(page: Page, expected: string) {
+  await page.getByRole("button", { name: "Refresh status" }).tap();
+  await expect(page.getByRole("heading", { name: expected, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Withdraw request" })).toHaveCount(0);
+  await fitsViewport(page);
+}
+
+test("the customer can keep or withdraw a pending request and staff see the cancellation", async ({ page, staff }) => {
+  const reference = await requestCar(page, "v6", tripQuery(defaultTrip()));
+  const withdraw = page.getByRole("button", { name: "Withdraw request" });
+  await withdraw.tap();
+  await page.getByRole("button", { name: "Keep request" }).tap();
+  await expect(page.getByRole("heading", { name: "Pending", exact: true })).toBeVisible();
+  await withdraw.tap();
+  await fitsViewport(page);
+  await page.getByRole("button", { name: "Confirm withdrawal" }).tap();
+  await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toBeVisible();
+  await expect(withdraw).toHaveCount(0);
+  const card = await inbox(staff, reference);
+  await expect(card).toContainText("cancelled");
+  await expect(card.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+});
+
+test("staff schedule, handovers, customer status and availability agree across a rental", async ({ page, staff }) => {
+  const query = tripQuery(defaultTrip());
+  const reference = await requestCar(page, "v8", query);
+  const fleet = await page.context().newPage();
+  const available = (expected: boolean) => checkFleet(fleet, query, "Toyota Hilux", expected);
+  await available(true);
+  const card = await inbox(staff, reference);
+  await card.getByRole("button", { name: "Confirm", exact: true }).tap();
+  await expect(card).toContainText("confirmed");
+  await refreshStatus(page, "Confirmed");
+  await available(false);
+
+  const schedule = staff.getByRole("link", { name: "Schedule", exact: true });
+  await schedule.tap();
+  await expect(staff).toHaveURL(/\/admin\/dashboard/);
+  const events = staff.getByRole("link").filter({ hasText: reference });
+  await expect(events).toHaveCount(2);
+  await expect(events.first()).toContainText("Pick-up");
+  await expect(events.last()).toContainText("Return");
+  await fitsViewport(staff);
+  await events.first().tap();
+  await expect(staff.getByLabel("Booking reference")).toHaveValue(reference);
+
+  await card.getByText("Check out", { exact: true }).tap();
+  await card.getByLabel("Odometer (km)").fill("12345");
+  await card.getByLabel("Fuel (%)").fill("95");
+  await card.getByLabel("Condition notes").fill("Small mark on left door");
+  await card.getByLabel("I confirm this early pick-up").check();
+  await fitsViewport(staff);
+  await card.getByRole("button", { name: "Record pick-up" }).tap();
+  await expect(card).toContainText("active");
+  await expect(card).toContainText("12,345 km · 95% fuel");
+  await expect(card).toContainText("Small mark on left door");
+  await refreshStatus(page, "Active");
+  await expect(page.getByText("Small mark on left door")).toHaveCount(0);
+  await available(false);
+
+  await schedule.tap();
+  await expect(events).toHaveCount(1);
+  await expect(events).toContainText("Return");
+  await events.tap();
+  await card.getByText("Check in", { exact: true }).tap();
+  await expect(card.getByLabel("Odometer (km)")).toHaveAttribute("min", "12345");
+  await card.getByLabel("Odometer (km)").fill("12465");
+  await card.getByLabel("Fuel (%)").fill("90");
+  await card.getByLabel("Condition notes").fill("No new marks");
+  await fitsViewport(staff);
+  await card.getByRole("button", { name: "Record return" }).tap();
+  await expect(card).toContainText("returned");
+  await expect(card).toContainText("12,465 km · 90% fuel");
+  await expect(card).toContainText("No new marks");
+  await expect(card).toContainText("Distance travelled · 120 km");
+  await fitsViewport(staff);
+  await refreshStatus(page, "Returned");
+  await available(true);
+  await schedule.tap();
+  await expect(staff).toHaveURL(/\/admin\/dashboard/);
+  await expect(staff.getByRole("heading", { name: /Next seven days/ })).toBeVisible();
+  await expect(events).toHaveCount(0);
+  await fitsViewport(staff);
+});
+
+test.describe("desktop fleet", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
+  test("a maintenance block hides the car for overlapping trips until staff release it", async ({ page, staff }) => {
+    const trip = defaultTrip();
+    const query = tripQuery(trip);
+    const booking = "/booking/v2?" + query;
+    await checkFleet(page, query, "Honda CR-V", true);
+    await signIn(staff);
+    await staff.getByRole("link", { name: "Fleet", exact: true }).click();
+    await expect(staff).toHaveURL(/\/admin\/vehicles/);
+    await staff.getByRole("combobox", { name: "Vehicle", exact: true }).selectOption("v2");
+    await staff.getByLabel("Start", { exact: true }).fill(trip.pickupDate + "T11:00");
+    await staff.getByLabel("End", { exact: true }).fill(trip.returnDate + "T09:00");
+    await staff.getByLabel("Reason").fill("Scheduled servicing");
+    await staff.getByRole("button", { name: "Block vehicle" }).click();
+    await expect(staff.getByText(/Vehicle blocked/i)).toBeVisible();
+    await expect(staff.getByText("Scheduled servicing")).toBeVisible();
+    await fitsViewport(staff);
+
+    await checkFleet(page, query, "Honda CR-V", false);
+    await page.goto(booking);
+    await expect(page.getByRole("alert").filter({ hasText: /booked for those dates/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send request" })).toHaveCount(0);
+    // A same-day rental that ends exactly when maintenance starts is still valid.
+    const adjacent = tripQuery({ ...trip, returnDate: trip.pickupDate, returnTime: "11:00" });
+    await checkFleet(page, adjacent, "Honda CR-V", true);
+
+    await staff.getByText("Release block", { exact: true }).click();
+    await staff.getByRole("button", { name: "Confirm release" }).click();
+    await expect(staff.getByText(/Block released/i)).toBeVisible();
+    await checkFleet(page, query, "Honda CR-V", true);
+    await page.goto(booking);
+    await expect(page.getByRole("button", { name: "Send request" })).toBeVisible();
+    await fitsViewport(page);
+  });
+});

@@ -5,13 +5,14 @@ export const metadata = { title: "Privacy" };
 export default function PrivacyPage() {
   return (
     <article className="mx-auto max-w-4xl bg-white px-5 py-12 text-[#102e26] sm:px-8 sm:py-20">
-      <p className="mb-5 font-bold">Test preview. The sample number and reference stay in this tab. The following describes the live service.</p><h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Privacy</h1>
+      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Privacy</h1>
       <div className="mt-9 max-w-2xl space-y-8 leading-relaxed text-[#4b6259]">
         <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Your rental request</h2>
           <p>
             When you submit a request, we store your name, phone number, trip dates and times, locations,
             chosen car, extras and price estimate. We also save any email address or notes you provide.
+            At pickup and return, staff can record the time, mileage, fuel level and condition of the car.
           </p>
         </section>
         <section>
@@ -20,7 +21,8 @@ export default function PrivacyPage() {
             Staff review your trip, check the car’s availability and use your contact details to discuss
             arrangements. To{" "}
             <Link href="/request-status" className="font-bold underline underline-offset-4">check your request status</Link>,
-            enter the reference and the phone number you used for that request.
+            enter the reference and the phone number you used for that request. Those details also let you
+            withdraw a pending request, so keep them private.
           </p>
         </section>
         <section>

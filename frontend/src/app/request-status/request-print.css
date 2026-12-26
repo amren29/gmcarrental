@@ -1,0 +1,20 @@
+@media print {
+  body:has(.rental-ticket) :is(.site-header, footer, main > .wrap > a, .no-print) {
+    display: none !important;
+  }
+  body:has(.rental-ticket) main .wrap {
+    width: 100%;
+    padding: 0;
+  }
+  .rental-ticket {
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    break-inside: avoid;
+    color: black;
+  }
+  .rental-ticket > div {
+    background: white;
+    padding: 16px 0 0;
+  }
+}

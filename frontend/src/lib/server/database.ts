@@ -20,6 +20,23 @@ export async function initialize(db: Client) {
     )`,
     `CREATE INDEX IF NOT EXISTS booked_dates
       ON rental_requests(vehicle_id, starts, ends) WHERE status = 'confirmed'`,
+    `CREATE TABLE IF NOT EXISTS rental_handovers (
+      reference TEXT PRIMARY KEY REFERENCES rental_requests(reference),
+      out_at TEXT NOT NULL,
+      out_km INTEGER NOT NULL CHECK(out_km >= 0),
+      out_fuel INTEGER NOT NULL CHECK(out_fuel BETWEEN 0 AND 100),
+      out_notes TEXT NOT NULL,
+      in_at TEXT,
+      in_km INTEGER CHECK(in_km >= out_km),
+      in_fuel INTEGER CHECK(in_fuel BETWEEN 0 AND 100),
+      in_notes TEXT
+    )`,
+    `CREATE TABLE IF NOT EXISTS vehicle_blocks (
+      id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL,
+      starts TEXT NOT NULL, ends TEXT NOT NULL CHECK(ends > starts),
+      reason TEXT NOT NULL, created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS blocked_dates ON vehicle_blocks (vehicle_id, starts, ends)`,
     `CREATE TABLE IF NOT EXISTS staff_sessions (
       digest TEXT PRIMARY KEY, expires INTEGER NOT NULL
     )`,

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import type { Client } from "@libsql/client";
+import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
 import { ADD_ONS, LOCATIONS, VEHICLES } from "../catalogue";
 import { estimate, supportsTrip, validateTrip, type Trip } from "../rental";
-import { tripRange } from "./availability";
+import { busyPeriods, malaysiaNow, tripRange } from "./availability";
 import { database } from "./database";
 import { digest } from "./security";
 
@@ -11,9 +11,11 @@ export class RequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-type Status = "pending" | "confirmed" | "declined" | "cancelled";
+export type Status = "pending" | "confirmed" | "declined" | "cancelled" | "active" | "returned";
+export type Handover = { at: string; odometer: number; fuel: number; notes: string };
 export type StaffRequest = {
   reference: string;
+  vehicleId: string;
   status: Status;
   createdAt: string;
   name: string;
@@ -26,7 +28,32 @@ export type StaffRequest = {
   trip: Trip;
   extras: string[];
   quote: ReturnType<typeof estimate>;
+  pickup: Handover | null;
+  dropoff: Handover | null;
 };
+
+// Preserve compatibility with the original rental_requests status constraint.
+const effectiveStatus = `CASE WHEN h.in_at IS NOT NULL THEN 'returned'
+  WHEN h.out_at IS NOT NULL THEN 'active' ELSE r.status END`;
+const requestJoin = "rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference";
+export const staffSelect = `SELECT r.reference, r.details, r.created_at, r.vehicle_id,
+  ${effectiveStatus} AS status, h.out_at, h.out_km, h.out_fuel, h.out_notes,
+  h.in_at, h.in_km, h.in_fuel, h.in_notes FROM ${requestJoin}`;
+
+export function toStaffRequest(row: Row): StaffRequest {
+  function handover(prefix: "out" | "in"): Handover | null {
+    if (!row[prefix + "_at"]) return null;
+    return {
+      at: String(row[prefix + "_at"]), odometer: Number(row[prefix + "_km"]),
+      fuel: Number(row[prefix + "_fuel"]), notes: String(row[prefix + "_notes"]),
+    };
+  }
+  return {
+    ...JSON.parse(String(row.details)),
+    reference: row.reference, createdAt: row.created_at, vehicleId: row.vehicle_id,
+    status: row.status, pickup: handover("out"), dropoff: handover("in"),
+  };
+}
 
 const phoneSchema = z.string().trim().max(32).regex(/^\+?[\d ()-]+$/)
   .refine(value => /^\d{7,15}$/.test(value.replace(/\D/g, "")));
@@ -79,14 +106,15 @@ export async function addRequest(db: Client, body: unknown) {
               (reference, request_id, fingerprint, vehicle_id, starts, ends, details, created_at, updated_at)
             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE NOT EXISTS (
-              SELECT 1 FROM rental_requests WHERE vehicle_id = ?
-              AND status = 'confirmed' AND starts < ? AND ends > ?
+              SELECT 1 FROM (${busyPeriods}) WHERE vehicle_id = ?
+              AND starts < ? AND (ends IS NULL OR ends > ?)
             ) ON CONFLICT(request_id) DO NOTHING`,
       args: [reference, requestId, fingerprint, vehicleId, start, end, JSON.stringify(details),
         now, now, vehicleId, end, start],
     },
     {
-      sql: "SELECT reference, status, fingerprint FROM rental_requests WHERE request_id = ?",
+      sql: `SELECT r.reference, ${effectiveStatus} AS status, r.fingerprint FROM ${requestJoin}
+            WHERE r.request_id = ?`,
       args: [requestId],
     },
   ], "write");
@@ -104,17 +132,39 @@ function normalizedPhone(value: string) {
 }
 
 const statusSchema = z.strictObject({ reference: referenceSchema, phone: phoneSchema });
-export async function lookupStatus(db: Client, body: unknown) {
+async function matchingRequest(db: Client, body: unknown) {
   const parsed = statusSchema.safeParse(body);
   const missing = new RequestError(404, "We could not match that reference and phone number.");
   if (!parsed.success) throw missing;
   const { reference, phone } = parsed.data;
   const { rows } = await db.execute({
-    sql: "SELECT status, json_extract(details, '$.phone') AS phone FROM rental_requests WHERE reference = ?",
+    sql: `SELECT r.details, ${effectiveStatus} AS status FROM ${requestJoin} WHERE r.reference = ?`,
     args: [reference],
   });
-  if (!rows.length || normalizedPhone(String(rows[0].phone)) !== normalizedPhone(phone)) throw missing;
-  return { reference, status: rows[0].status as Status };
+  if (!rows.length) throw missing;
+  const details: StaffRequest = JSON.parse(String(rows[0].details));
+  if (normalizedPhone(details.phone) !== normalizedPhone(phone)) throw missing;
+  // Explicitly select the fields customers may retrieve. No contact or staff notes.
+  const { vehicleName, trip, pickupLocation, returnLocation, quote, extras } = details;
+  const summary = { reference, status: rows[0].status as Status, vehicleName,
+    trip, pickupLocation, returnLocation, quote, extras };
+  return { summary, storedPhone: details.phone };
+}
+
+export async function lookupStatus(db: Client, body: unknown) {
+  return (await matchingRequest(db, body)).summary;
+}
+
+export async function withdrawRequest(db: Client, body: unknown) {
+  const { summary, storedPhone } = await matchingRequest(db, body);
+  // Staff might have confirmed the booking since the customer looked it up.
+  const result = await db.execute({
+    sql: `UPDATE rental_requests SET status = 'cancelled', updated_at = ?
+          WHERE reference = ? AND status = 'pending' AND json_extract(details, '$.phone') = ?`,
+    args: [new Date().toISOString(), summary.reference, storedPhone],
+  });
+  if (!result.rowsAffected) throw new RequestError(409, "Only pending requests can be withdrawn. Check the latest status.");
+  return { ...summary, status: "cancelled" as const };
 }
 
 export async function changeStatus(db: Client, reference: string, status: string) {
@@ -127,18 +177,18 @@ export async function changeStatus(db: Client, reference: string, status: string
     {
       sql: `UPDATE rental_requests AS target SET status = ?, updated_at = ?
             WHERE reference = ? AND status = ?
+              AND NOT EXISTS (SELECT 1 FROM rental_handovers WHERE reference = target.reference)
               AND (? != 'confirmed' OR (
-                starts > strftime('%Y-%m-%dT%H:%M', 'now', '+8 hours') AND
+                starts > ${malaysiaNow} AND
                 NOT EXISTS (
-                  SELECT 1 FROM rental_requests AS other
-                  WHERE other.vehicle_id = target.vehicle_id AND other.status = 'confirmed'
-                  AND other.starts < target.ends AND other.ends > target.starts
+                  SELECT 1 FROM (${busyPeriods}) AS other WHERE other.vehicle_id = target.vehicle_id
+                  AND other.starts < target.ends AND (other.ends IS NULL OR other.ends > target.starts)
                 )
               ))`,
       args: [status, new Date().toISOString(), reference, previous, status],
     },
     {
-      sql: `SELECT status, starts > strftime('%Y-%m-%dT%H:%M', 'now', '+8 hours') AS upcoming
+      sql: `SELECT status, starts > ${malaysiaNow} AS upcoming
             FROM rental_requests WHERE reference = ?`,
       args: [reference],
     },
@@ -146,6 +196,60 @@ export async function changeStatus(db: Client, reference: string, status: string
   if (update.rowsAffected === 1) return "updated";
   const row = current.rows[0];
   return row?.status === "pending" && row.upcoming && status === "confirmed" ? "conflict" : "stale";
+}
+
+const handoverSchema = z.strictObject({
+  odometer: z.int().min(0).max(9_999_999),
+  fuel: z.int().min(0).max(100),
+  notes: z.string().trim().max(1000).default(""),
+  early: z.boolean().optional(),
+});
+
+export async function recordHandover(
+  db: Client,
+  reference: string,
+  action: string,
+  body: unknown,
+): Promise<"updated" | "invalid" | "stale" | "conflict"> {
+  const ref = referenceSchema.safeParse(reference);
+  const input = handoverSchema.safeParse(body);
+  if (!ref.success || !input.success || !["pickup", "return"].includes(action)) return "invalid";
+  const { odometer, fuel, notes, early } = input.data;
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+  // A physical handover starts now, even when the reservation starts later.
+  // Write only if no other active rental, reservation or workshop visit can conflict.
+  const write = action === "pickup" ? {
+    sql: `INSERT INTO rental_handovers (reference, out_at, out_km, out_fuel, out_notes)
+          SELECT r.reference, ${now}, ?, ?, ? FROM rental_requests r
+          WHERE r.reference = ? AND r.status = 'confirmed' AND r.ends > ${malaysiaNow}
+            AND (r.starts <= ${malaysiaNow} OR ? = 1)
+            AND NOT EXISTS (
+              SELECT 1 FROM (${busyPeriods}) AS busy
+              WHERE busy.vehicle_id = r.vehicle_id AND busy.reference IS NOT r.reference
+                AND (busy.active = 1 OR (busy.starts < r.ends AND busy.ends > ${malaysiaNow}))
+            )
+          ON CONFLICT(reference) DO NOTHING`,
+    args: [odometer, fuel, notes, ref.data, early ? 1 : 0],
+  } : {
+    sql: `UPDATE rental_handovers SET in_at = ${now}, in_km = ?, in_fuel = ?, in_notes = ?
+          WHERE reference = ? AND in_at IS NULL AND out_km <= ?`,
+    args: [odometer, fuel, notes, ref.data, odometer],
+  };
+
+  const [result, current] = await db.batch([
+    write,
+    {
+      sql: `SELECT ${effectiveStatus} AS status, r.starts > ${malaysiaNow} AS early,
+              r.ends <= ${malaysiaNow} AS expired FROM ${requestJoin} WHERE r.reference = ?`,
+      args: [ref.data],
+    },
+  ], "write");
+  if (result.rowsAffected) return "updated";
+  const row = current.rows[0];
+  if (action === "return") return row?.status === "active" ? "invalid" : "stale";
+  if (row?.status !== "confirmed" || row.expired) return "stale";
+  return row.early && !early ? "invalid" : "conflict";
 }
 
 export async function listRequests(
@@ -159,14 +263,11 @@ export async function listRequests(
   const query = reference.trim().toUpperCase();
   if (query && !referenceSchema.safeParse(query).success) return { items: [], hasMore: false };
   const { rows } = await db.execute({
-    sql: `SELECT reference, status, details, created_at FROM rental_requests
+    sql: `SELECT * FROM (${staffSelect})
           WHERE (? = 'all' OR status = ?) AND (? = '' OR reference = ?)
           ORDER BY created_at DESC, reference DESC LIMIT ? OFFSET ?`,
     args: [status, status, query, query, size + 1, (page - 1) * size],
   });
-  const items: StaffRequest[] = rows.slice(0, size).map(row => ({
-    ...JSON.parse(String(row.details)),
-    reference: row.reference, createdAt: row.created_at, status: row.status,
-  }));
+  const items = rows.slice(0, size).map(toStaffRequest);
   return { items, hasMore: rows.length > size };
 }

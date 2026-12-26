@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Fuel, Heart, Settings2, UsersRound } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Heart, Settings2, UsersRound } from "lucide-react";
 import { useSaved } from "./saved";
 import { VehiclePhoto } from "./vehicle-photo";
 import { categories } from "@/lib/format-trip";
@@ -14,16 +14,21 @@ export function Specs({ vehicle }: { vehicle: Vehicle }) {
     <ul className="car-specs">
       <li><UsersRound />{vehicle.seats} seats</li>
       <li><Settings2 />{vehicle.transmission === "automatic" ? "Auto" : "Manual"}</li>
-      <li className="capitalize"><Fuel />{vehicle.fuelType}</li>
+      <li><BriefcaseBusiness />{vehicle.luggage} {vehicle.luggage === 1 ? "bag" : "bags"}</li>
     </ul>
   );
 }
 
-export function VehicleCard({ vehicle, trip }: { vehicle: Vehicle; trip?: Trip }) {
+export function VehicleCard({ vehicle, trip, rate, compare }: {
+  vehicle: Vehicle; trip?: Trip; rate?: 1 | 7 | 30;
+  compare?: { selected: boolean; full: boolean; toggle: () => void };
+}) {
   const { saved, toggle } = useSaved();
   const liked = saved.includes(vehicle.id);
   const name = vehicle.brand + " " + vehicle.model;
   const quote = trip ? estimate(vehicle, trip) : null;
+  const unit = rate === 7 ? "week" : rate === 30 ? "month" : "day";
+  const price = rate === 7 ? vehicle.weeklyPrice : rate === 30 ? vehicle.monthlyPrice : vehicle.dailyPrice;
   return (
     <article className="car-card">
       <div className="photo-frame">
@@ -39,11 +44,16 @@ export function VehicleCard({ vehicle, trip }: { vehicle: Vehicle; trip?: Trip }
         <Specs vehicle={vehicle} />
         <div className="card-price">
           <div>
-            <strong>{formatCurrency(vehicle.dailyPrice)}</strong><span> / day</span>
-            {quote && <p>{formatCurrency(quote.total)} for {quote.days} {quote.days === 1 ? "day" : "days"}</p>}
+            <strong>{formatCurrency(price)}</strong><span> / {unit}</span>
+            {quote && !rate && <p>{formatCurrency(quote.total)} for {quote.days} {quote.days === 1 ? "day" : "days"}</p>}
           </div>
-          <span className="card-arrow"><ArrowUpRight size={19} /></span>
+          <span className="card-arrow">View car <ArrowRight size={15} /></span>
         </div>
+        {compare && <label className="compare-choice">
+          <input type="checkbox" className="check-input" aria-label={"Compare " + name} checked={compare.selected}
+            disabled={compare.full && !compare.selected} onChange={compare.toggle} />
+          Compare
+        </label>}
       </div>
     </article>
   );

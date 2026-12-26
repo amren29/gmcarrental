@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ADD_ONS, LOCATIONS, VEHICLES } from "../src/lib/catalogue";
 import {
-  defaultTrip, estimate, malaysiaToday, readTrip, rentalDays,
+  defaultTrip, estimate, malaysiaToday, readTrip, rentalDays, movePickup, withDuration,
   supportsTrip, tripQuery, validateTrip, type Trip,
 } from "../src/lib/rental";
 
@@ -13,6 +13,28 @@ const trip: Trip = {
   returnDate: "2028-01-05", returnTime: "10:00",
 };
 const car = { ...VEHICLES[0], dailyPrice: 120, weeklyPrice: 700, monthlyPrice: 2400, deposit: 300 };
+
+test("moving a trip never compounds partial days or erases a valid drop-off", () => {
+  const later = { ...trip, returnTime: "10:30" };
+  assert.equal(movePickup(later, "2028-01-03").returnDate, later.returnDate);
+  const moved = movePickup(movePickup(later, "2028-01-10"), "2028-01-20");
+  assert.equal(moved.returnDate, "2028-01-23");
+  assert.equal(rentalDays(moved), 4);
+  assert.equal(movePickup(trip, trip.returnDate).returnDate, "2028-01-08");
+  assert.equal(movePickup({ ...later, returnDate: trip.pickupDate }, "2028-02-01").returnDate, "2028-02-01");
+});
+
+test("the advertised weekly and monthly rates match booking estimates and keep pickup time", () => {
+  for (const vehicle of VEHICLES) {
+    for (const [days, rate] of [[7, vehicle.weeklyPrice], [30, vehicle.monthlyPrice]]) {
+      const range = withDuration({ ...trip, pickupTime: "11:30" }, days);
+      assert.equal(range.returnTime, "11:30");
+      assert.equal(rentalDays(range), days);
+      assert.equal(estimate(vehicle, range).rental, rate);
+    }
+  }
+  assert.equal(withDuration({ ...trip, pickupDate: "" }, 7).returnDate, "");
+});
 
 test("Sabah defaults roll over at midnight local time, including New Year", () => {
   assert.equal(malaysiaToday(new Date(now.valueOf() - 1)), "2027-12-31");

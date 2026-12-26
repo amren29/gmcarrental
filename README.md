@@ -1,7 +1,5 @@
 # GM Car Rental · Kota Kinabalu, Sabah
 
-> **Phone preview branch** — This build uses sample details and keeps the last test number and reference in the current browser tab. No staff sign-in or live reservation is available here. The full application and setup described below are in the preceding commit, bb93239. Use that version when connecting a live database.
-
 The customer website and staff request inbox run together in [frontend](frontend/README.md). The original PHP, Nginx and Compose files are incomplete prototype material. They are outside the running request flow.
 
 ## Try it locally
@@ -11,7 +9,9 @@ The current Mac preview uses [the customer site](http://127.0.0.1:3195), [reques
 1. Choose pickup and return points and dates. Use sample details to request a car.
 2. Save the reference. The request is pending, with no automatic payment or confirmation.
 3. In the staff inbox, review the dates, contact details, estimate, extras and notes. Use **Confirm** or **Decline**, then contact the customer directly. Cancel a confirmed booking from **Manage booking** to release that car.
-4. Customers can check their status using the reference and matching phone number.
+4. Customers can check their trip and estimate, print the summary or withdraw a pending request using the reference and matching phone number.
+5. Open the [schedule](http://127.0.0.1:3195/admin/dashboard) for upcoming and overdue handovers. In the request, select **Check out** at pickup and **Check in** at return. Enter the odometer reading, fuel percentage and condition notes at each handover.
+6. Use [Fleet](http://127.0.0.1:3195/admin/vehicles) to block service appointments and offline bookings. A block cannot overlap another block or a reserved rental.
 
 ## Before public launch
 

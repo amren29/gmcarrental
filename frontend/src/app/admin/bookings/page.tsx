@@ -1,36 +1,38 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Inbox, LogOut, Mail, Phone, RefreshCw, Search } from "lucide-react";
-import { Logo } from "@/components/layout/logo";
-import { logout, updateStatus } from "@/lib/server/actions";
+import { ArrowLeft, ArrowRight, Check, Inbox, Mail, Phone, RefreshCw, Search } from "lucide-react";
+import { updateStatus } from "@/lib/server/actions";
 import { listRequests, type StaffRequest } from "@/lib/server/requests";
 import { requireStaff } from "@/lib/server/staff";
 import { formatCurrency } from "@/lib/utils";
+import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./handover";
+import { StaffHeader } from "./staff-header";
 
 export const metadata = {
   title: "Rental requests",
   robots: { index: false, follow: false },
 };
 
-const filters = ["all", "pending", "confirmed", "declined", "cancelled"] as const;
+const filters = ["all", "pending", "confirmed", "active", "returned", "declined", "cancelled"] as const;
 type Filter = typeof filters[number];
 
 const statusStyle = {
   pending: "bg-amber-100 text-amber-900",
   confirmed: "bg-emerald-100 text-emerald-900",
+  active: "bg-sky-100 text-sky-900",
+  returned: "bg-[#e4eee5] text-[#204437]",
   declined: "bg-rose-100 text-rose-900",
   cancelled: "bg-slate-100 text-slate-700",
 };
 
 const notices = new Map([
   ["updated", "Status updated. Please contact the customer to let them know."],
-  ["conflict", "This car already has a confirmed booking for those dates. Contact the customer to offer another option."],
+  ["pickup", "Pick-up recorded. The car is now out on rental."],
+  ["return", "Return recorded. The car is checked in."],
+  ["conflict", "This car is unavailable. Check other bookings, active rentals and fleet blocks."],
+  ["invalid", "Check the odometer, fuel level and notes. Early pick-up requires confirmation."],
   ["stale", "The request changed or the pick-up time has passed. Review the latest details."],
   ["offline", "We couldn’t verify the change. Refresh the inbox to check the current status."],
 ]);
-
-const localTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Kuching", dateStyle: "medium", timeStyle: "short",
-});
 
 function inboxUrl(filter: Filter, page = 1, reference = "") {
   const query = new URLSearchParams({ status: filter, page: String(page) });
@@ -53,16 +55,23 @@ function TripStop({ label, location, date, time }: {
   );
 }
 
-function RequestCard({ item, filter, page, reference }: {
-  item: StaffRequest; filter: Filter; page: number; reference: string;
+function RequestCard({ item, filter, page, reference, now }: {
+  item: StaffRequest; filter: Filter; page: number; reference: string; now: Date;
 }) {
   const { trip, quote, status } = item;
+  const context = { reference: item.reference, referenceFilter: reference, filter, page };
+  const beforePickup = now < new Date(`${trip.pickupDate}T${trip.pickupTime}:00+08:00`);
+  const pastReturn = now >= new Date(`${trip.returnDate}T${trip.returnTime}:00+08:00`);
   const phone = item.phone.replace(/[^+0-9]/g, "");
   return (
     <article aria-labelledby={item.reference} className="rounded-2xl border border-[#dce5df] bg-white p-5 text-sm [overflow-wrap:anywhere] sm:p-6">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#e5ece7] pb-4">
         <h2 id={item.reference} className="font-mono font-bold">{item.reference}</h2>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusStyle[status]}`}>{status}</span>
+        {status === "active" && pastReturn && <strong className="text-red-800">Return overdue</strong>}
+        {status === "confirmed" && !beforePickup && (
+          <strong className="text-amber-900">{pastReturn ? "Missed pick-up" : "Pick-up due"}</strong>
+        )}
         <p className="text-xs text-[#52695f] sm:ml-auto">
           Received <time dateTime={item.createdAt}>{localTime.format(new Date(item.createdAt))}</time>
         </p>
@@ -100,18 +109,21 @@ function RequestCard({ item, filter, page, reference }: {
           <p className="whitespace-pre-wrap">{item.notes}</p>
         </div>
       )}
+      <HandoverHistory item={item} />
+      {((status === "confirmed" && !pastReturn) || status === "active") && (
+        <HandoverForm key={status} context={context} item={item} early={beforePickup} />
+      )}
       {(status === "pending" || status === "confirmed") && (
         <form action={updateStatus} aria-label={`Update ${item.reference}`} className="mt-5 flex flex-wrap justify-end gap-3">
-          <input type="hidden" name="reference" value={item.reference} />
-          <input type="hidden" name="referenceFilter" value={reference} />
-          <input type="hidden" name="filter" value={filter} />
-          <input type="hidden" name="page" value={page} />
+          <BookingFields context={context} />
           {status === "pending" ? (
             <>
               <button name="status" value="declined" className="min-h-11 flex-1 cursor-pointer rounded-xl border border-[#becdc6] px-5 font-semibold hover:bg-rose-50 sm:flex-none">Decline</button>
-              <button name="status" value="confirmed" className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-5 font-bold hover:bg-[#c4ed48] sm:flex-none">
-                <Check size={16} aria-hidden="true" /> Confirm
-              </button>
+              {beforePickup ? (
+                <button name="status" value="confirmed" className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-5 font-bold hover:bg-[#c4ed48] sm:flex-none">
+                  <Check size={16} aria-hidden="true" /> Confirm
+                </button>
+              ) : <p className="self-center font-semibold text-amber-900">Pick-up time has passed</p>}
             </>
           ) : (
             <details className="text-right">
@@ -139,19 +151,11 @@ export default async function AdminBookingsPage({
   const invalid = reference !== "" && !/^GM-[A-F0-9]{12}$/.test(reference);
   const notice = typeof params.notice === "string" ? notices.get(params.notice) : undefined;
   const result = invalid ? null : await listRequests(filter, page, undefined, reference || undefined).catch(() => null);
+  const now = new Date();
 
   return (
     <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
-      <header className="bg-[#102e26] text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
-          <Logo />
-          <form action={logout}>
-            <button className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium hover:underline">
-              <LogOut size={16} aria-hidden="true" /> Sign out
-            </button>
-          </form>
-        </div>
-      </header>
+      <StaffHeader active="bookings" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Rental requests</h1>
@@ -199,7 +203,7 @@ export default async function AdminBookingsPage({
           </form>
         </div>
         {notice && (
-          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${params.notice === "updated" ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
+          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
             {notice}
           </p>
         )}
@@ -217,7 +221,7 @@ export default async function AdminBookingsPage({
           </div>
         ) : (
           <div className="space-y-4">
-            {result.items.map((item) => <RequestCard key={item.reference} item={item} filter={filter} page={page} reference={reference} />)}
+            {result.items.map((item) => <RequestCard key={item.reference} item={item} filter={filter} page={page} reference={reference} now={now} />)}
           </div>
         )}
         {result && (page > 1 || result.hasMore) && (

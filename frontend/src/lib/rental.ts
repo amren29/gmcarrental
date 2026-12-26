@@ -25,7 +25,26 @@ function validDate(value: string): boolean {
 }
 
 function plusDays(date: string, days: number): string {
-  return new Date(Date.parse(date + "T00:00:00Z") + days * DAY).toISOString().slice(0, 10);
+  const end = new Date(Date.parse(date + "T00:00:00Z") + days * DAY);
+  return Number.isFinite(end.valueOf()) && end.getUTCFullYear() <= 9999 ? end.toISOString().slice(0, 10) : "";
+}
+
+export function withDuration(trip: Trip, days: number): Trip {
+  const returnDate = validDate(trip.pickupDate) && Number.isSafeInteger(days) && days > 0
+    ? plusDays(trip.pickupDate, days) : "";
+  return { ...trip, returnDate, returnTime: trip.pickupTime };
+}
+
+// Shift by whole calendar dates. A 30-minute overlap into the next billable day
+// must not accumulate every time a renter changes their pickup date.
+export function movePickup(trip: Trip, pickupDate: string): Trip {
+  const next = { ...trip, pickupDate };
+  if (!validDate(pickupDate)) return next;
+  const remaining = timestamp(trip.returnDate, trip.returnTime) - timestamp(pickupDate, trip.pickupTime);
+  if (remaining > 0) return next;
+  const delta = (Date.parse(trip.returnDate) - Date.parse(trip.pickupDate)) / DAY;
+  const gap = Number.isSafeInteger(delta) && delta >= 0 && rentalDays(trip) ? delta : 1;
+  return { ...next, returnDate: plusDays(pickupDate, gap) };
 }
 
 export function defaultTrip(now = new Date()): Trip {

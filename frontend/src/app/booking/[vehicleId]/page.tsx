@@ -5,6 +5,7 @@ import { checkTrip } from "@/lib/check-trip";
 import { VEHICLES } from "@/lib/catalogue";
 import { tripQuery } from "@/lib/rental";
 import { tripFromQuery, type Query } from "@/lib/trip-params";
+import { RentalSteps } from "@/components/booking/rental-steps";
 import { RequestForm } from "./request-form";
 
 export const metadata = { title: "Request a car" };
@@ -21,7 +22,10 @@ export default async function BookingPage({ params, searchParams }: {
   const carLink = "/vehicles/" + vehicle.id + "?" + query;
   return (
     <div className="wrap pt-8">
-      <Link className="text-link mb-6" href={carLink}><ArrowLeft size={17} /> Back to {vehicle.brand} {vehicle.model}</Link>
+      <div className="mb-7 flex flex-wrap gap-4 items-center justify-between">
+        <Link className="text-link" href={carLink}><ArrowLeft size={17} /> Back to {vehicle.brand} {vehicle.model}</Link>
+        <RentalSteps step={3} />
+      </div>
       {error ? (
         <div className="max-w-lg py-12">
           <h1 className="page-heading">Check your trip</h1>

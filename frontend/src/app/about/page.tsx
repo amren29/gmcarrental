@@ -16,6 +16,10 @@ const steps = [
     title: "Send your request",
     text: "Enter your name and phone number, then save your reference. Our team checks availability and confirms the final price and meeting point with you.",
   },
+  {
+    title: "Collect and return the car",
+    text: "Meet the team at your confirmed pickup point. Check the car’s condition, mileage and fuel level together at pickup and again when you return it.",
+  },
 ];
 
 export default function AboutPage() {

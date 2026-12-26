@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@libsql/client", "libsql"],
   async redirects() {
     return [
-      ...["dashboard", "customers", "locations", "payments", "pricing", "reports", "reviews", "settings", "vehicles"]
+      ...["customers", "locations", "payments", "pricing", "reports", "reviews", "settings"]
         .map(page => ({ source: "/admin/" + page, destination: "/admin/bookings", permanent: false })),
       ...["login", "register", "forgot-password", "dashboard", "confirmation", "checkout/:path*"]
         .map(page => ({ source: "/" + page, destination: "/request-status", permanent: false })),

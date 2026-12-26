@@ -1,5 +1,5 @@
 import { database } from "./database";
-import { addRequest, lookupStatus, RequestError } from "./requests";
+import { addRequest, lookupStatus, RequestError, withdrawRequest } from "./requests";
 import { checkLimit } from "./security";
 
 const maxBytes = 12_000;
@@ -41,15 +41,16 @@ async function readJson(request: Request) {
   }
 }
 
-export async function handleRequest(request: Request, scope: "request" | "lookup") {
+export async function handleRequest(request: Request, scope: "request" | "lookup" | "withdraw") {
   const headers = { "Cache-Control": "no-store" };
   try {
     const body = await readJson(request);
     const db = await database();
-    if (!await checkLimit(db, request.headers, scope)) {
+    if (!await checkLimit(db, request.headers, scope === "withdraw" ? "lookup" : scope)) {
       throw new RequestError(429, "Too many attempts. Please try again in ten minutes.");
     }
-    const result = scope === "request" ? await addRequest(db, body) : await lookupStatus(db, body);
+    const operation = { request: addRequest, lookup: lookupStatus, withdraw: withdrawRequest }[scope];
+    const result = await operation(db, body);
     return Response.json(result, { status: scope === "request" ? 201 : 200, headers });
   } catch (error) {
     if (error instanceof RequestError) {

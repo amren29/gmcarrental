@@ -8,12 +8,27 @@ export function tripRange(trip: Trip) {
   return [`${trip.pickupDate}T${trip.pickupTime}`, `${trip.returnDate}T${trip.returnTime}`] as const;
 }
 
+export const malaysiaNow = "strftime('%Y-%m-%dT%H:%M', 'now', '+8 hours')";
+
+// All inventory checks use this query, including the write that confirms a request.
+// An early pickup extends the start. Overdue cars have no known end until checked in.
+export const busyPeriods = `
+  SELECT r.reference, r.vehicle_id,
+    CASE WHEN h.out_at IS NULL THEN r.starts
+      ELSE MIN(r.starts, strftime('%Y-%m-%dT%H:%M', h.out_at, '+8 hours')) END AS starts,
+    CASE WHEN h.out_at IS NOT NULL AND r.ends <= ${malaysiaNow} THEN NULL ELSE r.ends END AS ends,
+    h.out_at IS NOT NULL AS active
+  FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference
+  WHERE r.status = 'confirmed' AND h.in_at IS NULL
+  UNION ALL
+  SELECT NULL, vehicle_id, starts, ends, 0 FROM vehicle_blocks`;
+
 export async function getUnavailableVehicleIds(trip: Trip, client?: Client): Promise<string[]> {
   const [start, end] = tripRange(trip);
   const db = client ?? await database();
   const { rows } = await db.execute({
-    sql: `SELECT DISTINCT vehicle_id FROM rental_requests
-          WHERE status = 'confirmed' AND starts < ? AND ends > ?`,
+    sql: `SELECT DISTINCT vehicle_id FROM (${busyPeriods})
+          WHERE starts < ? AND (ends IS NULL OR ends > ?)`,
     args: [end, start],
   });
   return rows.map(row => String(row.vehicle_id));

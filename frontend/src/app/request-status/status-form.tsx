@@ -2,91 +2,89 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, CalendarX, Clock, Search } from "lucide-react";
-
-const statusInfo = {
-  pending: {
-    title: "Pending", icon: Clock,
-    message: "This is a test request. No car has been reserved and staff won’t be notified.",
-  },
-  confirmed: {
-    title: "Confirmed", icon: CalendarCheck,
-    message: "Your car is reserved. Keep your reference handy for pickup and follow the instructions from the rental team.",
-  },
-  declined: {
-    title: "Declined", icon: CalendarX,
-    message: "The team couldn’t accept this request. You can try a different car or change your dates.",
-  },
-  cancelled: {
-    title: "Cancelled", icon: CalendarX,
-    message: "This reservation has been cancelled. You can submit a new request if you still need a car.",
-  },
-};
-
-type Status = keyof typeof statusInfo;
-const referencePattern = /^GM-[A-F0-9]{12}$/;
+import { ArrowRight, RefreshCw, Search } from "lucide-react";
+import {
+  isCustomerRequest, lastReference, referencePattern, RequestDetails, type CustomerRequest,
+} from "./request-details";
 const inputClass = "mt-2 block h-12 w-full rounded-xl border border-[var(--line)] bg-white px-4 text-base font-semibold placeholder:font-medium placeholder:text-[#728078]";
 
 export function StatusForm() {
   const referenceInput = useRef<HTMLInputElement>(null);
   const phoneInput = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<"status" | "withdraw" | null>(null);
+  const busy = operation !== null;
   const [error, setError] = useState("");
-  const [status, setStatus] = useState<Status | null>(null);
-  const result = status && statusInfo[status];
+  const [result, setResult] = useState<CustomerRequest | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const resultBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const input = referenceInput.current;
-    if (!input || input.value) return;
-    try {
-      const recent = sessionStorage.getItem("gm-last-request");
-      if (recent && referencePattern.test(recent)) {
-        input.value = recent;
-        if (phoneInput.current) phoneInput.current.value = sessionStorage.getItem("gm-test-number") || "";
-      }
-    } catch {
-      // A private browsing session may only allow manual entry.
-    }
+    if (input && !input.value) input.value = lastReference();
   }, []);
+
+  useEffect(() => {
+    if (result) resultBox.current?.scrollIntoView({ block: "nearest" });
+  }, [result]);
 
   function clearResult() {
     setError("");
-    setStatus(null);
+    setResult(null);
+    setConfirming(false);
   }
 
-  async function checkStatus(event: FormEvent<HTMLFormElement>) {
+  function checkStatus(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    load("status");
+  }
+
+  async function load(action: "status" | "withdraw") {
     if (busy) return;
-    clearResult();
     const reference = referenceInput.current?.value.trim().toUpperCase() ?? "";
     const phone = phoneInput.current?.value.trim() ?? "";
+    if (action === "withdraw" && (!confirming || result?.status !== "pending" || result.reference !== reference)) {
+      clearResult();
+      return setError("Check the request status again before withdrawing.");
+    }
     if (!referencePattern.test(reference)) {
+      clearResult();
       referenceInput.current?.focus();
       return setError("Enter GM- followed by the 12 letters and numbers in your reference.");
     }
     if (!/^\+?[\d ()-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, ""))) {
+      clearResult();
       phoneInput.current?.focus();
       return setError("Enter a phone number with 7 to 15 digits.");
     }
 
-    setBusy(true);
+    setOperation(action);
+    setError("");
+    setConfirming(false);
     try {
-      if (reference === sessionStorage.getItem("gm-last-request") && phone.replace(/\D/g, "") === sessionStorage.getItem("gm-test-number")) {
-        setStatus("pending");
+      const response = await fetch("/api/requests/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference, phone }),
+      });
+      const data = await response.json();
+      if (response.ok && isCustomerRequest(data) && data.reference === reference) {
+        setResult(data);
       } else {
-        setError("Use your latest test reference and sample phone number from this tab.");
+        setResult(null);
+        setError(typeof data?.error === "string" ? data.error : "We couldn’t verify the latest status. Please check again.");
       }
     } catch {
-      setError("This tab cannot access your test reference.");
+      setResult(null);
+      setError(action === "withdraw" ? "We couldn’t verify the withdrawal. Check the status again." : "Check your connection and try again.");
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
   return (
     <>
       <form method="post" autoComplete="off" noValidate onSubmit={checkStatus} onChange={clearResult}
-        className="mt-7 rounded-[20px] border border-[var(--line)] p-5 sm:p-7">
+        className="no-print mt-7 rounded-[20px] border border-[var(--line)] p-5 sm:p-7">
         <fieldset disabled={busy} className="grid min-w-0 gap-5 text-sm font-bold">
           <label>
             Request reference
@@ -99,24 +97,38 @@ export function StatusForm() {
               placeholder="Your contact number" maxLength={32} />
           </label>
           <button type="submit" className="action lime w-full" disabled={busy}>
-            <Search size={17} aria-hidden="true" />
-            {busy ? "Checking…" : "Check status"}
+            {result ? <RefreshCw size={17} aria-hidden="true" /> : <Search size={17} aria-hidden="true" />}
+            {operation === "status" ? "Checking…" : result ? "Refresh status" : "Check status"}
           </button>
         </fieldset>
         {error && <p className="field-error" role="alert">{error}</p>}
       </form>
-      <div role="status" aria-atomic="true">
-        {result && (
-          <div className="mt-5 rounded-[20px] bg-[var(--soft)] p-5 sm:p-7">
-            <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
-              <result.icon size={21} aria-hidden="true" /> {result.title}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">{result.message}</p>
-            {(status === "declined" || status === "cancelled") && (
+      <div ref={resultBox}>
+        {result && <RequestDetails key={result.reference} request={result} actions={
+          result.status === "pending" ? (
+            <div className="mt-4 border-t border-[var(--line)] pt-4 text-sm">
+              {confirming ? (
+                <div role="group" aria-label="Confirm withdrawal">
+                  <p className="font-bold">Withdraw this request for the {result.vehicleName}?</p>
+                  <p className="mt-1">This closes your request. You’ll need a new one if you change your mind.</p>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button type="button" className="action dark" onClick={() => setConfirming(false)}>Keep request</button>
+                    <button type="button" className="action outline-btn text-[#a73326]" onClick={() => load("withdraw")}>
+                      Confirm withdrawal
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="min-h-9 font-bold text-[#a73326] underline underline-offset-4"
+                  disabled={busy} onClick={() => setConfirming(true)}>
+                  {operation === "withdraw" ? "Withdrawing…" : "Withdraw request"}
+                </button>
+              )}
+            </div>
+          ) : result.status === "declined" || result.status === "cancelled" || result.status === "returned" ? (
               <Link className="text-link mt-4" href="/vehicles">Browse cars <ArrowRight size={16} /></Link>
-            )}
-          </div>
-        )}
+          ) : null
+        } />}
       </div>
     </>
   );

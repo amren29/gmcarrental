@@ -2,19 +2,20 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, MapPin, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, Clock3, MapPin, Plane, Search, Timer } from "lucide-react";
 import { LOCATIONS } from "@/lib/catalogue";
 import { dayLabel, timeLabel, locationName } from "@/lib/format-trip";
-import { tripQuery, validateTrip, rentalDays, malaysiaToday, isOpen, type Trip } from "@/lib/rental";
+import { tripQuery, validateTrip, rentalDays, malaysiaToday, isOpen, movePickup, type Trip } from "@/lib/rental";
 
 const slots = Array.from({ length: 35 }, (_, index) =>
   String(6 + Math.floor(index / 2)).padStart(2, "0") + (index % 2 ? ":30" : ":00"));
 
 function PlaceField({ label, value, change }: { label: string; value: string; change: (id: string) => void }) {
+  const Icon = LOCATIONS.find(p => p.id === value)?.type === "airport" ? Plane : MapPin;
   return (
-    <label className="trip-field place-field">
-      <span className="trip-label"><MapPin size={18} />{label}</span>
-      <span className="trip-value"><span className="truncate">{locationName(value)}</span><ChevronDown size={15} /></span>
+    <label className="rental-field">
+      <span>{label}</span>
+      <span className="rental-value"><Icon /><b>{locationName(value)}</b><ChevronDown /></span>
       <select aria-label={label} className="overlay-input" value={value} onChange={event => change(event.target.value)}>
         <option value="" disabled>Select a location</option>
         {LOCATIONS.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
@@ -23,37 +24,35 @@ function PlaceField({ label, value, change }: { label: string; value: string; ch
   );
 }
 
-function DateField({ label, place, min, date, time, onDate, onTime }: {
-  label: string; place: string; min: string; date: string; time: string;
+function DateField({ label, place, min, date, time, onDate, onTime, earliest }: {
+  label: string; place: string; min: string; date: string; time: string; earliest?: string;
   onDate: (v: string) => void; onTime: (v: string) => void;
 }) {
   const location = LOCATIONS.find(item => item.id === place);
   return (
-    <div className="trip-field">
-      <label className="trip-label">
-        <CalendarDays size={18} />{label + " date & time"}
+    <div className="date-pair">
+      <label className="rental-field">
+        <span>{label} date</span>
+        <span className="rental-value"><CalendarDays /><b>{dayLabel(date)}</b><ChevronDown /></span>
         <input className="overlay-input" type="date" aria-label={label + " date"} value={date}
-          onClick={event => {
-            try { event.currentTarget.showPicker?.(); } catch { /* use native focus */ }
-          }}
-          min={min} onChange={event => onDate(event.target.value)} />
+          onClick={event => { try { event.currentTarget.showPicker?.(); } catch { /* Native date editing stays available. */ } }}
+          min={min} max="9999-12-31" onChange={event => onDate(event.target.value)} />
       </label>
-      <div className="trip-value">
-        <span>{dayLabel(date)}</span>
-        <label className="time-choice">
-          {timeLabel(time)}<ChevronDown size={14} />
-          <select className="overlay-input" aria-label={label + " time"} value={time} onChange={event => onTime(event.target.value)}>
-            {!slots.includes(time) && <option value={time}>{timeLabel(time)}</option>}
-            {slots.map(t => <option key={t} value={t} disabled={location && !isOpen(location, t)}>{timeLabel(t)}</option>)}
-          </select>
-        </label>
-      </div>
+      <label className="rental-field">
+        <span>Time</span>
+        <span className="rental-value"><Clock3 /><b>{timeLabel(time)}</b><ChevronDown /></span>
+        <select className="overlay-input" aria-label={label + " time"} value={time} onChange={event => onTime(event.target.value)}>
+          {!slots.includes(time) && <option value={time}>{timeLabel(time)}</option>}
+          {slots.map(t => <option key={t} value={t} disabled={!!((location && !isOpen(location, t)) || (earliest && t <= earliest))}>{timeLabel(t)}</option>)}
+        </select>
+      </label>
     </div>
   );
 }
 
-export function SearchForm({ initial, today, target = "/vehicles", action = "Search cars" }: {
-  initial: Trip; today?: string; target?: string; action?: string;
+export function SearchForm({ initial, today, target = "/vehicles", action = "Search cars", onTripChange, layout = "bar" }: {
+  initial: Trip; today?: string; target?: string; action?: string; onTripChange?: (trip: Trip) => void;
+  layout?: "hero" | "bar";
 }) {
   const [trip, setTrip] = useState(initial);
   const [different, setDifferent] = useState(initial.pickup !== initial.return);
@@ -65,48 +64,41 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
 
   function change(update: Partial<Trip>) {
     setMessage("");
-    setTrip(prev => {
-      const next = { ...prev, ...update };
-      if (update.pickupDate && update.pickupDate > prev.returnDate) {
-        const end = new Date(update.pickupDate + "T00:00:00Z");
-        end.setUTCDate(end.getUTCDate() + Math.max(1, days));
-        next.returnDate = end.toISOString().slice(0, 10);
-      }
-      return next;
-    });
+    const next = update.pickupDate ? movePickup(trip, update.pickupDate) : { ...trip, ...update };
+    setTrip(next);
+    onTripChange?.(next);
   }
 
   return (
-    <form className="search-box" noValidate onSubmit={event => {
+    <form className={layout === "hero" ? "search-box" : "search-box trip-bar"} aria-label="Find a rental car" noValidate onSubmit={event => {
       event.preventDefault();
       const error = validateTrip(trip);
       if (error) { setMessage(error); return; }
       start(() => router.push(target + (target.includes("?") ? "&" : "?") + tripQuery(trip)));
     }}>
-      <div className="search-fields">
+      <div className="pick-up">
         <PlaceField label="Pick-up location" value={trip.pickup}
           change={pickup => change(different ? { pickup } : { pickup, return: pickup })} />
-        <DateField label="Pick-up" place={trip.pickup} min={min} date={trip.pickupDate} time={trip.pickupTime}
-          onDate={pickupDate => change({ pickupDate })} onTime={pickupTime => change({ pickupTime })} />
-        <DateField label="Drop-off" place={trip.return} min={trip.pickupDate || min} date={trip.returnDate} time={trip.returnTime}
-          onDate={returnDate => change({ returnDate })} onTime={returnTime => change({ returnTime })} />
-        <button type="submit" disabled={loading} className="action lime search-cta">
-          <Search size={20} strokeWidth={2.3} />{loading ? "Checking…" : action}
-        </button>
       </div>
-      <div className="search-options">
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={different} onChange={event => {
-            setDifferent(event.target.checked);
-            change({ return: event.target.checked ? "" : trip.pickup });
-          }} />
-          Return to a different location
-        </label>
-        {days > 0 && <span className="hidden sm:block">{days} rental {days === 1 ? "day" : "days"}</span>}
-      </div>
-      {different && <div className="return-field">
+      <label className="one-way">
+        <input className="check-input" type="checkbox" checked={different} onChange={event => {
+          setDifferent(event.target.checked);
+          change({ return: event.target.checked ? "" : trip.pickup });
+        }} />
+        Return to a different location
+      </label>
+      {different && <div className="drop-off">
         <PlaceField label="Drop-off location" value={trip.return} change={id => change({ return: id })} />
       </div>}
+      <DateField label="Pick-up" place={trip.pickup} min={min} date={trip.pickupDate} time={trip.pickupTime}
+        onDate={pickupDate => change({ pickupDate })} onTime={pickupTime => change({ pickupTime })} />
+      <DateField label="Drop-off" place={trip.return} min={trip.pickupDate || min} date={trip.returnDate} time={trip.returnTime}
+        earliest={trip.pickupDate === trip.returnDate ? trip.pickupTime : undefined}
+        onDate={returnDate => change({ returnDate })} onTime={returnTime => change({ returnTime })} />
+      <div className="duration" aria-live="polite">{days > 0 && <><Timer size={17} />{days} rental {days === 1 ? "day" : "days"}</>}</div>
+      <button type="submit" disabled={loading} className="action lime search-cta">
+        <Search size={19} strokeWidth={2.4} />{loading ? "Checking…" : action}
+      </button>
       {message && <p className="field-error" role="alert">{message}</p>}
     </form>
   );
