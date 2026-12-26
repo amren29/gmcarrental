@@ -100,6 +100,8 @@ test("simultaneous equal requests and later retries send one payment request", a
   assert.equal(sent.reference, delivery.reference);
   assert.equal(sent.filename, delivery.reference + "-request.pdf");
   assert.match(sent.caption, /RM\s*40\.50/);
+  assert.match(sent.caption, /Bank · Example Bank\nAccount holder · Test Merchant\nAccount number · 0012345678/);
+  assert.ok(sent.caption.includes(delivery.reference));
   assert.doesNotMatch(JSON.stringify([sent, options]), /Private booking memo|private@example|stub-only-token/);
   assert.match((await PDFDocument.load(pdf)).getTitle()!, /REQ-/);
   assert.deepEqual(await states(), [["accepted", "wamid.test"]]);
@@ -122,6 +124,7 @@ test("a receipt template still needs consent and does not expose private payment
   const { pdf, ...sent } = outgoing[0];
   assert.equal(sent.kind, "receipt");
   assert.match(sent.caption, /receipt/i);
+  assert.doesNotMatch(sent.caption, /Example Bank|Test Merchant|0012345678/);
   assert.match((await PDFDocument.load(pdf)).getTitle()!, /RCT-/);
   const document = await documentData(db, reference, "receipt");
   assert.doesNotMatch(JSON.stringify([document, options, sent]), /Private (booking|payment) memo|private@example|stub-only-token/);

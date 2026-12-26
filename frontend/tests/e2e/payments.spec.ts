@@ -19,14 +19,29 @@ test.beforeEach(async ({ context, baseURL }) => {
     new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
 });
 
+const testBank = { name: "Local Test Bank", holder: "Test Fleet Only", account: "0000000001" };
+
+async function saveAndReloadBank(page: Page) {
+  const save = page.getByRole("button", { name: "Save payment details" });
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "I verified these payment details" })).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByRole("status").filter({ hasText: "Payment details saved." })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Bank name")).toHaveValue(testBank.name);
+  await expect(page.getByLabel("Account holder")).toHaveValue(testBank.holder);
+  await expect(page.getByLabel("Account number")).toHaveValue(testBank.account);
+}
+
 async function setupTestBank(page: Page) {
   await page.goto(setupPath);
   await expect(page.getByRole("heading", { name: "Payment setup" })).toBeVisible();
-  const verify = page.getByRole("checkbox", { name: "I verified these payment details" });
+  await expect(page.getByRole("heading", { name: "Verify changes" })).toHaveCount(0);
+  await expect(page.getByText("Add bank details", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Choose QR image", { exact: true })).toHaveCount(0);
   const save = page.getByRole("button", { name: "Save payment details" });
   const account = page.getByLabel("Account number");
-  const password = page.locator('input[type="password"]');
-  const guidance = page.locator("#payment-setup-guidance");
   const upload = page.getByLabel("Merchant QR", { exact: true });
   const preview = page.getByRole("img", { name: "Merchant QR preview" });
   // Exercise image decoding without using real merchant or banking information.
@@ -35,66 +50,45 @@ async function setupTestBank(page: Page) {
     buffer: await sharp({ create: { width: 256, height: 256, channels: 3, background: "#102e26" } }).png().toBuffer(),
   };
 
-  await expect(verify).toBeDisabled();
   await expect(save).toBeDisabled();
-  await expect(guidance).toBeVisible();
-  await expect(guidance).toContainText(/bank/i);
-  await expect(guidance).toContainText(/QR/i);
-  await expect(password).toHaveCount(0);
-  await guidance.getByRole("link", { name: "Add bank details" }).click();
-  await expect(page.getByLabel("Bank name")).toBeFocused();
-  const chooser = page.waitForEvent("filechooser");
-  await guidance.getByRole("button", { name: "Choose QR image" }).click();
-  await (await chooser).setFiles(qr);
-  await expect(preview).toBeVisible();
-  await expect(verify).toBeEnabled();
-  await verify.check();
-  await expect(verify).toBeChecked();
-  await expect(save).toBeEnabled();
-  await page.getByRole("button", { name: "Remove QR" }).click();
-  await expect(verify).not.toBeChecked();
-  await expect(verify).toBeDisabled();
-
-  await page.getByLabel("Bank name").fill("Local Test Bank");
-  await page.getByLabel("Account holder").fill("Test Fleet Only");
-  await expect(verify).toBeDisabled();
-  await expect(save).toBeDisabled();
-  await expect(guidance).toBeVisible();
-  await expect(guidance).toContainText(/account number/i);
-  await account.fill("0000 0000 00");
-  await verify.check();
-  await account.fill("0000-0000-01");
-  await expect(verify).not.toBeChecked();
-  await expect(save).toBeDisabled();
-
-  await verify.check();
-  await upload.setInputFiles({ name: "invalid.txt", mimeType: "text/plain", buffer: Buffer.from("not a QR") });
-  await expect(verify).not.toBeChecked();
-  await expect(verify).toBeDisabled();
-  await expect(save).toBeDisabled();
-  await page.getByRole("button", { name: "Reset upload" }).click();
-  await expect(preview).toHaveCount(0);
-  await expect(verify).toBeEnabled();
-  await expect(account).toHaveValue("0000-0000-01");
-
   await upload.setInputFiles(qr);
   await expect(preview).toBeVisible();
-  await expect(save).toBeDisabled();
-  await verify.check();
-  await expect(password).toHaveCount(0);
   await expect(save).toBeEnabled();
-  await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "Payment details saved." })).toBeVisible();
-  await expect(verify).not.toBeChecked();
-  await page.reload();
-  await expect(account).toHaveValue("0000000001");
-  await expect(password).toHaveCount(0);
-  await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
-  await expect(preview).toBeVisible();
-  await expect(verify).toBeEnabled();
+  await page.getByRole("button", { name: "Remove QR" }).click();
+  await expect(save).toBeDisabled();
+
+  await page.getByLabel("Bank name").fill(testBank.name);
+  await page.getByLabel("Account holder").fill(testBank.holder);
+  await expect(save).toBeDisabled();
+  await account.fill("123");
+  await expect(save).toBeDisabled();
+  await account.fill("0000-0000-01");
+  await expect(save).toBeEnabled();
+
+  await upload.setInputFiles({ name: "invalid.txt", mimeType: "text/plain", buffer: Buffer.from("not a QR") });
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Reset upload" }).click();
+  await saveAndReloadBank(page);
+  await expect(preview).toHaveCount(0);
+  return qr;
+}
+
+async function mockDeviceSharing(page: Page) {
+  // Capture the in-memory file at the device share boundary. Never call the real share menu.
+  await page.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: (data: ShareData) => data.files?.length === 1 && data.files[0].type === "application/pdf" },
+      share: { value: async (data: ShareData) => {
+        const file = data.files![0];
+        document.body.dataset.message = data.text ?? "";
+        document.body.dataset.shared = [file.name, file.type, await file.slice(0, 5).text()].join("|");
+      } },
+    });
+  });
 }
 
 async function checkDepositRequest(page: Page, reference: string) {
+  await mockDeviceSharing(page);
   const options = await page.request.get(optionsPath(reference), { maxRedirects: 0 });
   expect(options.status()).toBe(200);
   expect(options.headers()["cache-control"]).toContain("no-store");
@@ -127,8 +121,13 @@ async function checkDepositRequest(page: Page, reference: string) {
   const message = chat.searchParams.get("text");
   expect(message).toContain(reference);
   expect(message).toMatch(/RM\s*40\.50/);
-  expect(message).toContain("0000000001");
+  expect(message).toContain(testBank.name);
+  expect(message).toContain(testBank.holder);
+  expect(message).toContain(testBank.account);
   expect(message).not.toMatch(/Private booking instruction|https?:|\/admin\//i);
+  await dialog.getByRole("button", { name: "Share PDF" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-shared", reference + "-request.pdf|application/pdf|%PDF-");
+  await expect(page.locator("body")).toHaveAttribute("data-message", message!);
   await expect(download).toHaveAttribute("href", /^blob:/);
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
   expect(file.suggestedFilename()).toMatch(/\.pdf$/i);
@@ -179,7 +178,7 @@ test("a booking deposit reduces rent while a separate security deposit can be he
     data: {}, maxRedirects: 0,
   });
   expect(crossSite.status()).toBe(403);
-  await setupTestBank(page);
+  const qr = await setupTestBank(page);
 
   // A one-day booking outside the date ranges used by the other staff tests.
   const { pickupDate } = defaultTrip(new Date(Date.now() + 90 * 86_400_000));
@@ -263,16 +262,7 @@ test("a booking deposit reduces rent while a separate security deposit can be he
     data: { reference, version, kind: "request", amount: "40.50" },
   });
   expect(staleDraft.status()).toBe(409);
-  // Capture the in-memory file at the device share boundary. Never call the real share menu.
-  await page.evaluate(() => {
-    Object.defineProperties(navigator, {
-      canShare: { value: (data: ShareData) => data.files?.length === 1 && data.files[0].type === "application/pdf" },
-      share: { value: async (data: ShareData) => {
-        const file = data.files![0];
-        document.body.dataset.shared = [file.name, file.type, await file.slice(0, 5).text()].join("|");
-      } },
-    });
-  });
+  await mockDeviceSharing(page);
   const downloaded: string[] = [];
   page.on("download", item => downloaded.push(item.suggestedFilename()));
   const dialog = await openWhatsApp(page, page);
@@ -281,6 +271,7 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   const share = dialog.getByRole("button", { name: "Share PDF" });
   await share.click();
   await expect(page.locator("body")).toHaveAttribute("data-shared", reference + "-receipt.pdf|application/pdf|%PDF-");
+  await expect(page.locator("body")).toHaveAttribute("data-message", "");
   await documentType.selectOption("invoice");
   await expect(documentType).toHaveValue("invoice");
   await share.click();
@@ -346,4 +337,14 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await page.getByRole("dialog").getByRole("link", { name: "Payments" }).click();
   await expect(page).toHaveURL("/admin/payments?reference=" + reference);
   await expect(entries).toHaveCount(4);
+
+  // Adding the optional QR must preserve the existing bank account.
+  await page.goto(setupPath);
+  await page.getByLabel("Merchant QR", { exact: true }).setInputFiles(qr);
+  const preview = page.getByRole("img", { name: "Merchant QR preview" });
+  await expect(preview).toBeVisible();
+  await saveAndReloadBank(page);
+  await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });

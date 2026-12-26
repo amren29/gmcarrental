@@ -1,6 +1,6 @@
 import type { Client } from "@libsql/client";
 import { z } from "zod";
-import type { MessageOptions } from "../payment-request";
+import { bankDetailsText, type MessageOptions } from "../payment-request";
 import { formatSen, parseSen } from "../payments";
 import { whatsAppNumber } from "../whatsapp";
 import { readPaymentSettings } from "./payment-settings";
@@ -66,9 +66,13 @@ async function prepare(db: Client, data: z.infer<typeof preparation>) {
       ...snapshotDocument(snapshot, "invoice"), type: "request", number: "REQ-" + reference.slice(3),
       instructions: { amount, purpose, bank, holder, account, qr },
     };
-    caption = "GM Car Rental · " + reference + "\nPlease pay " + formatSen(amount) +
-      (purpose === "advance" ? " towards your rental" : " for your remaining rental balance") +
-      " using the attached details. Please send proof of payment here.";
+    caption = [
+      "GM Car Rental · " + reference,
+      "Please pay " + formatSen(amount) + (purpose === "advance" ? " towards your rental." : " for your remaining rental balance."),
+      ...(transfer ? [bankDetailsText(transfer)] : []),
+      ...(hasQR ? ["The payment QR is in the attached PDF."] : []),
+      "Use " + reference + " as the payment reference and send us proof of payment here.",
+    ].join("\n");
   } else {
     if (!hasPayments) throw new RequestError(409, "Record a payment before sharing an invoice or receipt.");
     if (data.amount !== "") throw new RequestError(400, "Amounts are calculated from the booking.");

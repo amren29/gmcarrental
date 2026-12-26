@@ -17,7 +17,7 @@ async function fixture(t: TestContext) {
   function form(changes: Record<string, string | File> = {}) {
     const fields = new FormData();
     for (const [key, value] of Object.entries({
-      revision: "0", bank: "", holder: "", account: "", verified: "yes", qrAction: "keep", ...changes,
+      revision: "0", bank: "", holder: "", account: "", qrAction: "keep", ...changes,
     })) fields.set(key, value);
     return fields;
   }
@@ -63,11 +63,9 @@ test("bank-only, QR-only and combined instructions can be replaced or removed wi
   assert.equal(removed.holder, merchant.holder);
 });
 
-test("payment setup accepts only verified changes without password fields or login attempts", async t => {
+test("payment setup saves directly without a verification flag, password or login attempts", async t => {
   const { db, form, post, read } = await fixture(t);
-  const unchecked = form(merchant);
-  unchecked.delete("verified");
-  await assert.rejects(post(unchecked), { status: 400 });
+  assert.equal(form(merchant).has("verified"), false);
   await assert.rejects(post(form({ ...merchant, password: "obsolete-field" })), { status: 400 });
   assert.equal((await read()).revision, 0);
   const saved = await post(form(merchant));
@@ -89,7 +87,7 @@ test("rejects foreign origins, wrong scheme, missing origin, malformed and overs
   assert.equal((await read()).revision, 0);
 });
 
-test("requires verified, complete, unambiguous merchant fields and a genuine supported raster", async t => {
+test("requires complete, unambiguous merchant fields and a genuine supported raster", async t => {
   const { form, post, read } = await fixture(t);
   const duplicated = form(merchant);
   duplicated.append("account", "112233");

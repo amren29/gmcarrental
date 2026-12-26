@@ -83,7 +83,6 @@ const schema = z.strictObject({
   bank: label(60),
   holder: label(100),
   account: z.string().max(48).trim().transform(value => value.replace(/[ -]/g, "")),
-  verified: z.literal("yes"),
   qrAction: z.enum(["keep", "remove", "replace"]),
   qr: z.instanceof(File).optional(),
 });
@@ -116,7 +115,7 @@ async function encodeQR(file: File) {
 export async function savePaymentSettings(db: Client, request: Request): Promise<PaymentSettings> {
   const form = await readForm(request);
   const parsed = schema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) throw new PaymentSettingsError(400, "Check the payment details and tick the confirmation box.");
+  if (!parsed.success) throw new PaymentSettingsError(400, "Check your bank details or QR image and try again.");
   const { revision, bank, holder, account, qrAction, qr } = parsed.data;
   if ((bank || holder || account) && (!bank || !holder || !/^\d{6,24}$/.test(account))) {
     throw new PaymentSettingsError(400, "Enter a bank, account holder and 6–24 digit account number, or clear all three fields.");

@@ -61,7 +61,7 @@ export function Attachment({ options, kind, amount, disabled, onBusy }: Props) {
   const [result, setResult] = useState<"accepted" | "check" | null>(null);
   const sending = useRef(false);
   const body = { reference, kind, version, amount };
-  const text = kind === "request" && ready && number ? transferText(options, parseSen(amount) ?? 0) : null;
+  const text = kind === "request" && ready ? transferText(options, parseSen(amount) ?? 0) : null;
 
   // Paid documents are staged in memory as soon as the staff member chooses one.
   // Switching the booking, amount or document unmounts this component.
@@ -103,7 +103,9 @@ export function Attachment({ options, kind, amount, disabled, onBusy }: Props) {
     working(true);
     setError("");
     try {
-      await navigator.share({ files: [ready.file] });
+      const files = [ready.file];
+      const payload = text && navigator.canShare({ files, text }) ? { files, text } : { files };
+      await navigator.share(payload);
     } catch (e) {
       if (!(e instanceof Error && e.name === "AbortError")) setError("Couldn’t open the share menu. You can download the PDF instead.");
     } finally {
@@ -172,7 +174,7 @@ export function Attachment({ options, kind, amount, disabled, onBusy }: Props) {
           {!direct && number && <p className="text-xs leading-relaxed text-[#52695f]">
             Direct sending to this number needs a WhatsApp Business Platform connection.
           </p>}
-          {text && <div className="border-t border-[#dce5df] pt-2">
+          {text && number && <div className="border-t border-[#dce5df] pt-2">
             <a href={"https://wa.me/" + number + "?text=" + encodeURIComponent(text)} target="_blank" rel="noopener noreferrer" className={link}>
               Open payment request in WhatsApp <ArrowUpRight size={15} aria-hidden="true" />
             </a>

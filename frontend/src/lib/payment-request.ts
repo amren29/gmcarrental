@@ -15,6 +15,14 @@ export type MessageOptions = {
   modes: Record<MessageKind, "off" | "session" | "template">;
 };
 
+export function bankDetailsText(transfer: NonNullable<MessageOptions["transfer"]>) {
+  return [
+    "Bank · " + transfer.bank,
+    "Account holder · " + transfer.holder,
+    "Account number · " + transfer.account,
+  ].join("\n");
+}
+
 // The text-only fallback must make sense on its own without a QR or PDF attachment.
 export function transferText(options: MessageOptions, amount: number) {
   const { booking, transfer, pickupLocation, returnLocation } = options;
@@ -33,8 +41,8 @@ export function transferText(options: MessageOptions, amount: number) {
     "Rental balance after payment · " + formatSen(summary.balance - amount),
     ...(summary.depositDue ? ["Separate security deposit due · " + formatSen(summary.depositDue)] : []),
     "",
-    transfer.bank + " · " + transfer.holder,
-    "Account number · " + transfer.account,
+    bankDetailsText(transfer),
+    "",
     "Use " + reference + " as the transfer reference and send us proof of payment here. Thank you!",
   ].join("\n");
 }
