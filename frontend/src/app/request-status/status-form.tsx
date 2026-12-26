@@ -38,7 +38,7 @@ export function StatusForm() {
     load("status");
   }
 
-  async function load(action: "status" | "withdraw") {
+  function load(action: "status" | "withdraw") {
     if (busy) return;
     const reference = referenceInput.current?.value.trim().toUpperCase() ?? "";
     const phone = phoneInput.current?.value.trim() ?? "";
@@ -61,21 +61,20 @@ export function StatusForm() {
     setError("");
     setConfirming(false);
     try {
-      const response = await fetch("/api/requests/" + action, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference, phone }),
-      });
-      const data = await response.json();
-      if (response.ok && isCustomerRequest(data) && data.reference === reference) {
-        setResult(data);
-      } else {
+      const data: unknown = JSON.parse(sessionStorage.getItem("gm-preview-trip") ?? "null");
+      if (!isCustomerRequest(data) || data.reference !== reference || phone !== "0120000000") {
         setResult(null);
-        setError(typeof data?.error === "string" ? data.error : "We couldn’t verify the latest status. Please check again.");
+        setError("We couldn’t find that test request in this tab.");
+        return;
       }
+      if (action === "withdraw" && data.status === "pending") {
+        data.status = "cancelled";
+        sessionStorage.setItem("gm-preview-trip", JSON.stringify(data));
+      }
+      setResult(data);
     } catch {
       setResult(null);
-      setError(action === "withdraw" ? "We couldn’t verify the withdrawal. Check the status again." : "Check your connection and try again.");
+      setError("Please allow storage for this tab to check a test request.");
     } finally {
       setOperation(null);
     }
@@ -93,7 +92,7 @@ export function StatusForm() {
           </label>
           <label>
             Phone number
-            <input ref={phoneInput} className={inputClass} type="tel" required
+            <input ref={phoneInput} className={inputClass} type="tel" required defaultValue="0120000000"
               placeholder="Your contact number" maxLength={32} />
           </label>
           <button type="submit" className="action lime w-full" disabled={busy}>

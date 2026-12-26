@@ -10,7 +10,7 @@ import "./request-print.css";
 const statusInfo = {
   pending: {
     title: "Pending", icon: Clock,
-    message: "The team will check availability and contact you about the price and pickup. Please wait for confirmation before travelling.",
+    message: "This is a sample request. In the live service, staff check availability and confirm the final price with you.",
   },
   confirmed: {
     title: "Confirmed", icon: CalendarCheck,
@@ -92,7 +92,7 @@ export function RequestDetails({ request, actions }: { request: CustomerRequest;
 
   return (
     <article className="rental-ticket mt-6 overflow-hidden rounded-[20px] border border-[var(--line)]">
-      <p className="hidden print:block text-xl font-extrabold">GM Car Rental · Kota Kinabalu, Sabah</p>
+      <p className="hidden print:block text-xl font-extrabold">GM Car Rental · Test request only</p>
       <div className="bg-[var(--soft)] p-5 sm:p-7">
         <div role="status" aria-atomic="true">
           <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight">

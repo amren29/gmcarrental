@@ -12,8 +12,7 @@ export default function RequestStatusPage() {
         </div>
         <h1 className="page-heading no-print">Track my request</h1>
         <p className="no-print mt-3 text-[15px] leading-relaxed text-[var(--muted)]">
-          Enter the reference you received after submitting your rental request
-          and the phone number you used.
+          Check or withdraw your latest test request in this tab with the sample number. No car is reserved.
         </p>
         <StatusForm />
       </div>

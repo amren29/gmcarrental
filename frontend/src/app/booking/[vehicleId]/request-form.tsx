@@ -8,7 +8,7 @@ import { useRequestDraft } from "@/components/booking/request-draft";
 import { ADD_ONS, LOCATIONS } from "@/lib/catalogue";
 import { formatCurrency } from "@/lib/utils";
 import { estimate, type Trip } from "@/lib/rental";
-import { isReceipt, rememberReference, RequestDetails, type Receipt } from "@/app/request-status/request-details";
+import { rememberReference, RequestDetails, type Receipt } from "@/app/request-status/request-details";
 import type { Vehicle } from "@/types";
 
 function ReceiptView({ receipt, vehicle, trip, extras }: {
@@ -18,9 +18,9 @@ function ReceiptView({ receipt, vehicle, trip, extras }: {
     <section className="mx-auto max-w-xl py-4 sm:py-8 print:py-0">
       <div className="no-print">
         <CircleCheck size={45} className="mb-4" aria-hidden="true" />
-        <h1 className="page-heading">Request received</h1>
+        <h1 className="page-heading">Test request created</h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
-          Save your reference. You’ll need it and the phone number you used to check your request.
+          No reservation was made. Use this tab to track or withdraw your test request.
         </p>
       </div>
       <RequestDetails request={{
@@ -47,7 +47,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const id = useRef("");
+
   const quote = estimate(vehicle, trip, extras);
 
   function saveForEdit(event: { preventDefault: () => void }) {
@@ -62,7 +62,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
     });
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
@@ -75,27 +75,23 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
     setPending(true);
     setError("");
     try {
-      // Reuse this key on a retry if the response is lost after the server saves a request.
-      id.current ||= crypto.randomUUID();
-      const response = await fetch("/api/requests", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestId: id.current, vehicleId: vehicle.id, trip, addOnIds: extras, name, phone,
-          email: String(data.get("email")).trim(), notes: String(data.get("notes")).trim(),
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        setError(result.error || "Unable to send your request. Please try again.");
-        return;
-      }
-      if (!isReceipt(result)) throw new Error("Invalid receipt");
+      const result: Receipt = {
+        reference: "GM-" + crypto.randomUUID().replaceAll("-", "").slice(0,12).toUpperCase(),
+        status: "pending",
+      };
+      sessionStorage.setItem("gm-preview-trip", JSON.stringify({
+        ...result, trip, quote,
+        vehicleName: vehicle.brand + " " + vehicle.model,
+        pickupLocation: LOCATIONS.find(place => place.id === trip.pickup)!.name,
+        returnLocation: LOCATIONS.find(place => place.id === trip.return)!.name,
+        extras: ADD_ONS.filter(item => extras.includes(item.id)).map(item => item.name),
+      }));
       clear();
       rememberReference(result.reference);
       setReceipt(result);
       window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
-      setError("We couldn’t verify your submission. Check your connection and try again with the same details.");
+      setError("Please allow storage for this tab to try the request form.");
     } finally {
       setPending(false);
     }
@@ -107,12 +103,12 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
     <form ref={form} method="post" onSubmit={submit} className="detail-grid request-form">
       <div>
         <h1 className="page-heading">Request a car</h1>
-        <p className="mt-3 text-[#586760]">Send your trip details for staff confirmation. No card or ID is needed.</p>
+        <p className="mt-3 text-[#586760]">Test preview. Use sample details only. This request stays in this browser tab.</p>
         <fieldset className="request-fields" disabled={pending}>
           <legend>Contact details</legend>
-          <label>Full name<input name="name" defaultValue={initial?.name} required minLength={2} maxLength={100} autoComplete="name" /></label>
-          <label>Phone number<input type="tel" name="phone" defaultValue={initial?.phone} required maxLength={32} autoComplete="tel" /></label>
-          <label className="sm:col-span-2">Email (optional)<input type="email" name="email" defaultValue={initial?.email} maxLength={254} autoComplete="email" /></label>
+          <label>Full name<input name="name" defaultValue={initial?.name ?? "Test Driver"} required minLength={2} maxLength={100} autoComplete="off" /></label>
+          <label>Phone number<input type="tel" name="phone" defaultValue="0120000000" readOnly required maxLength={32} autoComplete="off" /></label>
+          <label className="sm:col-span-2">Email (optional)<input type="email" name="email" defaultValue={initial?.email} maxLength={254} autoComplete="off" /></label>
         </fieldset>
         <fieldset className="request-fields" disabled={pending}>
           <legend>Extras <span>(optional)</span></legend>
@@ -129,13 +125,13 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
       <div className="review-side">
         <Summary vehicle={vehicle} trip={trip} extras={extras} onEdit={saveForEdit} />
         <div className="mt-5 text-sm leading-6 text-[#586760]">
-          We’ll use your contact details to follow up on the request. Read the{" "}
+          No information is sent to staff. Read the{" "}
           <Link href="/privacy" target="_blank" className="underline">privacy notice</Link> and{" "}
           <Link href="/terms" target="_blank" className="underline">rental terms</Link>.
         </div>
         {error && <p role="alert" className="field-error">{error}</p>}
         <button className="action lime search-cta w-full mt-5" type="submit" disabled={pending}>
-          {pending ? "Sending…" : "Send request"} <ArrowRight size={18} />
+          {pending ? "Saving…" : "Test request"} <ArrowRight size={18} />
         </button>
         <span className="sr-only" aria-live="polite">Estimated total {formatCurrency(quote.total)}</span>
       </div>

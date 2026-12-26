@@ -1,5 +1,7 @@
 # GM Car Rental · Kota Kinabalu, Sabah
 
+> **Vercel design preview** uses sample details. Only the current browser tab can track and withdraw a test request. No live rentals, staff sign-in or payment processing. The complete application described below is at commit 7ec49de.
+
 The customer website and staff request inbox run together in [frontend](frontend/README.md). The original PHP, Nginx and Compose files are incomplete prototype material. They are outside the running request flow.
 
 ## Try it locally
