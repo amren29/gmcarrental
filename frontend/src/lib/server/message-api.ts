@@ -1,4 +1,4 @@
-import { messageOptions, prepareMessage, sendMessage } from "./booking-messages";
+import { messageOptions, prepareMessage, prepareQR, sendMessage } from "./booking-messages";
 import { database } from "./database";
 import { readJson } from "./public-api";
 import { RequestError } from "./requests";
@@ -11,7 +11,7 @@ const headers = {
   "X-Robots-Tag": "noindex, nofollow",
 };
 
-export async function messageApi(request: Request, action: "options" | "prepare" | "send") {
+export async function messageApi(request: Request, action: "options" | "prepare" | "qr" | "send") {
   try {
     if (!await signedIn()) throw new RequestError(401, "Sign in again to share booking documents.");
     const db = await database();
@@ -25,6 +25,12 @@ export async function messageApi(request: Request, action: "options" | "prepare"
     if (request.headers.get("origin") !== expected) throw new RequestError(403, "Use the staff website to share documents.");
     const body = await readJson(request);
     if (action === "send") return Response.json(await sendMessage(db, body), { headers });
+    if (action === "qr") {
+      const { image, filename } = await prepareQR(db, body);
+      return new Response(new Uint8Array(image), {
+        headers: { ...headers, "Content-Type": "image/png", "Content-Disposition": 'inline; filename="' + filename + '"' },
+      });
+    }
     const { pdf, filename } = await prepareMessage(db, body);
     return new Response(new Uint8Array(pdf), {
       headers: { ...headers, "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="' + filename + '"' },

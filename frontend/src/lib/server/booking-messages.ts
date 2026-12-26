@@ -4,6 +4,7 @@ import { bankDetailsText, transferText, type MessageOptions } from "../payment-r
 import { formatSen, parseSen } from "../payments";
 import { whatsAppNumber } from "../whatsapp";
 import { readPaymentSettings } from "./payment-settings";
+import { renderPaymentImage } from "./payment-image";
 import { paymentSnapshot } from "./payments";
 import { snapshotDocument, type CustomerDocument } from "./pdf/data";
 import { renderDocument } from "./pdf/render";
@@ -19,8 +20,9 @@ const preparation = draftInput.extend({
   kind: z.enum(["request", "receipt", "invoice"]), amount: z.string().max(16).default(""),
 });
 const delivery = preparation.extend({
+  media: z.enum(["pdf", "qr"]).default("pdf"),
   requestId: z.uuid(), consent: z.literal(true), sessionConfirmed: z.boolean().default(false),
-});
+}).refine(data => data.media !== "qr" || data.kind === "request");
 const stale = () => new RequestError(409, "Booking, payments or payment setup changed. Close and reopen WhatsApp to review.");
 
 async function context(db: Client, reference: string) {
@@ -33,7 +35,7 @@ async function context(db: Client, reference: string) {
   const { phone, pickupLocation, returnLocation }: StaffRequest = JSON.parse(String(snapshot.row.details));
   const { trip, status } = booking;
   const { account, bank, holder, qr, revision } = settings;
-  const modes = { request: cloudMode("request"), invoice: cloudMode("invoice"), receipt: cloudMode("receipt") };
+  const modes = { request: cloudMode("request"), invoice: cloudMode("invoice"), receipt: cloudMode("receipt"), qr: cloudMode("qr") };
   const options: MessageOptions = {
     booking, number: whatsAppNumber(phone), pickupLocation, returnLocation, modes,
     version: digest(JSON.stringify([version, revision, modes])).toString("hex"),
@@ -112,20 +114,43 @@ export async function prepareMessage(db: Client, body: unknown) {
   return { filename, pdf: await renderDocument(document) };
 }
 
+async function paymentImage(document: CustomerDocument, options: MessageOptions) {
+  if (document.type !== "request" || !document.instructions.qr) {
+    throw new RequestError(409, "Upload a merchant QR in Payment setup first.");
+  }
+  const caption = transferText(options, document.instructions.amount, "qr");
+  if (!caption) throw stale();
+  return {
+    image: await renderPaymentImage(document),
+    filename: document.booking.reference + "-payment.png",
+    caption,
+  };
+}
+
+export async function prepareQR(db: Client, body: unknown) {
+  const parsed = preparation.safeParse(body);
+  if (!parsed.success || parsed.data.kind !== "request") throw new RequestError(400, "Choose a booking and payment amount.");
+  const { document, options } = await prepare(db, parsed.data);
+  return paymentImage(document, options);
+}
+
 // Reserve a single attempt against the same booking, ledger and merchant revision
 // the staff member reviewed. Keep the provider call outside the database write.
 export async function sendMessage(db: Client, body: unknown, send = sendCloudDocument) {
   const parsed = delivery.safeParse(body);
   if (!parsed.success) throw new RequestError(400, "Check the document and confirm permission to contact this customer.");
-  const { requestId, kind, reference, version, sessionConfirmed } = parsed.data;
+  const { requestId, kind, reference, version, sessionConfirmed, media } = parsed.data;
   const { document, options, snapshot, caption, filename, revision } = await prepare(db, parsed.data);
   const { number, modes } = options;
   if (!number) throw new RequestError(422, "Check the customer’s WhatsApp number.");
-  if (modes[kind] === "off") throw new RequestError(409, "Direct WhatsApp sending isn’t connected for this document.");
-  if (modes[kind] === "session" && !sessionConfirmed) {
+  const mode = modes[media === "qr" ? "qr" : kind];
+  if (mode === "off") throw new RequestError(409, "Direct WhatsApp sending isn’t connected for this attachment.");
+  if (mode === "session" && !sessionConfirmed) {
     throw new RequestError(400, "Confirm the customer messaged you on WhatsApp in the last 24 hours.");
   }
-  const pdf = await renderDocument(document);
+  const attachment = media === "qr"
+    ? { ...await paymentImage(document, options), pdf: new Uint8Array() }
+    : { filename, caption, pdf: await renderDocument(document) };
   const fingerprint = digest(JSON.stringify([
     version, kind, document.type === "request" ? document.instructions.amount : null,
   ])).toString("hex");
@@ -150,13 +175,13 @@ export async function sendMessage(db: Client, body: unknown, send = sendCloudDoc
   const uncertain = new RequestError(502, "Sending status unknown. Check the chat before trying again.");
   let messageId: string;
   try {
-    ({ messageId } = await send({ number, reference, kind, filename, caption, pdf }));
+    ({ messageId } = await send({ number, reference, kind, ...attachment }));
   } catch (error) {
     const failed = error instanceof CloudError && !error.uncertain;
     await db.execute({
       sql: "UPDATE whatsapp_sends SET state=? WHERE id=?", args: [failed ? "failed" : "unknown", requestId],
     }).catch(() => undefined);
-    if (failed) throw new RequestError(502, "WhatsApp did not accept the PDF. Check your connection and messaging settings.");
+    if (failed) throw new RequestError(502, "WhatsApp did not accept the attachment. Check your connection and messaging settings.");
     throw uncertain;
   }
   try {

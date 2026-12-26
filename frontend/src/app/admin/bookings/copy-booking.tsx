@@ -65,28 +65,31 @@ function SharingForm({ options }: { options: MessageOptions }) {
             </p>}
           </div>
           {setup ? <div className="border-l-2 border-[#8abd74] pl-3 text-xs leading-relaxed wrap-anywhere">
-            {transfer ? <p>{transfer.bank} · {transfer.holder} · {transfer.account}</p>
-              : <p>Add a bank account to request payment by WhatsApp text.</p>}
-            {hasQR && <p>The optional PDF includes your merchant QR.</p>}
+            {transfer && <p>{transfer.bank} · {transfer.holder} · {transfer.account}</p>}
+            {hasQR && !valid && <p>Enter an amount to share your merchant QR as a payment image.</p>}
             <a href="/admin/payments/setup" className="font-bold underline underline-offset-2">
-              {transfer ? "Review payment details" : "Add bank details"}
+              {hasQR ? "Payment setup" : "Add a payment QR"}
             </a>
           </div> : <div className="rounded-xl bg-amber-50 p-4 leading-relaxed text-amber-950">
-            Add a bank account for WhatsApp payment requests or a merchant QR for PDF requests.
+            Upload a merchant QR to share a payment image or save a bank account for text requests.
             <a href="/admin/payments/setup" className="mt-1 block font-bold underline">Set up payment details</a>
           </div>}
+          {hasQR && valid && <Attachment key={"qr-" + amount} options={options} kind="request"
+            media="qr" amount={amount} disabled={busy} onBusy={setBusy} />}
           {transfer && number && <div>
             <a href={requestUrl} target="_blank" rel="noopener noreferrer" aria-disabled={!requestUrl}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#146544] px-4 font-extrabold text-white hover:bg-[#105137] aria-disabled:cursor-not-allowed aria-disabled:bg-[#dce8e1] aria-disabled:text-[#52695f]">
+              className={"inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-extrabold aria-disabled:cursor-not-allowed aria-disabled:bg-[#dce8e1] aria-disabled:text-[#52695f] " +
+                (hasQR ? "border border-[#bfd2c8] hover:bg-[#edf4ef]" : "bg-[#146544] text-white hover:bg-[#105137]")}>
               <MessageCircle size={18} aria-hidden="true" /> Request payment <ArrowUpRight size={15} aria-hidden="true" />
             </a>
             <p className="mt-2 text-xs leading-relaxed text-[#52695f]">
-              Opens the customer’s WhatsApp chat with the booking, amount and bank details. Review the message and tap Send.
+              {hasQR ? "Opens the customer’s chat with a text draft. Paste the QR image in WhatsApp before sending." :
+                "Opens the customer’s WhatsApp chat with the booking, amount and bank details. Review the message and tap Send."}
             </p>
           </div>}
         </>}
         {(kind !== "request" || setup) && <Attachment key={kind + "-" + amount} options={options} kind={kind}
-          amount={kind === "request" ? amount : ""} disabled={kind === "request" && !valid} onBusy={setBusy} />}
+          amount={kind === "request" ? amount : ""} disabled={busy || (kind === "request" && !valid)} onBusy={setBusy} />}
         {!hasPayments && <p className="text-xs leading-relaxed text-[#52695f]">
           Verify the transfer and record the payment to share an invoice or receipt.
         </p>}

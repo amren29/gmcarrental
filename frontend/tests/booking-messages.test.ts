@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
 import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import { defaultTrip, malaysiaToday } from "../src/lib/rental";
-import { messageOptions, paymentDraft, prepareMessage, sendMessage } from "../src/lib/server/booking-messages";
+import { messageOptions, paymentDraft, prepareMessage, prepareQR, sendMessage } from "../src/lib/server/booking-messages";
+import { transferText } from "../src/lib/payment-request";
 import { initialize } from "../src/lib/server/database";
 import { readPayments, recordPayment } from "../src/lib/server/payments";
 import { documentData } from "../src/lib/server/pdf/data";
@@ -16,7 +18,7 @@ type Outgoing = Parameters<Sender>[0];
 
 // Node runs each test file in isolation. All sends below go through the injected fake.
 function clearSettings() {
-  for (const key of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT"]) {
+  for (const key of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT", "TEMPLATE_QR"]) {
     delete process.env["GM_WHATSAPP_" + key];
   }
 }
@@ -86,13 +88,70 @@ test("payment drafts reject missing bank details, unsupported numbers, stale cha
 
 test("off mode permits a manual PDF but cannot send or reserve an attempt", async t => {
   const { db, options, request, delivery, outgoing, accept, states } = await fixture(t, false);
-  assert.deepEqual(options.modes, { request: "off", invoice: "off", receipt: "off" });
+  assert.deepEqual(options.modes, { request: "off", invoice: "off", receipt: "off", qr: "off" });
   const { filename, pdf } = await prepareMessage(db, request);
   assert.equal(filename, request.reference + "-request.pdf");
   assert.match((await PDFDocument.load(pdf)).getTitle()!, /Payment request/);
   await assert.rejects(sendMessage(db, delivery, accept), { status: 409 });
   assert.deepEqual(outgoing, []);
   assert.deepEqual(await states(), []);
+});
+
+async function saveTestImage(db: Awaited<ReturnType<typeof initialize>>, bank: boolean) {
+  const png = await sharp({ create: { width: 400, height: 400, channels: 3, background: "#205137" } }).png().toBuffer();
+  await db.execute({
+    sql: "UPDATE payment_settings SET revision=revision+1, qr=?" + (bank ? "" : ", bank='', holder='', account=''") + " WHERE id=1",
+    args: [png],
+  });
+}
+
+test("QR-only requests prepare a private PNG with a standalone caption and leave bookings and payments unchanged", async t => {
+  const { db, reference, request, states } = await fixture(t, false);
+  const before = await readPayments(db, reference);
+  await assert.rejects(prepareQR(db, request), { status: 409 });
+  await saveTestImage(db, false);
+  await assert.rejects(prepareQR(db, request), { status: 409 });
+  const options = await messageOptions(db, reference);
+  const input = { ...request, version: options.version };
+  const { image, filename } = await prepareQR(db, input);
+  assert.equal(filename, reference + "-payment.png");
+  assert.equal((await sharp(image).metadata()).format, "png");
+  assert.equal(transferText(options, 4050), null);
+  const text = transferText(options, 4050, "qr")!;
+  assert.ok(text.includes(reference));
+  assert.match(text, /QR/);
+  assert.match(text, /RM 40\.50/);
+  assert.doesNotMatch(text, /Account number|Private booking memo|private@example|PDF/i);
+  for (const changes of [{ amount: "0" }, { amount: "999999" }, { kind: "receipt" }, { qr: "not-allowed" }]) {
+    await assert.rejects(prepareQR(db, { ...input, ...changes }), { status: 400 });
+  }
+  await db.execute("UPDATE payment_settings SET qr=NULL,revision=revision+1 WHERE id=1");
+  await assert.rejects(prepareQR(db, input), { status: 409 });
+  assert.deepEqual(await readPayments(db, reference), before);
+  assert.deepEqual(await states(), []);
+});
+
+test("direct image delivery uses the saved QR, the same consent checks and the same duplicate guard as PDF", async t => {
+  const { db, reference, delivery, outgoing, accept } = await fixture(t);
+  await saveTestImage(db, true);
+  const options = await messageOptions(db, reference);
+  const input = { ...delivery, version: options.version, media: "qr" };
+  for (const changes of [{ kind: "receipt" }, { consent: false }, { sessionConfirmed: false }]) {
+    await assert.rejects(sendMessage(db, { ...input, ...changes }, accept), { status: 400 });
+  }
+  assert.equal(outgoing.length, 0);
+  await sendMessage(db, input, accept);
+  assert.equal(outgoing.length, 1);
+  const { pdf, image, ...sent } = outgoing[0];
+  assert.equal(pdf.length, 0);
+  assert.ok(image && (await sharp(image).metadata()).format === "png");
+  assert.equal(sent.filename, reference + "-payment.png");
+  assert.equal(sent.number, "60120004444");
+  assert.match(sent.caption, /QR/);
+  assert.match(sent.caption, /0012345678/);
+  assert.match(sent.caption, /RM 40\.50/);
+  assert.doesNotMatch(sent.caption, /PDF|Private booking memo|private@example/i);
+  await assert.rejects(sendMessage(db, { ...delivery, version: options.version, requestId: randomUUID() }, accept), { status: 409 });
 });
 
 test("consent and a confirmed 24-hour session are required before free-form sending", async t => {

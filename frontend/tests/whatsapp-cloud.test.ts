@@ -11,9 +11,19 @@ const input = {
   pdf: new TextEncoder().encode("%PDF-1.7\nTest document\n%%EOF"),
 };
 
+const qr = {
+  ...input, kind: "request" as const, filename: "GM-ABCD12345678-qr.png",
+  caption: "Please use this QR to pay RM 40.50.", pdf: new Uint8Array(),
+  // A single RGB pixel exercises PNG transport without a real payment code.
+  image: new Uint8Array(Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWMQ0FMDAAC2AGUWRULPAAAAAElFTkSuQmCC",
+    "base64",
+  )),
+};
+
 // The Node test runner isolates this file. Never use inherited credentials or a real transport.
 function clearSettings() {
-  for (const name of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT"]) {
+  for (const name of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT", "TEMPLATE_QR"]) {
     delete process.env["GM_WHATSAPP_" + name];
   }
 }
@@ -125,6 +135,74 @@ test("each utility template uses a document header and just the reference in its
   }
   process.env.GM_WHATSAPP_LANGUAGE = "en_US/invalid";
   assert.equal(cloudMode("request"), "off");
+});
+
+test("a QR request uploads PNG bytes and uses an image caption even with a PDF template configured", async () => {
+  configure();
+  process.env.GM_WHATSAPP_TEMPLATE_REQUEST = "request_pdf";
+  assert.equal(cloudMode("request"), "template");
+  assert.equal(cloudMode("qr"), "session");
+  const { calls, transport } = fakeGraph();
+  assert.deepEqual(await sendCloudDocument(qr, transport), { messageId: "wamid.example+123=" });
+  assert.equal(calls.length, 2);
+  const form = calls[0].init.body;
+  assert.ok(form instanceof FormData);
+  assert.equal(form.get("type"), "image/png");
+  const file = form.get("file");
+  assert.ok(file && typeof file !== "string");
+  assert.equal(file.type, "image/png");
+  assert.equal(file.name, qr.filename);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), qr.image);
+  assert.deepEqual(JSON.parse(String(calls[1].init.body)), {
+    messaging_product: "whatsapp", recipient_type: "individual", to: qr.number,
+    type: "image", image: { id: "987654", caption: qr.caption },
+  });
+});
+
+test("the QR template uses only an image header and booking reference and never applies to a PDF", async () => {
+  configure();
+  process.env.GM_WHATSAPP_TEMPLATE_QR = "payment_qr";
+  process.env.GM_WHATSAPP_LANGUAGE = "ms";
+  assert.equal(cloudMode("qr"), "template");
+  assert.equal(cloudMode("request"), "session");
+  const { calls, transport } = fakeGraph();
+  await sendCloudDocument(qr, transport);
+  assert.deepEqual(JSON.parse(String(calls[1].init.body)), {
+    messaging_product: "whatsapp", recipient_type: "individual", to: qr.number, type: "template",
+    template: {
+      name: "payment_qr", language: { code: "ms" },
+      components: [
+        { type: "header", parameters: [{ type: "image", image: { id: "987654" } }] },
+        { type: "body", parameters: [{ type: "text", text: qr.reference }] },
+      ],
+    },
+  });
+  await sendCloudDocument({ ...input, kind: "request" }, transport);
+  assert.equal(JSON.parse(String(calls[3].init.body)).type, "document");
+});
+
+test("invalid or oversized QR media and ambiguous templates are rejected before upload", async () => {
+  const { calls, transport } = fakeGraph();
+  assert.equal(cloudMode("qr"), "off");
+  configure();
+  const oversized = new Uint8Array(5_000_001);
+  oversized.set(qr.image);
+  const indexed = qr.image.slice();
+  indexed[25] = 3;
+  for (const invalid of [
+    { kind: "invoice" }, { kind: "receipt" }, { filename: "payment.pdf" }, { pdf: input.pdf },
+    { image: indexed }, { image: oversized }, { image: new Uint8Array() }, { image: input.pdf }, { image: qr.image.slice(0, 16) },
+  ] as const) {
+    await assert.rejects(sendCloudDocument({ ...qr, ...invalid }, transport), safeError(false));
+  }
+  process.env.GM_WHATSAPP_TEMPLATE_REQUEST = "payment_request";
+  for (const name of ["invalid name", "payment_request"]) {
+    process.env.GM_WHATSAPP_TEMPLATE_QR = name;
+    assert.equal(cloudMode("qr"), "off");
+    assert.equal(cloudMode("request"), "template");
+    await assert.rejects(sendCloudDocument(qr, transport), safeError(false));
+  }
+  assert.equal(calls.length, 0);
 });
 
 test("malformed recipients, public links and unsafe files never reach the network", async () => {

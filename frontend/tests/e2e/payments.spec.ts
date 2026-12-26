@@ -8,6 +8,7 @@ const recordPath = "/admin/payments/record";
 const setupPath = "/admin/payments/setup";
 const optionsPath = (reference: string) => "/admin/bookings/whatsapp/options?reference=" + encodeURIComponent(reference);
 const preparePath = "/admin/bookings/whatsapp/prepare";
+const qrPath = "/admin/bookings/whatsapp/qr";
 const pdfPath = (reference: string, type: "invoice" | "receipt") =>
   "/admin/payments/pdf?" + new URLSearchParams({ reference, type });
 const chatPath = (reference: string, document: "invoice" | "receipt") =>
@@ -78,12 +79,23 @@ async function setupTestBank(page: Page) {
 async function mockDeviceSharing(page: Page) {
   // Capture the in-memory file at the device share boundary. Never call the real share menu.
   await page.evaluate(() => {
+    const blockClipboard = async () => { throw new Error("Clipboard access is disabled in this test"); };
     Object.defineProperties(navigator, {
-      canShare: { value: (data: ShareData) => data.files?.length === 1 && data.files[0].type === "application/pdf" },
+      clipboard: { value: { writeText: blockClipboard, write: async (items: ClipboardItem[]) => {
+        if (items.length !== 1) throw new Error("Expected one payment image");
+        const file = await items[0].getType("image/png");
+        document.body.dataset.copied = Array.from(new Uint8Array(await file.slice(0, 8).arrayBuffer())).join(",");
+      } } },
+      canShare: { value: (data: ShareData) => data.files?.length === 1 &&
+        ["application/pdf", "image/png"].includes(data.files[0].type) },
       share: { value: async (data: ShareData) => {
-        const file = data.files![0];
+        if (data.files?.length !== 1) throw new Error("Expected one shared file");
+        const file = data.files[0];
+        const signature = file.type === "image/png"
+          ? Array.from(new Uint8Array(await file.slice(0, 8).arrayBuffer())).join(",")
+          : await file.slice(0, 5).text();
         document.body.dataset.message = data.text ?? "";
-        document.body.dataset.shared = [file.name, file.type, await file.slice(0, 5).text()].join("|");
+        document.body.dataset.shared = [file.name, file.type, signature].join("|");
       } },
     });
   });
@@ -180,6 +192,67 @@ async function checkDepositRequest(page: Page, reference: string) {
   await amount.fill("");
   await expect(draft).toHaveCount(0);
   await closeWhatsApp(dialog);
+}
+
+async function checkQrRequest(page: Page, reference: string, qr: Awaited<ReturnType<typeof setupTestBank>>) {
+  // Adding the optional QR must preserve the existing bank account.
+  await page.goto(setupPath);
+  await page.getByLabel("Merchant QR", { exact: true }).setInputFiles(qr);
+  const preview = page.getByRole("img", { name: "Merchant QR preview" });
+  await expect(preview).toBeVisible();
+  await saveAndReloadBank(page);
+  await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
+  await page.goto("/admin/payments?reference=" + reference);
+  await mockDeviceSharing(page);
+  const pdfRequests: string[] = [];
+  const trackPdf = (request: Request) => {
+    if (new URL(request.url()).pathname === preparePath) pdfRequests.push(request.url());
+  };
+  page.on("request", trackPdf);
+  const options = page.waitForResponse("**" + optionsPath(reference));
+  const dialog = await openWhatsApp(page, page);
+  const { version, hasQR } = await (await options).json();
+  expect(hasQR).toBe(true);
+  const amount = dialog.getByLabel("Booking deposit (RM)");
+  const imagePreview = dialog.getByRole("img", { name: "Payment QR preview" });
+  const share = dialog.getByRole("button", { name: "Share QR via WhatsApp", exact: true, disabled: false });
+  const body = page.locator("body");
+  for (const value of ["38.50", "40.50"]) {
+    const image = page.waitForResponse("**" + qrPath);
+    await amount.fill(value);
+    const response = await image;
+    expect(response.request().method()).toBe("POST");
+    expect(response.request().postDataJSON()).toEqual({ reference, version, kind: "request", amount: value });
+    expect(response.status()).toBe(200);
+    await expect(imagePreview).toBeVisible();
+    await share.click();
+    await expect(body).toHaveAttribute("data-shared", /\|image\/png\|137,80,78,71,13,10,26,10$/);
+    await expect(body).toHaveAttribute("data-message", new RegExp("RM " + value.replace(".", "\\.")));
+    const caption = await body.getAttribute("data-message");
+    for (const field of [reference, testBank.name, testBank.holder, testBank.account]) {
+      expect(caption).toContain(field);
+    }
+    expect(caption).toMatch(/deposit/i);
+    expect(caption).toMatch(/\bQR\b/i);
+    expect(caption).not.toMatch(/Private booking instruction|\/admin\/|\.pdf/i);
+    await expect(body).not.toHaveAttribute("data-copied", /.+/);
+    if (value === "40.50") {
+      await dialog.getByRole("button", { name: "Copy QR image" }).click();
+      await expect(body).toHaveAttribute("data-copied", "137,80,78,71,13,10,26,10");
+      await expect(dialog.getByText(/QR image copied/)).toBeVisible();
+    }
+    // Clearing the amount must immediately prevent sharing the old image.
+    await amount.fill("");
+    await expect(share).toHaveCount(0);
+    await expect(imagePreview).toHaveCount(0);
+  }
+  await closeWhatsApp(dialog);
+  page.off("request", trackPdf);
+  expect(pdfRequests).toEqual([]);
+  // Use the version issued after changing settings so recording money is what invalidates it.
   return version;
 }
 
@@ -207,6 +280,10 @@ test("payments, setup, recording and customer PDFs require a staff session", asy
     headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
   });
   expect(prepare.status()).toBe(401);
+  const qr = await page.request.post(qrPath, {
+    headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
+  });
+  expect(qr.status()).toBe(401);
   const send = await page.request.post("/admin/bookings/whatsapp/send", {
     headers: { Origin: new URL(baseURL!).origin }, data: {}, maxRedirects: 0,
   });
@@ -292,8 +369,9 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   expect((await page.request.get(pdfPath(reference, "receipt"), { maxRedirects: 0 })).status()).toBe(409);
   expect((await page.request.get(chatPath(reference, "receipt"), { maxRedirects: 0 })).status()).toBe(409);
   expect((await page.request.get(chatPath(reference, "invoice"), { maxRedirects: 0 })).status()).toBe(409);
-  const version = await checkDepositRequest(page, reference);
+  await checkDepositRequest(page, reference);
   await checkPdf("invoice");
+  const version = await checkQrRequest(page, reference, qr);
   await page.reload();
   await expect(charges.getByText(/^Unpaid$/i)).toBeVisible();
   await expect(entries).toHaveCount(0);
@@ -384,14 +462,4 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await page.getByRole("dialog").getByRole("link", { name: "Payments" }).click();
   await expect(page).toHaveURL("/admin/payments?reference=" + reference);
   await expect(entries).toHaveCount(4);
-
-  // Adding the optional QR must preserve the existing bank account.
-  await page.goto(setupPath);
-  await page.getByLabel("Merchant QR", { exact: true }).setInputFiles(qr);
-  const preview = page.getByRole("img", { name: "Merchant QR preview" });
-  await expect(preview).toBeVisible();
-  await saveAndReloadBank(page);
-  await expect(preview).toHaveAttribute("src", /^data:image\/png;base64,/);
-  await expect(preview).toBeVisible();
-  await expect.poll(() => preview.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });

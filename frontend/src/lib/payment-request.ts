@@ -12,7 +12,7 @@ export type MessageOptions = {
   canConfirm: boolean;
   hasQR: boolean;
   transfer: { bank: string; holder: string; account: string } | null;
-  modes: Record<MessageKind, "off" | "session" | "template">;
+  modes: Record<MessageKind | "qr", "off" | "session" | "template">;
 };
 
 export function bankDetailsText(transfer: NonNullable<MessageOptions["transfer"]>) {
@@ -23,11 +23,11 @@ export function bankDetailsText(transfer: NonNullable<MessageOptions["transfer"]
   ].join("\n");
 }
 
-// The WhatsApp draft must make sense on its own without a QR or PDF attachment.
-export function transferText(options: MessageOptions, amount: number) {
+// Only promise a QR when the image and text travel together.
+export function transferText(options: MessageOptions, amount: number, media: "text" | "qr" = "text") {
   const { booking, transfer, pickupLocation, returnLocation } = options;
   const { reference, vehicleName, trip, summary } = booking;
-  if (!transfer || amount <= 0 || amount > summary.balance) return null;
+  if ((media === "qr" ? !options.hasQR : !transfer) || amount <= 0 || amount > summary.balance) return null;
   return [
     booking.status === "confirmed" ? "Your GM Car Rental booking is confirmed." : "GM Car Rental · Payment request",
     reference + " · " + vehicleName,
@@ -41,7 +41,8 @@ export function transferText(options: MessageOptions, amount: number) {
     "Rental balance after payment · " + formatSen(summary.balance - amount),
     ...(summary.depositDue ? ["Separate security deposit due · " + formatSen(summary.depositDue)] : []),
     "",
-    bankDetailsText(transfer),
+    ...(media === "qr" ? ["Scan the payment QR in the image and enter the requested amount."] : []),
+    ...(transfer ? [bankDetailsText(transfer)] : []),
     "",
     "Use " + reference + " as the transfer reference and send us proof of payment here. Thank you!",
   ].join("\n");

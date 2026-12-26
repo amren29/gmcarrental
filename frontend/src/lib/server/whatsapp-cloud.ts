@@ -2,6 +2,7 @@ import { env } from "node:process";
 import { z } from "zod";
 
 type Kind = "request" | "invoice" | "receipt";
+type CloudKind = Kind | "qr";
 type CloudDocument = {
   kind: Kind;
   reference: string;
@@ -9,6 +10,7 @@ type CloudDocument = {
   filename: string;
   caption: string;
   pdf: Uint8Array;
+  image?: Uint8Array;
 };
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -19,7 +21,7 @@ export class CloudError extends Error {
   }
 }
 
-function configuration(kind: Kind) {
+function configuration(kind: CloudKind) {
   if (typeof window !== "undefined") return null;
   const token = env.GM_WHATSAPP_TOKEN?.trim();
   const phoneId = env.GM_WHATSAPP_PHONE_ID?.trim();
@@ -30,10 +32,13 @@ function configuration(kind: Kind) {
       !/^v[1-9]\d{0,2}\.\d{1,2}$/.test(version)) return null;
   // A broken template setting must never fall back to a free-form session message.
   if (template && (!/^[a-z0-9_]{1,512}$/.test(template) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language))) return null;
+  if (kind === "qr" && template && ["REQUEST", "INVOICE", "RECEIPT"].some(
+    suffix => env["GM_WHATSAPP_TEMPLATE_" + suffix]?.trim() === template,
+  )) return null;
   return { token, template, language, base: "https://graph.facebook.com/" + version + "/" + phoneId };
 }
 
-export function cloudMode(kind: Kind): "off" | "session" | "template" {
+export function cloudMode(kind: CloudKind): "off" | "session" | "template" {
   const config = configuration(kind);
   return !config ? "off" : config.template ? "template" : "session";
 }
@@ -43,6 +48,15 @@ const messageResult = z.object({ messages: z.tuple([
   z.object({ id: z.string().regex(/^[\w.:+/=-]{1,512}$/) }),
 ]) });
 
+// This is a server-rendered image. Check its PNG signature and 8-bit RGB/RGBA header
+// before handing it to the provider, without re-encoding the payment code.
+const pngHeader = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82];
+function validImage(bytes: Uint8Array) {
+  return bytes.byteLength >= 33 && bytes.byteLength <= 5_000_000 &&
+    pngHeader.every((byte, index) => bytes[index] === byte) &&
+    bytes[24] === 8 && (bytes[25] === 2 || bytes[25] === 6);
+}
+
 function failure(uncertain: boolean) {
   return uncertain
     ? new CloudError("WhatsApp did not confirm the result. Check the chat before sending again.", true)
@@ -50,10 +64,15 @@ function failure(uncertain: boolean) {
 }
 
 export async function sendCloudDocument(input: CloudDocument, transport: Transport = fetch): Promise<{ messageId: string }> {
-  const config = configuration(input.kind);
+  const image = input.image !== undefined;
+  const bytes = input.image ?? input.pdf;
+  const config = configuration(image ? "qr" : input.kind);
   if (!config) throw new CloudError("WhatsApp delivery isn’t configured for this document.");
+  const validFile = image
+    ? input.kind === "request" && !input.pdf.byteLength && /^[\w][\w .-]{0,124}\.png$/i.test(input.filename) && validImage(bytes)
+    : /^[\w][\w .-]{0,124}\.pdf$/i.test(input.filename) && input.pdf.byteLength > 0;
   if (!/^[1-9]\d{7,14}$/.test(input.number) || !/^[\w-]{1,80}$/.test(input.reference) ||
-      !/^[\w][\w .-]{0,124}\.pdf$/i.test(input.filename) || !input.pdf.byteLength ||
+      !validFile ||
       (!config.template && (!input.caption.trim() || input.caption.length > 1024 || /https?:\/\//i.test(input.caption)))) {
     throw new CloudError("Check the phone number and document details before sending.");
   }
@@ -83,24 +102,26 @@ export async function sendCloudDocument(input: CloudDocument, transport: Transpo
   }
 
   const media = new FormData();
+  const contentType = image ? "image/png" : "application/pdf";
   media.set("messaging_product", "whatsapp");
-  media.set("type", "application/pdf");
-  media.set("file", new Blob([new Uint8Array(input.pdf)], { type: "application/pdf" }), input.filename);
+  media.set("type", contentType);
+  media.set("file", new Blob([new Uint8Array(bytes)], { type: contentType }), input.filename);
   const upload = uploadResult.safeParse(await post("media", media));
   if (!upload.success) throw failure(false);
 
-  const document = { id: upload.data.id, filename: input.filename };
+  const type = image ? "image" : "document";
+  const attachment = image ? { id: upload.data.id } : { id: upload.data.id, filename: input.filename };
   const message = template ? {
     type: "template",
     template: {
       name: template,
       language: { code: language },
       components: [
-        { type: "header", parameters: [{ type: "document", document }] },
+        { type: "header", parameters: [{ type, [type]: attachment }] },
         { type: "body", parameters: [{ type: "text", text: input.reference }] },
       ],
     },
-  } : { type: "document", document: { ...document, caption: input.caption } };
+  } : { type, [type]: { ...attachment, caption: input.caption } };
   const sent = messageResult.safeParse(await post("messages", JSON.stringify({
     messaging_product: "whatsapp", recipient_type: "individual", to: input.number, ...message,
   })));

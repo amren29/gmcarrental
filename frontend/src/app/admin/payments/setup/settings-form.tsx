@@ -158,7 +158,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
               <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight"><QrCode size={20} aria-hidden="true" /> Merchant QR</h2>
               {preview && <button type="button" className={clearButton} onClick={() => selectQR("remove")}>Remove QR</button>}
             </div>
-            <p className="mt-1 leading-relaxed text-[#52695f]">Use one clear, tested merchant QR screenshot. Include the whole code and its white border. PNG or JPEG, up to 3 MiB.</p>
+            <p className="mt-1 leading-relaxed text-[#52695f]">Upload your bank’s reusable merchant QR. Keep the full code and its white border. Test the recipient in your banking app. PNG or JPEG, up to 3 MB.</p>
             <label className="mt-4 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#95b1a4] bg-[#f4f7f5] px-3 font-bold hover:bg-[#edf4ef] focus-within:outline-2 focus-within:outline-[#41936d]">
               <Upload size={17} aria-hidden="true" /> {preview ? "Replace QR" : "Upload QR"}
               <input type="file" aria-label="Merchant QR" accept="image/png,image/jpeg" className="sr-only" onChange={event => {
