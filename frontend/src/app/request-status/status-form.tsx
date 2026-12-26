@@ -7,7 +7,7 @@ import { ArrowRight, CalendarCheck, CalendarX, Clock, Search } from "lucide-reac
 const statusInfo = {
   pending: {
     title: "Pending", icon: Clock,
-    message: "Your request is awaiting review. Check back here for confirmation before travelling to the pickup point.",
+    message: "This is a test request. No car has been reserved and staff won’t be notified.",
   },
   confirmed: {
     title: "Confirmed", icon: CalendarCheck,
@@ -40,7 +40,10 @@ export function StatusForm() {
     if (!input || input.value) return;
     try {
       const recent = sessionStorage.getItem("gm-last-request");
-      if (recent && referencePattern.test(recent)) input.value = recent;
+      if (recent && referencePattern.test(recent)) {
+        input.value = recent;
+        if (phoneInput.current) phoneInput.current.value = sessionStorage.getItem("gm-test-number") || "";
+      }
     } catch {
       // A private browsing session may only allow manual entry.
     }
@@ -68,21 +71,13 @@ export function StatusForm() {
 
     setBusy(true);
     try {
-      const response = await fetch("/api/requests/status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference, phone }),
-      });
-      const data = await response.json();
-      if (!response.ok && typeof data?.error === "string") {
-        setError(data.error);
-      } else if (response.ok && data?.reference === reference && Object.hasOwn(statusInfo, data.status)) {
-        setStatus(data.status);
+      if (reference === sessionStorage.getItem("gm-last-request") && phone.replace(/\D/g, "") === sessionStorage.getItem("gm-test-number")) {
+        setStatus("pending");
       } else {
-        setError("We couldn’t retrieve your status. Please try again later.");
+        setError("Use your latest test reference and sample phone number from this tab.");
       }
     } catch {
-      setError("Check your connection and try again.");
+      setError("This tab cannot access your test reference.");
     } finally {
       setBusy(false);
     }

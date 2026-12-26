@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CircleCheck, Clock3, Copy } from "lucide-react";
 import { Summary } from "@/components/booking/summary";
@@ -19,10 +19,8 @@ function ReceiptView({ receipt, vehicle, trip, extras }: {
   return (
     <section className="mx-auto max-w-xl py-6 sm:py-12">
       <CircleCheck size={52} className="mb-5" />
-      <h1 className="page-heading">Request received</h1>
-      <p className="mt-3 text-[#586760] leading-7">{receipt.status === "pending" ?
-        "Your request is waiting for staff confirmation. We’ll contact you to confirm the price and pickup arrangements." :
-        "Check your latest status below or use your reference to track this request."}</p>
+      <h1 className="page-heading">Test request created</h1>
+      <p className="mt-3 text-[#586760] leading-7">This preview stays in this tab. No car was reserved and no request was sent to staff.</p>
       <div className="rounded-2xl bg-[#f3f6f2] mt-7 p-6 sm:p-8">
         <p className="inline-flex items-center gap-2 capitalize text-sm font-bold"><Clock3 size={16} />{receipt.status}</p>
         <p className="font-mono font-bold text-2xl sm:text-3xl my-2 select-all">{receipt.reference}</p>
@@ -38,7 +36,7 @@ function ReceiptView({ receipt, vehicle, trip, extras }: {
         <p className="mt-5 font-bold">Estimated total &nbsp; {formatCurrency(estimate(vehicle, trip, extras).total)}</p>
         <p className="sample-note">No payment has been taken.</p>
       </div>
-      <p className="my-5 text-sm">Save your reference. You’ll need it and your phone number to check the status.</p>
+      <p className="my-5 text-sm">Check the sample status in this tab before closing it.</p>
       <Link className="action dark" href="/request-status">Track request <ArrowRight size={17} /></Link>
     </section>
   );
@@ -49,7 +47,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const id = useRef("");
+
   const quote = estimate(vehicle, trip, extras);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -65,26 +63,13 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
     setPending(true);
     setError("");
     try {
-      // Reuse this key on a retry if the response is lost after the server saves a request.
-      id.current ||= crypto.randomUUID();
-      const response = await fetch("/api/requests", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestId: id.current, vehicleId: vehicle.id, trip, addOnIds: extras, name, phone,
-          email: String(data.get("email")).trim(), notes: String(data.get("notes")).trim(),
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        setError(result.error || "Unable to send your request. Please try again.");
-        return;
-      }
-      if (!result.reference || !result.status) throw new Error("No receipt");
-      try { sessionStorage.setItem("gm-last-request", result.reference); } catch { /* Reference is also shown below. */ }
-      setReceipt(result);
+      const reference = "GM-" + crypto.randomUUID().replaceAll("-", "").slice(0,12).toUpperCase();
+      sessionStorage.setItem("gm-last-request", reference);
+      sessionStorage.setItem("gm-test-number", phone.replace(/\D/g, ""));
+      setReceipt({reference, status: "pending"});
       window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
-      setError("We couldn’t verify your submission. Check your connection and try again with the same details.");
+      setError("Allow storage for this tab to test the request.");
     } finally {
       setPending(false);
     }
@@ -96,11 +81,11 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
     <form method="post" onSubmit={submit} className="detail-grid request-form">
       <div>
         <h1 className="page-heading">Request a car</h1>
-        <p className="mt-3 text-[#586760]">Send your trip details for staff confirmation. No card or ID is needed.</p>
+        <p className="mt-3 text-[#586760]">Test preview only. Use sample details. The test reference and number stay in this tab.</p>
         <fieldset className="request-fields" disabled={pending}>
           <legend>Contact details</legend>
-          <label>Full name<input name="name" required minLength={2} maxLength={100} autoComplete="name" /></label>
-          <label>Phone number<input type="tel" name="phone" required maxLength={32} autoComplete="tel" /></label>
+          <label>Full name<input name="name" autoComplete="off" defaultValue="Test Driver" required minLength={2} maxLength={100} /></label>
+          <label>Phone number<input type="tel" name="phone" defaultValue="0120000000" required maxLength={32} autoComplete="off" /></label>
           <label className="sm:col-span-2">Email (optional)<input type="email" name="email" maxLength={254} autoComplete="email" /></label>
         </fieldset>
         <fieldset className="request-fields" disabled={pending}>
@@ -118,13 +103,13 @@ export function RequestForm({ vehicle, trip }: { vehicle: Vehicle; trip: Trip })
       <div className="review-side">
         <Summary vehicle={vehicle} trip={trip} extras={extras} />
         <div className="mt-5 text-sm leading-6 text-[#586760]">
-          We’ll use your contact details to follow up on the request. Read the{" "}
+          No booking will be sent. Read the{" "}
           <Link href="/privacy" target="_blank" className="underline">privacy notice</Link> and{" "}
           <Link href="/terms" target="_blank" className="underline">rental terms</Link>.
         </div>
         {error && <p role="alert" className="field-error">{error}</p>}
         <button className="action lime search-cta w-full mt-5" type="submit" disabled={pending}>
-          {pending ? "Sending…" : "Send request"} <ArrowRight size={18} />
+          {pending ? "Sending…" : "Test request"} <ArrowRight size={18} />
         </button>
         <span className="sr-only" aria-live="polite">Estimated total {formatCurrency(quote.total)}</span>
       </div>

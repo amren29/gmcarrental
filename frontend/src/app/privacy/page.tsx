@@ -5,7 +5,7 @@ export const metadata = { title: "Privacy" };
 export default function PrivacyPage() {
   return (
     <article className="mx-auto max-w-4xl bg-white px-5 py-12 text-[#102e26] sm:px-8 sm:py-20">
-      <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Privacy</h1>
+      <p className="mb-5 font-bold">Test preview. The sample number and reference stay in this tab. The following describes the live service.</p><h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Privacy</h1>
       <div className="mt-9 max-w-2xl space-y-8 leading-relaxed text-[#4b6259]">
         <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Your rental request</h2>

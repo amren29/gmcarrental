@@ -12,8 +12,7 @@ export default function RequestStatusPage() {
         </div>
         <h1 className="page-heading">Track my request</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-[var(--muted)]">
-          Enter the reference you received after submitting your rental request
-          and the phone number you used.
+          Preview only. Track your latest test request in this tab using the sample details.
         </p>
         <StatusForm />
       </div>

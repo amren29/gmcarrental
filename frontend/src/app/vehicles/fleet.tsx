@@ -76,7 +76,7 @@ export function Fleet({ vehicles, trip, savedOnly, category }: {
       </div>}
       <div className="flex flex-wrap gap-3 items-baseline justify-between my-6 text-sm text-[#586760]">
         <p role="status">{filtered.length} {filtered.length === 1 ? "car" : "cars"} for your trip</p>
-        <p>Sample rates and pickup points · Staff confirmation required</p>
+        <p>Test preview · Sample cars, rates and pickup points</p>
       </div>
       <div className="car-grid">{filtered.map(vehicle => <VehicleCard key={vehicle.id} trip={trip} vehicle={vehicle} />)}</div>
       {!filtered.length && <div className="text-center bg-[#f4f6f4] px-6 py-14 rounded-2xl">

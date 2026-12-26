@@ -1,5 +1,7 @@
 # GM Car Rental · Kota Kinabalu, Sabah
 
+> **Phone preview branch** — This build uses sample details and keeps the last test number and reference in the current browser tab. No staff sign-in or live reservation is available here. The full application and setup described below are in the preceding commit, bb93239. Use that version when connecting a live database.
+
 The customer website and staff request inbox run together in [frontend](frontend/README.md). The original PHP, Nginx and Compose files are incomplete prototype material. They are outside the running request flow.
 
 ## Try it locally
