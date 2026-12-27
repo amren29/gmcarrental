@@ -11,6 +11,7 @@ const views = {
   schedule: { label: "Schedule", href: "/admin/dashboard" },
   fleet: { label: "Fleet", href: "/admin/vehicles" },
   users: { label: "Users", href: "/admin/users" },
+  cleanup: { label: "Delete data", href: "/admin/cleanup" },
 };
 
 export async function StaffHeader({ active }: { active: keyof typeof views }) {
@@ -19,9 +20,9 @@ export async function StaffHeader({ active }: { active: keyof typeof views }) {
     <header className="bg-[#102e26] text-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-8">
         <Logo />
-        <nav aria-label="Staff" className="order-last grid w-full grid-cols-3 gap-1 text-xs font-semibold sm:flex sm:justify-between sm:text-sm xl:order-none xl:w-auto">
-          {Object.entries(views).map(([name, view]) => (
-            <Link key={name} href={view.href} aria-current={active === name ? "page" : undefined}
+        <nav aria-label="Staff" className="order-last grid w-full grid-cols-3 gap-1 text-xs font-semibold sm:flex sm:flex-wrap sm:justify-between sm:text-sm 2xl:order-none 2xl:w-auto">
+          {Object.entries(views).filter(([name]) => name !== "cleanup" || user.id === "superadmin").map(([name, view]) => (
+            <Link key={name} href={view.href} prefetch={name === "cleanup" ? false : null} aria-current={active === name ? "page" : undefined}
               className={`flex min-h-11 items-center justify-center rounded-xl px-1 py-2 text-center sm:px-3 ${active === name ? "bg-[#d3fa62] text-[#102e26]" : "hover:bg-white/10"}`}>
               {name === "users" && user.role === "staff" ? "My account" : view.label}
             </Link>

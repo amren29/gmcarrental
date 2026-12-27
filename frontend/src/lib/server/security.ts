@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import type { Client } from "@libsql/client";
+import type { Client, Transaction } from "@libsql/client";
 
 export const SESSION_LIFETIME = 8 * 60 * 60;
 const maxAttempts = { signins: 60, login: 8, password: 8, request: 20, lookup: 30 } as const;
@@ -95,7 +95,7 @@ export async function issueSession(db: Client, username: string, candidate: stri
   return result.rowsAffected === 1 ? token : null;
 }
 
-export async function sessionUser(db: Client, token: string): Promise<Identity | null> {
+export async function sessionUser(db: Client | Transaction, token: string): Promise<Identity | null> {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
   const { rows: [user] } = await db.execute({
     sql: `SELECT u.id, u.name, u.username, u.role, u.revision FROM staff_user_sessions s

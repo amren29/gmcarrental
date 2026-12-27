@@ -23,17 +23,18 @@ export async function addBlock(db: Client, input: unknown) {
   if (!parsed.success) return "invalid";
   const { vehicleId, starts, ends, reason } = parsed.data;
   if (starts >= ends || Date.parse(ends + ":00+08:00") <= Date.now()) return "invalid";
-  if (!await getCar(db, vehicleId)) return "invalid";
+  // Read the car in the insert so concurrent cleanup cannot leave an orphan block.
   const result = await db.execute({
     sql: `INSERT INTO vehicle_blocks (id, vehicle_id, starts, ends, reason, created_at)
-          SELECT ?, ?, ?, ?, ?, ?
-          WHERE NOT EXISTS (
+          SELECT ?, id, ?, ?, ?, ? FROM fleet_cars
+          WHERE id = ? AND NOT EXISTS (
             SELECT 1 FROM (${busyPeriods}) AS busy
             WHERE busy.vehicle_id = ? AND busy.starts < ? AND (busy.ends IS NULL OR busy.ends > ?)
           )`,
-    args: [randomUUID(), vehicleId, starts, ends, reason, new Date().toISOString(), vehicleId, ends, starts],
+    args: [randomUUID(), starts, ends, reason, new Date().toISOString(), vehicleId, vehicleId, ends, starts],
   });
-  return result.rowsAffected ? "blocked" : "conflict";
+  if (result.rowsAffected) return "blocked";
+  return await getCar(db, vehicleId) ? "conflict" : "invalid";
 }
 
 export async function releaseBlock(db: Client, id: unknown) {

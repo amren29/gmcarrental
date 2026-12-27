@@ -6,6 +6,8 @@ import { hashFormat, hashPassword } from "./security";
 import { VEHICLES } from "../catalogue";
 
 export async function initialize(db: Client, initialHash = "") {
+  // An existing fleet can be intentionally empty after handover cleanup.
+  const fleet = await db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fleet_cars'");
   await db.batch([
     `CREATE TABLE IF NOT EXISTS fleet_cars (
       id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 0,
@@ -15,11 +17,15 @@ export async function initialize(db: Client, initialHash = "") {
       id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL REFERENCES fleet_cars(id), data BLOB NOT NULL
     )`,
     "CREATE INDEX IF NOT EXISTS photo_owner ON fleet_photos(vehicle_id)",
-    // Preserve the original vehicle IDs referenced by earlier rentals. Never overwrite staff edits.
-    {
+    ...(fleet.rows.length ? [] : [{
       sql: `INSERT OR IGNORE INTO fleet_cars (id, details) VALUES ${VEHICLES.map(() => "(?, ?)").join(", ")}`,
       args: VEHICLES.flatMap(car => [car.id, JSON.stringify(car)]),
-    },
+    }]),
+    // Older previews sharing this DB still insert v1–v8 at startup. Ignore those
+    // seeds, including concurrent first connections. Staff create c-prefixed IDs.
+    `CREATE TRIGGER IF NOT EXISTS skip_legacy_fleet_seed BEFORE INSERT ON fleet_cars
+      WHEN NEW.id GLOB 'v[1-8]' AND NEW.revision = 0 AND NEW.last_edit IS NULL
+      BEGIN SELECT RAISE(IGNORE); END`,
     `CREATE TABLE IF NOT EXISTS rental_requests (
       reference TEXT PRIMARY KEY,
       request_id TEXT UNIQUE NOT NULL,
@@ -58,6 +64,7 @@ export async function initialize(db: Client, initialHash = "") {
       created_at INTEGER NOT NULL, message_id TEXT
     )`,
     "CREATE INDEX IF NOT EXISTS whatsapp_recent ON whatsapp_sends(fingerprint,created_at)",
+    "CREATE INDEX IF NOT EXISTS whatsapp_booking ON whatsapp_sends(reference)",
     `CREATE TABLE IF NOT EXISTS rental_handovers (
       reference TEXT PRIMARY KEY REFERENCES rental_requests(reference),
       out_at TEXT NOT NULL,

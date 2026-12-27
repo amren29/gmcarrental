@@ -34,6 +34,14 @@ The first connection creates the tables and bootstraps an empty account list onl
 
 The first username is `superadmin`. Give this account to the designated administrator privately. Under **Users**, change the initial password, add named accounts, edit profiles, reset passwords or disable and re-enable access. The protected Super Admin can grant or remove the Admin role. Admins can manage staff and change the merchant bank account or QR. Staff can handle rentals, fleet and payment records and can change their own password in **My account**. All users sign in at `/admin/login`. Password changes, resets, role changes and suspension end the affected sessions immediately. Sessions otherwise expire after eight hours. Keep the Super Admin credential in a password manager.
 
+## Clear test records before handover
+
+Sign in as the Super Admin and open **Delete data** (`/admin/cleanup`). Search by name, booking reference or vehicle ID. Test and real records appear together. Select individual rows or a group of displayed rows. Changing the search keeps earlier selections. Choose **Review deletion**, check every item, then type `DELETE` and choose **Delete permanently**. Cancel returns to your selection. You can delete up to 2,000 selected records at once.
+
+- A booking includes its payments, handovers and WhatsApp send logs. This removes access to its invoices and receipts in the app. It cannot return money, recall a WhatsApp message or remove a downloaded PDF. For real rentals use the normal cancellation and refund controls.
+- A car includes its uploaded photos. Select every linked booking and service block explicitly or keep that car. Deleting an account signs that user out. The Super Admin and payment setup are excluded. To remove bank details or a QR, open **Payments → Payment setup** separately.
+- The server rechecks the Super Admin session and the reviewed data together in a write transaction. If anything changed, refresh and review the current records. There is no undo in the dashboard.
+
 ## Catalogue and availability
 
 - Open **Calendar** for a seven-day or monthly view in Sabah time. Free days start a booking with the car and date selected. Open a day with activity for exact hours, blocked periods or booking details. Pending requests have no hold. **Check availability** filters by both locations and exact times.
@@ -45,7 +53,7 @@ The first username is `superadmin`. Give this account to the designated administ
 - Open **Fleet → Add car** or **Edit** in the staff area. Set the daily rate and deposit in whole ringgit. Weekly and monthly rates default to seven and thirty daily rates when left blank. The estimator uses the lowest applicable combination. Earlier requests keep their quoted prices.
 - Upload up to four JPG, PNG or WebP images per car, up to 15 MB each. The first photo is the cover. Staff can reorder and remove images. Uploads are resized and re-encoded without camera metadata. Keep the originals separately.
 - Turn off **Show on website** to hide a car from new searches and requests. Existing bookings and handovers remain accessible. Use a temporary block for servicing.
-- Database initialization seeds the sample listings in `src/lib/catalogue.ts` once per ID. Staff edits and the compressed photos persist in the same database as bookings. Include the full database in backups. Pickup points and extras are still configured in that file.
+- Database initialization seeds the sample listings in `src/lib/catalogue.ts` only when creating the fleet table. A compatibility trigger prevents older previews from restoring deleted starter listings. Staff edits and the compressed photos persist in the same database as bookings. Include the full database in backups. Pickup points and extras are still configured in that file.
 - The same vehicles must serve both ends of a trip. Opening hours use local time and accept a format such as `8:00 AM - 6:00 PM`. The current choices use 30-minute intervals.
 - Estimates count each started 24 hours and combine complete 7-day and 30-day rates with remaining days. Extras are per rental day. The deposit is shown separately. Staff verify the final price manually.
 - Requests preserve a snapshot of the quote and selected extras. Pending requests can be withdrawn. Confirmed rentals, cars out with customers and staff blocks affect availability. An overdue car remains unavailable until checked in. One vehicle ID represents one car. Two rentals may meet exactly at a return time. There is no turnaround buffer.
