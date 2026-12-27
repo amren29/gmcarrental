@@ -1,4 +1,5 @@
 import { confirmationDraft, draftPath } from "./whatsapp";
+import { signIn } from "./staff-login";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
 import { dayLabel } from "../../src/lib/format-trip";
@@ -60,8 +61,7 @@ async function openBookings(staff: Page) {
     await staff.goto("/admin/bookings");
   } else {
     await staff.goto("/admin/login");
-    await staff.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-    await staff.getByRole("button", { name: "Sign in" }).click();
+    await signIn(staff);
   }
   await expect(staff).toHaveURL(/\/admin\/bookings/);
   if (!staffSession) {

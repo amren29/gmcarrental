@@ -5,16 +5,16 @@ Run these commands from `frontend/` with Node.js 22 and npm. The storefront, sta
 ## Local setup
 
 1. Run `npm ci`.
-2. Set `GM_ADMIN_PASSWORD` in `.env.local`. A random password was already generated for this Mac. For a new installation, use a unique password of at least 16 characters. The following creates the local file only if it is missing.
+2. Set `GM_LOCAL_ADMIN_PASSWORD` in `.env.local`. Use a unique random password for the initial local Super Admin. The following creates the local file only if it is missing.
 
 ```sh
 if [ ! -e .env.local ]; then
-  (umask 077 && printf 'GM_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env.local)
+  (umask 077 && printf 'GM_LOCAL_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env.local)
 fi
 ```
 
 3. For a development preview run `npm run dev -- --hostname 127.0.0.1 --port 3195`. For a production preview run `npm run build` followed by `npm run start -- --hostname 127.0.0.1 --port 3195`.
-4. Open [the website](http://127.0.0.1:3195) or [the staff inbox](http://127.0.0.1:3195/admin/bookings). Sign in with the value of `GM_ADMIN_PASSWORD`. The shared staff session expires after eight hours. Changing the password and restarting the server invalidates existing sessions.
+4. Open [the website](http://127.0.0.1:3195) or [the staff inbox](http://127.0.0.1:3195/admin/bookings). Sign in as `superadmin` with your initial local password. After setup the database is authoritative. Changing the environment value will not reset an existing account.
 
 Local requests persist in `data/gm.db`. To change this, set `GM_LOCAL_DB` to a local file path outside public assets. Protect the database and its backups as customer data. Credentials, local data and test results are excluded from Git.
 
@@ -24,11 +24,15 @@ Use `frontend` as the Vercel project root. Set the following server-only environ
 
 | Variable | Value |
 | --- | --- |
-| `GM_ADMIN_PASSWORD` | A new random staff password, at least 16 characters |
+| `GM_INITIAL_ADMIN_HASH` | One-time scrypt verifier for a new database. Never enter the plaintext password here. |
 | `TURSO_DATABASE_URL` | The persistent database URL starting with `libsql://` or `https://` |
 | `TURSO_AUTH_TOKEN` | A database token permitted to create tables and read and write requests and sessions |
 
-The connection creates tables and the availability index on first use. When remote settings are incomplete on Vercel, the catalogue is readable and the app declines new requests. The website does not use the old PHP API or the root Compose setup. Do not upload local environment files or copy local test data into production.
+The first connection creates the tables and bootstraps an empty account list only. Generate the initial password in a password manager. From the frontend directory, supply it on stdin to `npm run --silent admin:hash` (12–128 characters). Save only the resulting verifier as a branch-specific secret. On later deployments with an existing administrator you can omit that variable. If the database is unavailable or no administrator has been configured, requests fail closed. The former shared password is ignored, and old shared sessions are revoked and blocked in that database once the first administrator exists. The website does not use the old PHP API or the root Compose setup. Do not upload local environment files or copy local test data into production.
+
+## Staff accounts
+
+The first username is `superadmin`. Give this account to the designated administrator privately. Under **Users**, change the initial password, add named accounts, edit profiles, reset passwords or disable and re-enable access. The protected Super Admin can grant or remove the Admin role. Admins can manage staff and change the merchant bank account or QR. Staff can handle rentals, fleet and payment records and can change their own password in **My account**. All users sign in at `/admin/login`. Password changes, resets, role changes and suspension end the affected sessions immediately. Sessions otherwise expire after eight hours. Keep the Super Admin credential in a password manager.
 
 ## Catalogue and availability
 

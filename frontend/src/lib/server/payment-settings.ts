@@ -112,7 +112,7 @@ async function encodeQR(file: File) {
   throw new PaymentSettingsError(400, "Use a cleaner screenshot showing only the merchant QR and its full border.");
 }
 
-export async function savePaymentSettings(db: Client, request: Request): Promise<PaymentSettings> {
+export async function savePaymentSettings(db: Client, request: Request, admin: { id: string; revision: number }): Promise<PaymentSettings> {
   const form = await readForm(request);
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) throw new PaymentSettingsError(400, "Check your bank details or QR image and try again.");
@@ -128,9 +128,11 @@ export async function savePaymentSettings(db: Client, request: Request): Promise
   const result = await db.execute({
     sql: `UPDATE payment_settings SET revision = revision + 1, bank = ?, holder = ?, account = ?,
           qr = CASE WHEN ? = 'keep' THEN qr ELSE ? END
-          WHERE id = 1 AND revision = ? RETURNING ${columns}`,
-    args: [bank, holder, account, qrAction, uploaded, revision],
+          WHERE id = 1 AND revision = ?
+            AND EXISTS (SELECT 1 FROM staff_users WHERE id = ? AND revision = ? AND active = 1 AND role = 'admin')
+          RETURNING ${columns}`,
+    args: [bank, holder, account, qrAction, uploaded, revision, admin.id, admin.revision],
   });
-  if (!result.rows.length) throw new PaymentSettingsError(409, "Payment details changed. Refresh and review the latest details before saving.");
+  if (!result.rows.length) throw new PaymentSettingsError(409, "Payment details or account permissions changed. Refresh and review before saving.");
   return settingsFrom(result.rows[0]);
 }

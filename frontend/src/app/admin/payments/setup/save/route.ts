@@ -1,13 +1,15 @@
 import { database } from "@/lib/server/database";
 import { editorSettings, PaymentSettingsError, savePaymentSettings } from "@/lib/server/payment-settings";
-import { signedIn } from "@/lib/server/staff";
+import { currentStaff } from "@/lib/server/staff";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
 export async function POST(request: Request) {
   try {
-    if (!await signedIn()) throw new PaymentSettingsError(401, "Your session expired. Sign in again to change payment details.");
-    const settings = await savePaymentSettings(await database(), request);
+    const user = await currentStaff();
+    if (!user) throw new PaymentSettingsError(401, "Your session expired. Sign in again to change payment details.");
+    if (user.role !== "admin") throw new PaymentSettingsError(403, "Only an administrator can change payment details.");
+    const settings = await savePaymentSettings(await database(), request, user);
     return Response.json({ settings: editorSettings(settings) }, { headers });
   } catch (error) {
     if (error instanceof PaymentSettingsError) {

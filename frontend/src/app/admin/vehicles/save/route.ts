@@ -1,9 +1,7 @@
-import { cookies } from "next/headers";
-import { database, staffPassword } from "@/lib/server/database";
+import { database } from "@/lib/server/database";
 import { saveCar } from "@/lib/server/fleet";
 import { FleetError } from "@/lib/server/fleet-photos";
-import { validSession } from "@/lib/server/security";
-import { sessionCookie } from "@/lib/server/staff";
+import { signedIn } from "@/lib/server/staff";
 
 const maxSize = 3 * 1024 * 1024;
 
@@ -50,8 +48,7 @@ export async function POST(request: Request) {
         (site && site !== "same-origin")) {
       throw new FleetError(403, "Save your changes from the staff website.");
     }
-    const token = (await cookies()).get(sessionCookie)?.value;
-    if (!token || !await validSession(await database(), token, staffPassword())) {
+    if (!await signedIn()) {
       throw new FleetError(401, "Your session expired. Sign in again in a new tab, then retry this save.");
     }
     const { input, photos } = await readForm(request);

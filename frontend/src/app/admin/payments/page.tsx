@@ -79,7 +79,7 @@ function BookingRow({ booking }: { booking: PaymentBooking }) {
   );
 }
 
-async function Overview({ params }: { params: Query }) {
+async function Overview({ params, canManageSetup }: { params: Query; canManageSetup: boolean }) {
   const filter = paymentFilters.find(item => item === params.filter) ?? "all";
   const page = typeof params.page === "string" && /^[1-9]\d{0,5}$/.test(params.page) ? Number(params.page) : 1;
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
@@ -98,7 +98,7 @@ async function Overview({ params }: { params: Query }) {
           <p className="mt-2 text-sm text-[#52695f]">Totals across all bookings. Choose a booking to record money received or returned.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/admin/payments/setup" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#bfd2c8] bg-white px-4 text-sm font-bold hover:bg-[#edf4ef]">Payment setup</Link>
+          {canManageSetup && <Link href="/admin/payments/setup" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#bfd2c8] bg-white px-4 text-sm font-bold hover:bg-[#edf4ef]">Payment setup</Link>}
           <Link href="/admin/calendar/new" className="inline-flex min-h-11 items-center rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">Add booking</Link>
         </div>
       </header>
@@ -161,13 +161,14 @@ async function Detail({ reference }: { reference: string }) {
 }
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireStaff();
+  const user = await requireStaff();
   const params = await searchParams;
   return (
     <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
       <StaffHeader active="payments" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
-        {typeof params.reference === "string" ? <Detail reference={params.reference} /> : <Overview params={params} />}
+        {typeof params.reference === "string" ? <Detail reference={params.reference} /> :
+          <Overview params={params} canManageSetup={user.role === "admin"} />}
       </main>
     </div>
   );

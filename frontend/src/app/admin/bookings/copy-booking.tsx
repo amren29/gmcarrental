@@ -7,8 +7,10 @@ import { formatSen, parseSen } from "@/lib/payments";
 import { dayLabel } from "@/lib/format-trip";
 import { Attachment } from "./whatsapp-attachment";
 
-function SharingForm({ options }: { options: MessageOptions }) {
-  const { booking, number, hasPayments, canConfirm, hasQR, transfer } = options;
+type SharingOptions = MessageOptions & { canManageSetup: boolean };
+
+function SharingForm({ options }: { options: SharingOptions }) {
+  const { booking, number, hasPayments, canConfirm, hasQR, transfer, canManageSetup } = options;
   const { name, reference, vehicleName, status, trip, summary } = booking;
   const [kind, setKind] = useState<MessageKind>(hasPayments ? "receipt" : "request");
   const [amount, setAmount] = useState("");
@@ -65,12 +67,14 @@ function SharingForm({ options }: { options: MessageOptions }) {
           {setup ? <div className="border-l-2 border-[#8abd74] pl-3 text-xs leading-relaxed wrap-anywhere">
             {transfer && <p>{transfer.bank} · {transfer.holder} · {transfer.account}</p>}
             {hasQR && !valid && <p>Enter an amount to prepare your QR and booking details.</p>}
-            <a href="/admin/payments/setup" className="font-bold underline underline-offset-2">
+            {canManageSetup && <a href="/admin/payments/setup" className="font-bold underline underline-offset-2">
               {hasQR ? "Payment setup" : "Add a payment QR"}
-            </a>
+            </a>}
           </div> : <div className="rounded-xl bg-amber-50 p-4 leading-relaxed text-amber-950">
-            Upload a merchant QR to share a payment image or save a bank account for text requests.
-            <a href="/admin/payments/setup" className="mt-1 block font-bold underline">Set up payment details</a>
+            {canManageSetup ? <>
+              Upload a merchant QR to share a payment image or save a bank account for text requests.
+              <a href="/admin/payments/setup" className="mt-1 block font-bold underline">Set up payment details</a>
+            </> : "Ask an administrator to add the bank account or merchant QR before requesting payment."}
           </div>}
           {hasQR && valid && <Attachment key={"qr-" + amount} options={options} kind="request"
             media="qr" amount={amount} disabled={busy} onBusy={setBusy} />}
@@ -108,7 +112,7 @@ function SharingForm({ options }: { options: MessageOptions }) {
 function Composer({ reference, dismiss }: { reference: string; dismiss: () => void }) {
   const title = useId();
   const ref = useRef<HTMLDialogElement>(null);
-  const [options, setOptions] = useState<MessageOptions>();
+  const [options, setOptions] = useState<SharingOptions>();
   const [error, setError] = useState("");
   useEffect(() => {
     const dialog = ref.current!;

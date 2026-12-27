@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
+import { signIn } from "./staff-login";
 
 test.use({ viewport: { width: 1440, height: 960 } });
 
@@ -35,8 +36,7 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await expect(staff).toHaveURL(/\/admin\/login/);
     const unsigned = await staff.request.post("/admin/vehicles/save", { headers: { origin: baseURL! } });
     expect(unsigned.status()).toBe(401);
-    await staff.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-    await staff.getByRole("button", { name: "Sign in" }).click();
+    await signIn(staff);
     await staff.getByRole("link", { name: "Fleet", exact: true }).click();
     const crossSite = await staff.request.post("/admin/vehicles/save", { headers: { origin: "https://example.invalid" } });
     expect(crossSite.status()).toBe(403);

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --import tsx --test tests/*.test.ts",
+    "admin:hash": "node --import tsx scripts/admin-hash.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

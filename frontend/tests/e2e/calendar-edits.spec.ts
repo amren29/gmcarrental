@@ -1,4 +1,5 @@
 import { confirmationDraft } from "./whatsapp";
+import { signIn } from "./staff-login";
 import { expect, test } from "@playwright/test";
 import { dayLabel } from "../../src/lib/format-trip";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
@@ -24,8 +25,7 @@ test("a calendar car swap and extension update the same booking, quote and publi
   const extended = withDuration(trip, 2);
 
   await page.goto("/admin/login");
-  await page.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page);
   await expect(page).toHaveURL(/\/admin\/bookings/);
   const crossSite = await page.request.post(editPath, {
     headers: { Origin: "https://other.invalid", "Sec-Fetch-Site": "cross-site" },

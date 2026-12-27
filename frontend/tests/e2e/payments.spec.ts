@@ -3,6 +3,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import sharp from "sharp";
 import { defaultTrip } from "../../src/lib/rental";
 import { closeWhatsApp, inspectDraft, openWhatsApp } from "./whatsapp";
+import { signIn } from "./staff-login";
 
 const recordPath = "/admin/payments/record";
 const setupPath = "/admin/payments/setup";
@@ -347,8 +348,7 @@ test("payments, setup, recording and customer PDFs require a staff session", asy
 
 test("a booking deposit reduces rent while a separate security deposit can be held and returned", async ({ page }) => {
   await page.goto("/admin/login");
-  await page.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page);
   await expect(page).toHaveURL(/\/admin\/bookings/);
   const crossSite = await page.request.post(recordPath, {
     headers: { Origin: "https://other.invalid", "Sec-Fetch-Site": "cross-site" },

@@ -13,6 +13,7 @@ async function fixture(t: TestContext) {
   const db = createClient({ url: "file::memory:" });
   t.after(() => db.close());
   await initialize(db);
+  await db.execute("INSERT INTO staff_users(id, name, username, role, password_hash) VALUES ('u1', 'Test', 'test', 'admin', '')");
 
   function form(changes: Record<string, string | File> = {}) {
     const fields = new FormData();
@@ -22,7 +23,7 @@ async function fixture(t: TestContext) {
     return fields;
   }
   const post = (body: BodyInit, headers: HeadersInit = { origin }) =>
-    savePaymentSettings(db, new Request(path, { method: "POST", headers, body }));
+    savePaymentSettings(db, new Request(path, { method: "POST", headers, body }), { id: "u1", revision: 0 });
   return { db, post, form, read: () => readPaymentSettings(db) };
 }
 
@@ -120,4 +121,11 @@ test("two staff members saving the same revision cannot overwrite each other", a
   assert.ok(["001122", "003344"].includes(current.account));
   await assert.rejects(post(form({ qrAction: "remove" })), { status: 409 });
   assert.deepEqual(await read(), current);
+});
+
+test("a demoted administrator cannot save bank details from an older form", async t => {
+  const { db, post, form, read } = await fixture(t);
+  await db.execute("UPDATE staff_users SET role = 'staff', revision = 1 WHERE id = 'u1'");
+  await assert.rejects(post(form(merchant)), { status: 409 });
+  assert.equal((await read()).revision, 0);
 });

@@ -37,7 +37,7 @@ export default defineConfig({
       TURSO_DATABASE_URL: "",
       TURSO_AUTH_TOKEN: "",
       GM_LOCAL_DB: process.env.GM_E2E_DB,
-      GM_ADMIN_PASSWORD: process.env.GM_E2E_PASSWORD,
+      GM_LOCAL_ADMIN_PASSWORD: process.env.GM_E2E_PASSWORD,
     },
   },
 });

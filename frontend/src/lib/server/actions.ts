@@ -2,24 +2,32 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { database, staffPassword } from "./database";
+import { database } from "./database";
 import { changeStatus, recordHandover } from "./requests";
-import { checkLimit, issueSession, revokeSession, SESSION_LIFETIME } from "./security";
+import { checkLimit, clearLoginLimit, issueSession, revokeSession, SESSION_LIFETIME, usernamePattern } from "./security";
 import { requireStaff, sessionCookie } from "./staff";
 
 const path = "/admin";
 export async function login(form: FormData) {
   const candidate = form instanceof FormData ? form.get("password") : null;
-  if (typeof candidate !== "string") redirect("/admin/login?error=invalid");
+  const value = form instanceof FormData ? form.get("username") : null;
+  const username = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (typeof candidate !== "string" || candidate.length > 128 || !usernamePattern.test(username)) {
+    redirect("/admin/login?error=invalid");
+  }
   let error = "";
   try {
     const db = await database();
-    if (!await checkLimit(db, await headers(), "login")) {
+    const requestHeaders = await headers();
+    if (!await checkLimit(db, requestHeaders, "signins") || !await checkLimit(db, requestHeaders, "login", username)) {
       error = "limit";
     } else {
-      const token = await issueSession(db, candidate, staffPassword());
+      const token = await issueSession(db, username, candidate);
       if (token) {
-        (await cookies()).set(sessionCookie, token, {
+        await clearLoginLimit(db, requestHeaders, username);
+        const store = await cookies();
+        store.set("gm_staff", "", { path, maxAge: 0 });
+        store.set(sessionCookie, token, {
           httpOnly: true, sameSite: "strict", path, secure: process.env.NODE_ENV === "production",
           maxAge: SESSION_LIFETIME,
         });
@@ -39,7 +47,7 @@ export async function logout() {
   store.set(sessionCookie, "", { path, maxAge: 0 });
   if (token) {
     try {
-      await revokeSession(await database(), token, staffPassword());
+      await revokeSession(await database(), token);
     } catch {
       redirect("/admin/login?error=offline");
     }

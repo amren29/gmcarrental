@@ -3,13 +3,13 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { StaffHeader } from "@/app/admin/bookings/staff-header";
 import { database } from "@/lib/server/database";
 import { readPaymentSettings, editorSettings } from "@/lib/server/payment-settings";
-import { requireStaff } from "@/lib/server/staff";
+import { requireAdmin } from "@/lib/server/staff";
 import { SettingsForm } from "./settings-form";
 
 export const metadata = { title: "Payment setup", robots: { index: false, follow: false } };
 
 export default async function PaymentSetupPage() {
-  await requireStaff();
+  await requireAdmin();
   const settings = await database().then(readPaymentSettings).then(editorSettings).catch(() => null);
   return (
     <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">

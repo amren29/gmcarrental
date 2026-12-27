@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signIn } from "./staff-login";
 
 const phone = "+60 12 000 1111";
 
@@ -30,7 +31,8 @@ test("customer pages and the mobile menu keep staff access separate", async ({ p
   await expect(page).toHaveURL(/\/request-status$/);
   await page.goto("/admin/login");
   await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
-  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
 });
 
 test("a staff confirmation reserves the requested car and updates the customer tracker", async ({ page }) => {
@@ -67,8 +69,7 @@ test("a staff confirmation reserves the requested car and updates the customer t
 
   await page.goto("/admin/bookings");
   await expect(page).toHaveURL(/\/admin\/login/);
-  await page.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page);
   const card = page.getByRole("article").filter({ hasText: reference });
   await expect(card).toContainText("Sample Renter");
   await expect(card).toContainText("Perodua Myvi");

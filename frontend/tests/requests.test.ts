@@ -7,7 +7,7 @@ import { defaultTrip, estimate } from "../src/lib/rental";
 import { initialize } from "../src/lib/server/database";
 import { getUnavailableVehicleIds } from "../src/lib/server/availability";
 import { addRequest, changeStatus, listRequests, lookupStatus, recordHandover, withdrawRequest } from "../src/lib/server/requests";
-import { checkLimit, issueSession, revokeSession, validSession } from "../src/lib/server/security";
+import { checkLimit } from "../src/lib/server/security";
 import { POST } from "../src/app/api/requests/route";
 import { POST as statusPOST } from "../src/app/api/requests/status/route";
 
@@ -233,22 +233,6 @@ test("a maintenance block prevents search, requests, confirmation and early pick
   assert.equal(await changeStatus(db, reference, "confirmed"), "conflict");
   assert.equal(await changeStatus(db, next.reference, "confirmed"), "updated");
   assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
-});
-
-test("session tokens are revocable, expire and become invalid when the password changes", async t => {
-  const { db } = await fixture(t);
-  const password = randomBytes(24).toString("hex");
-  assert.equal(await issueSession(db, "wrong", password), null);
-  const token = await issueSession(db, password, password);
-  assert.ok(token);
-  assert.equal(await validSession(db, token, password), true);
-  assert.equal(await validSession(db, token, password + "changed"), false);
-  await revokeSession(db, token, password);
-  assert.equal(await validSession(db, token, password), false);
-  const another = await issueSession(db, password, password);
-  assert.ok(another);
-  await db.execute("UPDATE staff_sessions SET expires = 0");
-  assert.equal(await validSession(db, another, password), false);
 });
 
 test("limits are enforced independently for sign-in and request lookup", async t => {

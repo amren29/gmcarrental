@@ -1,4 +1,5 @@
 import { confirmationDraft, draftPath } from "./whatsapp";
+import { signIn } from "./staff-login";
 import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration, type Trip } from "../../src/lib/rental";
 
@@ -81,8 +82,7 @@ test("a WhatsApp booking reserves the car immediately, rejects a competing booki
     await checkAvailability(customer, trip, true);
 
     await staff.goto("/admin/login");
-    await staff.getByLabel("Password").fill(process.env.GM_E2E_PASSWORD!);
-    await staff.getByRole("button", { name: "Sign in" }).click();
+    await signIn(staff);
     await expect(staff).toHaveURL(/\/admin\/bookings/);
     const crossSite = await staff.request.post("/admin/calendar/save", {
       headers: { Origin: "https://other.invalid", "Sec-Fetch-Site": "cross-site" },

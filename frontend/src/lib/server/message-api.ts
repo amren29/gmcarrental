@@ -2,7 +2,7 @@ import { messageOptions, prepareMessage, prepareQR, sendMessage } from "./bookin
 import { database } from "./database";
 import { readJson } from "./public-api";
 import { RequestError } from "./requests";
-import { signedIn } from "./staff";
+import { currentStaff } from "./staff";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -13,13 +13,15 @@ const headers = {
 
 export async function messageApi(request: Request, action: "options" | "prepare" | "qr" | "send") {
   try {
-    if (!await signedIn()) throw new RequestError(401, "Sign in again to share booking documents.");
+    const user = await currentStaff();
+    if (!user) throw new RequestError(401, "Sign in again to share booking documents.");
     const db = await database();
     const url = new URL(request.url);
     if (action === "options") {
       const refs = url.searchParams.getAll("reference");
       if (refs.length !== 1) throw new RequestError(400, "Choose a single booking.");
-      return Response.json(await messageOptions(db, refs[0]), { headers });
+      const options = await messageOptions(db, refs[0]);
+      return Response.json({ ...options, canManageSetup: user.role === "admin" }, { headers });
     }
     const expected = url.protocol + "//" + (request.headers.get("host") || url.host);
     if (request.headers.get("origin") !== expected) throw new RequestError(403, "Use the staff website to share documents.");

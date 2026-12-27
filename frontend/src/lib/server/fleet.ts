@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
@@ -47,7 +48,8 @@ export async function listFleet(db: Client, visibleOnly = false) {
 }
 
 export async function publicFleet(): Promise<FleetCar[]> {
-  if (!process.env.GM_ADMIN_PASSWORD && !process.env.VERCEL && !process.env.TURSO_DATABASE_URL && !process.env.TURSO_AUTH_TOKEN) {
+  if (!process.env.GM_LOCAL_DB && !process.env.GM_LOCAL_ADMIN_PASSWORD && !process.env.GM_INITIAL_ADMIN_HASH &&
+      !process.env.VERCEL && !process.env.TURSO_DATABASE_URL && !process.env.TURSO_AUTH_TOKEN && !existsSync("./data/gm.db")) {
     // Read-only sample catalogue for unconfigured development builds.
     return VEHICLES.filter(car => car.status === "available").map(car => ({ ...car, revision: 0 }));
   }

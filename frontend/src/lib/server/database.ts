@@ -2,9 +2,10 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient, type Client } from "@libsql/client";
+import { hashFormat, hashPassword } from "./security";
 import { VEHICLES } from "../catalogue";
 
-export async function initialize(db: Client) {
+export async function initialize(db: Client, initialHash = "") {
   await db.batch([
     `CREATE TABLE IF NOT EXISTS fleet_cars (
       id TEXT PRIMARY KEY, revision INTEGER NOT NULL DEFAULT 0,
@@ -77,17 +78,36 @@ export async function initialize(db: Client) {
     `CREATE TABLE IF NOT EXISTS staff_sessions (
       digest TEXT PRIMARY KEY, expires INTEGER NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS staff_users (
+      id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, name TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('admin','staff')), password_hash TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), revision INTEGER NOT NULL DEFAULT 0,
+      CHECK(id <> 'superadmin' OR (active = 1 AND role = 'admin'))
+    )`,
+    `CREATE TABLE IF NOT EXISTS staff_user_sessions (
+      digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, user_id TEXT NOT NULL REFERENCES staff_users(id)
+    )`,
+    "CREATE INDEX IF NOT EXISTS staff_session_owner ON staff_user_sessions(user_id)",
+    `CREATE TRIGGER IF NOT EXISTS revoke_staff_sessions AFTER UPDATE ON staff_users
+      WHEN NEW.active <> OLD.active OR NEW.role <> OLD.role OR NEW.password_hash <> OLD.password_hash
+      BEGIN DELETE FROM staff_user_sessions WHERE user_id = OLD.id; END`,
+    // Provision only an empty database. Restarts and redeployments cannot reset credentials.
+    ...(hashFormat.test(initialHash) ? [{
+      sql: `INSERT INTO staff_users(id, username, name, role, password_hash)
+            SELECT 'superadmin', 'superadmin', 'Super Admin', 'admin', ?
+            WHERE NOT EXISTS(SELECT 1 FROM staff_users)`,
+      args: [initialHash],
+    }] : []),
+    // Retire the old login on other deployments still pointing at this database.
+    "DELETE FROM staff_sessions WHERE EXISTS (SELECT 1 FROM staff_users)",
+    `CREATE TRIGGER IF NOT EXISTS stop_shared_login BEFORE INSERT ON staff_sessions
+      WHEN EXISTS (SELECT 1 FROM staff_users)
+      BEGIN SELECT RAISE(ABORT, 'Shared login retired'); END`,
     `CREATE TABLE IF NOT EXISTS request_limits (
       bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL
     )`,
   ], "write");
   return db;
-}
-
-export function staffPassword() {
-  const password = process.env.GM_ADMIN_PASSWORD;
-  if (!password || password.trim().length < 16) throw new Error("Staff access is not configured");
-  return password;
 }
 
 async function connect() {
@@ -107,7 +127,13 @@ async function connect() {
     db = createClient({ url: pathToFileURL(file).href, timeout: 5000 });
   }
   try {
-    return await initialize(db);
+    const localPassword = !url && !process.env.VERCEL && process.env.GM_LOCAL_ADMIN_PASSWORD;
+    const seed = localPassword && localPassword.trim().length >= 12 && localPassword.length <= 128
+      ? await hashPassword(localPassword) : process.env.GM_INITIAL_ADMIN_HASH?.trim();
+    await initialize(db, seed);
+    const users = await db.execute("SELECT 1 FROM staff_users WHERE active = 1 AND role = 'admin' LIMIT 1");
+    if (!users.rows.length) throw new Error("Initial administrator is not configured");
+    return db;
   } catch (error) {
     db.close();
     throw error;
@@ -116,7 +142,6 @@ async function connect() {
 
 let connection: Promise<Client> | undefined;
 export function database() {
-  staffPassword();
   connection ??= connect().catch(error => {
     connection = undefined;
     throw error;
