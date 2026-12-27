@@ -15,6 +15,24 @@ async function checkStatus(page: Page, reference: string, expected: string) {
   await expect(page.getByRole("heading", { name: expected, exact: true })).toBeVisible();
 }
 
+test("customer pages and the mobile menu keep staff access separate", async ({ page }) => {
+  const staffLinks = page.locator('a[href^="/admin"]');
+  for (const path of ["/", "/vehicles", "/request-status"]) {
+    await page.goto(path);
+    await expect(page.getByRole("link", { name: "Track a request" })).toBeVisible();
+    await expect(staffLinks).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.getByRole("link", { name: "My request" })).toBeVisible();
+  await expect(staffLinks).toHaveCount(0);
+  await page.goto("/login");
+  await expect(page).toHaveURL(/\/request-status$/);
+  await page.goto("/admin/login");
+  await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
+  await expect(page.getByLabel("Password")).toBeVisible();
+});
+
 test("a staff confirmation reserves the requested car and updates the customer tracker", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("checkbox", { name: "Return to a different location" }).check();

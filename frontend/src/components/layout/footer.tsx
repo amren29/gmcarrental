@@ -19,7 +19,6 @@ export function Footer() {
           <p className="mr-auto">GM Car Rental &nbsp;·&nbsp; Kota Kinabalu, Sabah</p>
           <Link href="/terms">Rental terms</Link>
           <Link href="/privacy">Privacy</Link>
-          <Link href="/admin/login">Staff sign in</Link>
         </div>
       </div>
     </footer>
