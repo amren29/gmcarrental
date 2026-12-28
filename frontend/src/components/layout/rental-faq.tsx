@@ -59,8 +59,10 @@ const questions = [
     question: "Can I change or cancel a booking?",
     answer: (
       <>
-        You can cancel a pending request online with your reference and phone number. For a confirmed
-        booking, contact our team as early as possible. We cannot accept cancellations or issue refunds
+        Open <Link href="/request-status" className="font-bold underline underline-offset-4">My request</Link>,
+        enter your reference and choose Edit trip. Verify your phone number and review the new estimate.
+        You can update or cancel pending requests. Changes to confirmed bookings need staff approval.
+        For cancellation of a confirmed booking, contact our team. We cannot accept cancellations or issue refunds
         within 24 hours of pickup. See the{" "}
         <Link href="/terms" className="font-bold underline underline-offset-4">rental terms</Link>.
       </>

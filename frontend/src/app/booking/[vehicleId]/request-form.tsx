@@ -61,7 +61,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
   const quote = estimate(vehicle, trip, [], locations, outsideSandakan);
   const tooShort = outsideSandakan && quote.days < 2;
 
-  function saveForEdit(event: { preventDefault: () => void }) {
+  function saveForSearch(event: { preventDefault: () => void }) {
     if (pending || !form.current) return event.preventDefault();
     save({ ...readFields(form.current), outsideSandakan });
   }
@@ -169,7 +169,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
             </p>
             {tooShort && <p role="alert" className="field-error">
               Your trip is only one rental day.{" "}
-              <Link className="underline" onNavigate={saveForEdit} href={"/vehicles/" + vehicle.id + "?" + tripQuery(trip) + "#edit-trip"}>
+              <Link className="underline" onNavigate={saveForSearch} href={"/vehicles?" + tripQuery(trip)}>
                 Change your dates
               </Link> to rent for at least two days.
             </p>}
@@ -181,7 +181,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
           </div>
         </div>
         <div className="review-side">
-          <Summary vehicle={vehicle} trip={trip} outsideSandakan={outsideSandakan} onEdit={saveForEdit} />
+          <Summary vehicle={vehicle} trip={trip} outsideSandakan={outsideSandakan} onChangeSearch={saveForSearch} />
           <div className="mt-5 text-sm leading-6 text-[var(--muted)]">
             We’ll use your contact details to follow up on your request. Read the{" "}
             <Link href="/privacy" target="_blank" className="underline">privacy notice</Link> and{" "}

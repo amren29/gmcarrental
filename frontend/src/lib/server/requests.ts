@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
 import { ADD_ONS } from "../catalogue";
+import type { ProposedTrip } from "../customer-trip";
 import { activeSettings, getSettings } from "./locations";
 import { getCar } from "./fleet";
 import { estimate, rentalDays, supportsTrip, validateTrip, type Trip } from "../rental";
@@ -19,6 +20,9 @@ export type Status = "pending" | "confirmed" | "declined" | "cancelled" | "activ
 export type Handover = { at: string; odometer: number; fuel: number; notes: string };
 export type StaffRequest = {
   source?: string;
+  customerEditId?: string;
+  proposedTrip?: ProposedTrip;
+  changeOutcome?: "approved" | "declined" | "replaced";
   destination?: string;
   purpose?: string;
   outsideSandakan?: boolean;
@@ -250,7 +254,15 @@ async function matchingRequest(db: Client, body: unknown) {
   const { vehicleName, trip, pickupLocation, returnLocation, quote, extras } = details;
   const summary = { reference, status: rows[0].status as Status, vehicleName,
     trip, pickupLocation, returnLocation, quote, extras };
-  return { summary, storedPhone: details.phone, receiptAvailable: Boolean(rows[0].has_receipt) };
+  const proposed = summary.status === "confirmed" ? details.proposedTrip : undefined;
+  const change = proposed ? {
+    proposedTrip: {
+      vehicleName: proposed.vehicleName, trip: proposed.trip, pickupLocation: proposed.pickupLocation,
+      returnLocation: proposed.returnLocation, quote: proposed.quote, destination: proposed.destination,
+      outsideSandakan: proposed.outsideSandakan,
+    },
+  } : (summary.status === "confirmed" && details.changeOutcome ? { changeOutcome: details.changeOutcome } : {});
+  return { summary, storedPhone: details.phone, receiptAvailable: Boolean(rows[0].has_receipt), change };
 }
 
 export async function lookupStatus(db: Client, body: unknown) {
@@ -262,8 +274,8 @@ export async function lookupStatus(db: Client, body: unknown) {
 export async function trackRequest(db: Client, body: unknown) {
   const parsed = trackingSchema.safeParse(body);
   if (!parsed.success) {
-    const { summary, receiptAvailable } = await matchingRequest(db, body);
-    return { ...summary, receiptAvailable };
+    const { summary, receiptAvailable, change } = await matchingRequest(db, body);
+    return { ...summary, receiptAvailable, ...change };
   }
   const { reference } = parsed.data;
   const { rows } = await db.execute({
@@ -286,7 +298,7 @@ export async function withdrawRequest(db: Client, body: unknown) {
   return { ...summary, status: "cancelled" as const };
 }
 
-export async function changeStatus(db: Client, reference: string, status: string) {
+export async function changeStatus(db: Client, reference: string, status: string, expectedEditId?: string) {
   if (!referenceSchema.safeParse(reference).success ||
       !["confirmed", "declined", "cancelled"].includes(status)) return "stale";
 
@@ -296,6 +308,7 @@ export async function changeStatus(db: Client, reference: string, status: string
     {
       sql: `UPDATE rental_requests AS target SET status = ?, updated_at = ?
             WHERE reference = ? AND status = ?
+              AND (? IS NULL OR COALESCE(json_extract(details, '$.customerEditId'), '') = ?)
               AND NOT EXISTS (SELECT 1 FROM rental_handovers WHERE reference = target.reference)
               AND (? != 'confirmed' OR (
                 starts > ${malaysiaNow} AND
@@ -304,16 +317,17 @@ export async function changeStatus(db: Client, reference: string, status: string
                   AND other.starts < target.ends AND (other.ends IS NULL OR other.ends > target.starts)
                 )
               ))`,
-      args: [status, new Date().toISOString(), reference, previous, status],
+      args: [status, new Date().toISOString(), reference, previous, expectedEditId ?? null, expectedEditId ?? null, status],
     },
     {
-      sql: `SELECT status, starts > ${malaysiaNow} AS upcoming
+      sql: `SELECT status, COALESCE(json_extract(details, '$.customerEditId'), '') AS edit_id, starts > ${malaysiaNow} AS upcoming
             FROM rental_requests WHERE reference = ?`,
       args: [reference],
     },
   ], "write");
   if (update.rowsAffected === 1) return "updated";
   const row = current.rows[0];
+  if (expectedEditId !== undefined && expectedEditId !== row?.edit_id) return "stale";
   return row?.status === "pending" && row.upcoming && status === "confirmed" ? "conflict" : "stale";
 }
 
@@ -372,7 +386,7 @@ export async function recordHandover(
 }
 
 export async function listRequests(
-  status: "all" | Status,
+  status: "all" | "changes" | Status,
   page: number,
   client?: Client,
   reference = "",
@@ -383,9 +397,12 @@ export async function listRequests(
   if (query && !referenceSchema.safeParse(query).success) return { items: [], hasMore: false };
   const { rows } = await db.execute({
     sql: `SELECT r.*, ${paymentColumns} FROM (${staffSelect}) r
-          WHERE (? = 'all' OR status = ?) AND (? = '' OR reference = ?)
-          ORDER BY created_at DESC, reference DESC LIMIT ? OFFSET ?`,
-    args: [status, status, query, query, size + 1, (page - 1) * size],
+          WHERE (? = 'all' OR status = ? OR
+            (? = 'changes' AND status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object'))
+            AND (? = '' OR reference = ?)
+          ORDER BY CASE WHEN status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object'
+            THEN 0 ELSE 1 END, created_at DESC, reference DESC LIMIT ? OFFSET ?`,
+    args: [status, status, status, query, query, size + 1, (page - 1) * size],
   });
   const items = rows.slice(0, size).map(row => {
     const item = toStaffRequest(row);

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CalendarCheck, CalendarX, Car, CircleCheck, Clock, Copy, Printer } from "lucide-react";
 import { dayLabel, timeLabel } from "@/lib/format-trip";
+import type { PublicTripChange } from "@/lib/customer-trip";
 import type { estimate, Trip } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
 import "./request-print.css";
@@ -37,6 +38,8 @@ const statusInfo = {
 export type Receipt = { reference: string; status: keyof typeof statusInfo };
 export type CustomerRequest = Receipt & {
   receiptAvailable?: boolean;
+  proposedTrip?: PublicTripChange;
+  changeOutcome?: "approved" | "declined" | "replaced";
   vehicleName: string;
   pickupLocation: string;
   returnLocation: string;
@@ -78,6 +81,20 @@ export function lastReference() {
   } catch { return ""; }
 }
 
+function ChangeSummary({ plan }: { plan: PublicTripChange }) {
+  const { trip, quote } = plan;
+  return (
+    <section className="mt-4 space-y-2 rounded-xl bg-white p-4 text-sm leading-relaxed wrap-anywhere">
+      <h3 className="font-extrabold">Changes awaiting staff approval</h3>
+      <p>Your current booking stays confirmed until staff approve the following changes.</p>
+      <p className="font-bold">{plan.vehicleName} · {plan.destination}</p>
+      <p>Pick-up at {plan.pickupLocation}<br />{dayLabel(trip.pickupDate)} · {timeLabel(trip.pickupTime)}</p>
+      <p>Return at {plan.returnLocation}<br />{dayLabel(trip.returnDate)} · {timeLabel(trip.returnTime)}</p>
+      <p className="font-bold">Proposed total {formatCurrency(quote.total)} · Separate deposit {formatCurrency(quote.deposit)}</p>
+    </section>
+  );
+}
+
 export function RequestDetails({ request, actions }: { request: Receipt | CustomerRequest; actions?: ReactNode }) {
   const [copyMessage, setCopyMessage] = useState("");
   const { reference, status } = request;
@@ -114,6 +131,12 @@ export function RequestDetails({ request, actions }: { request: Receipt | Custom
             </button>}
           </div>
           <p aria-live="polite" className="text-sm text-[var(--muted)]">{copyMessage}</p>
+          {details?.proposedTrip && <ChangeSummary plan={details.proposedTrip} />}
+          {details?.changeOutcome && <p className="mt-4 rounded-xl bg-white p-4 text-sm font-bold">
+            {details.changeOutcome === "approved" ? "Staff approved your changes. Your updated trip is shown below." :
+              details.changeOutcome === "declined" ? "Staff declined your changes. Your original booking is still confirmed." :
+                "Staff updated your trip directly. Please check the latest booking below."}
+          </p>}
           {actions}
         </div>
       </div>

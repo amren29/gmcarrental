@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { database } from "./database";
+import { decideTripChange } from "./customer-trip";
 import { changeStatus, recordHandover } from "./requests";
 import { checkLimit, clearLoginLimit, issueSession, revokeSession, SESSION_LIFETIME, usernamePattern } from "./security";
 import { requireStaff, sessionCookie } from "./staff";
@@ -61,7 +62,7 @@ function inboxParams(form: FormData) {
   const referenceFilter = String(form.get("referenceFilter"));
   const page = String(form.get("page"));
   const search = new URLSearchParams();
-  if (["all", "pending", "confirmed", "active", "returned", "declined", "cancelled"].includes(filter)) search.set("status", filter);
+  if (["all", "pending", "confirmed", "changes", "active", "returned", "declined", "cancelled"].includes(filter)) search.set("status", filter);
   if (/^[1-9]\d{0,5}$/.test(page)) search.set("page", page);
   if (/^GM-[A-F0-9]{12}$/.test(referenceFilter)) search.set("reference", referenceFilter);
   return search;
@@ -72,8 +73,30 @@ export async function updateStatus(form: FormData) {
   const search = inboxParams(form);
   const reference = String(form.get("reference"));
   const status = String(form.get("status"));
+  // Compare the customer's last edit with the exact request staff reviewed.
+  const expectedId = status === "cancelled" ? undefined : String(form.get("customerEditId") ?? "");
   try {
-    search.set("notice", await changeStatus(await database(), reference, status));
+    search.set("notice", await changeStatus(await database(), reference, status, expectedId));
+  } catch {
+    search.set("notice", "offline");
+  }
+  redirect(`/admin/bookings?${search}`);
+}
+
+export async function reviewTripChange(form: FormData) {
+  await requireStaff();
+  const search = inboxParams(form);
+  const reference = form.get("reference");
+  const id = form.get("proposalId");
+  const decision = form.get("decision");
+  if (typeof reference !== "string" || !/^GM-[A-F0-9]{12}$/.test(reference) ||
+      typeof id !== "string" || !id || id.length > 128 || (decision !== "approve" && decision !== "decline")) {
+    search.set("notice", "stale");
+    redirect(`/admin/bookings?${search}`);
+  }
+  try {
+    const result = await decideTripChange(await database(), reference, id, decision);
+    search.set("notice", result === "conflict" ? "change-conflict" : result);
   } catch {
     search.set("notice", "offline");
   }

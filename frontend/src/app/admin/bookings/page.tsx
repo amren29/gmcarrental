@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Inbox, Mail, Phone, Plus, RefreshCw, Search } from "lucide-react";
-import { updateStatus } from "@/lib/server/actions";
+import { reviewTripChange, updateStatus } from "@/lib/server/actions";
 import { listRequests, type StaffRequest } from "@/lib/server/requests";
 import type { PaymentSummary } from "@/lib/payments";
 import { requireStaff } from "@/lib/server/staff";
@@ -15,7 +15,7 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-const filters = ["all", "pending", "confirmed", "active", "returned", "declined", "cancelled"] as const;
+const filters = ["all", "pending", "confirmed", "changes", "active", "returned", "declined", "cancelled"] as const;
 type Filter = typeof filters[number];
 
 const statusStyle = {
@@ -29,6 +29,9 @@ const statusStyle = {
 
 const notices = new Map([
   ["updated", "Status updated. Please contact the customer to let them know."],
+  ["approved", "Changes approved. Send the customer the updated booking details and check their payment balance."],
+  ["change-conflict", "The car, availability, rates or location settings may have changed. Review the current booking. If needed, decline the changes and ask the customer to submit a new change request."],
+  ["rejected", "Changes declined. The original reservation is unchanged. Please let the customer know."],
   ["pickup", "Pick-up recorded. The car is now out on rental."],
   ["return", "Return recorded. The car is checked in."],
   ["conflict", "This car is unavailable. Check other bookings, active rentals and fleet blocks."],
@@ -58,6 +61,20 @@ function TripStop({ label, location, date, time }: {
   );
 }
 
+function Charges({ quote, title, agreed }: { quote: StaffRequest["quote"]; title: string; agreed?: boolean }) {
+  return (
+    <dl className="space-y-1 tabular-nums">
+      <div className="flex justify-between gap-3 text-base font-bold"><dt>{title}</dt><dd>{formatCurrency(quote.total)}</dd></div>
+      <div className="flex justify-between gap-3"><dt>{agreed ? "Agreed rental" : "Rental"}</dt><dd>{formatCurrency(quote.rental)}</dd></div>
+      {!!quote.extras && <div className="flex justify-between gap-3"><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>}
+      {!!quote.pickupFee && <div className="flex justify-between gap-3"><dt>Pickup fee</dt><dd>{formatCurrency(quote.pickupFee)}</dd></div>}
+      {!!quote.returnFee && <div className="flex justify-between gap-3"><dt>Return fee</dt><dd>{formatCurrency(quote.returnFee)}</dd></div>}
+      {!!quote.outsideFee && <div className="flex justify-between gap-3"><dt>Outside Sandakan</dt><dd>{formatCurrency(quote.outsideFee)}</dd></div>}
+      <div className="flex justify-between gap-3 border-t border-[#e5ece7] pt-1 text-[#52695f]"><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
+    </dl>
+  );
+}
+
 function RequestCard({ item, filter, page, reference, now }: {
   item: StaffRequest & { payment: PaymentSummary | null }; filter: Filter; page: number; reference: string; now: Date;
 }) {
@@ -65,12 +82,16 @@ function RequestCard({ item, filter, page, reference, now }: {
   const context = { reference: item.reference, referenceFilter: reference, filter, page };
   const beforePickup = now < new Date(`${trip.pickupDate}T${trip.pickupTime}:00+08:00`);
   const pastReturn = now >= new Date(`${trip.returnDate}T${trip.returnTime}:00+08:00`);
+  const proposal = status === "confirmed" ? item.proposedTrip : undefined;
+  const canApprove = proposal && beforePickup &&
+    now < new Date(`${proposal.trip.pickupDate}T${proposal.trip.pickupTime}:00+08:00`);
   const phone = item.phone.replace(/[^+0-9]/g, "");
   return (
     <article aria-labelledby={item.reference} className="rounded-2xl border border-[#dce5df] bg-white p-5 text-sm [overflow-wrap:anywhere] sm:p-6">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#e5ece7] pb-4">
         <h2 id={item.reference} className="font-mono font-bold">{item.reference}</h2>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusStyle[status]}`}>{status}</span>
+        {proposal && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">Change requested</span>}
         {item.source && <span className="rounded-full bg-[#edf4ef] px-3 py-1 text-xs font-bold">{item.source}</span>}
         {status === "active" && pastReturn && <strong className="text-red-800">Return overdue</strong>}
         {status === "confirmed" && !beforePickup && (
@@ -104,16 +125,45 @@ function RequestCard({ item, filter, page, reference, now }: {
           {item.termsAcceptedAt && <p className="mt-2 text-xs text-[#52695f]">Terms accepted {localTime.format(new Date(item.termsAcceptedAt))}. Request the customer’s ID and driving licence before confirming.</p>}
           {item.extras.length > 0 && <p className="mt-3"><strong>Extras</strong> · {item.extras.join(", ")}</p>}
         </div>
-        <dl className="space-y-1 tabular-nums md:col-span-2 lg:col-span-1">
-          <div className="flex justify-between gap-3 text-base font-bold"><dt>{item.source ? "Total" : "Estimate"}</dt><dd>{formatCurrency(quote.total)}</dd></div>
-          <div className="flex justify-between gap-3"><dt>{item.agreedRental ? "Agreed rental" : "Rental"}</dt><dd>{formatCurrency(quote.rental)}</dd></div>
-          {!!quote.extras && <div className="flex justify-between gap-3"><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>}
-          {!!quote.pickupFee && <div className="flex justify-between gap-3"><dt>Pickup fee</dt><dd>{formatCurrency(quote.pickupFee)}</dd></div>}
-          {!!quote.returnFee && <div className="flex justify-between gap-3"><dt>Return fee</dt><dd>{formatCurrency(quote.returnFee)}</dd></div>}
-          {!!quote.outsideFee && <div className="flex justify-between gap-3"><dt>Outside Sandakan</dt><dd>{formatCurrency(quote.outsideFee)}</dd></div>}
-          <div className="flex justify-between gap-3 border-t border-[#e5ece7] pt-1 text-[#52695f]"><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
-        </dl>
+        <div className="md:col-span-2 lg:col-span-1">
+          <Charges quote={quote} title={proposal ? "Current total" : item.source ? "Total" : "Estimate"} agreed={item.agreedRental} />
+        </div>
       </div>
+      {proposal && (
+        <section aria-label="Requested changes" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-lg font-extrabold">Requested changes</h3>
+            <time className="text-xs text-[#52695f]" dateTime={proposal.requestedAt}>{localTime.format(new Date(proposal.requestedAt))}</time>
+          </div>
+          {canApprove ? (
+            <p className="mt-1">The booking above stays confirmed until you approve these changes.</p>
+          ) : (
+            <p className="mt-1 font-semibold text-amber-950">The original or requested pickup time has passed. You can only decline these changes. The original booking remains in place.</p>
+          )}
+          <div className="mt-4 grid gap-4 md:grid-cols-[1.5fr_1fr] md:gap-8">
+            <div>
+              <p className="text-base font-bold">{proposal.vehicleName} · {proposal.quote.days} {proposal.quote.days === 1 ? "day" : "days"}</p>
+              <dl className="mt-2 grid gap-3 sm:grid-cols-2">
+                <TripStop label="New pick-up" date={proposal.trip.pickupDate} time={proposal.trip.pickupTime} location={proposal.pickupLocation} />
+                <TripStop label="New return" date={proposal.trip.returnDate} time={proposal.trip.returnTime} location={proposal.returnLocation} />
+              </dl>
+              <p className="mt-3"><strong>Destination</strong> · {proposal.destination}</p>
+              <p><strong>Travel area</strong> · {proposal.outsideSandakan ? "Outside Sandakan" : "Sandakan"}</p>
+            </div>
+            <Charges quote={proposal.quote} title="Proposed total" />
+          </div>
+          <form action={reviewTripChange} aria-label={`Review changes to ${item.reference}`}
+            className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-amber-200 pt-4">
+            <BookingFields context={context} />
+            <input type="hidden" name="proposalId" value={proposal.id} />
+            <p className="mr-auto max-w-sm text-sm text-[#52695f]">Contact the customer after your decision and confirm any balance or refund with them.</p>
+            <button name="decision" value="decline" className="min-h-11 rounded-xl border border-[#becdc6] bg-white px-4 font-bold hover:bg-rose-50">Decline changes</button>
+            {canApprove && (
+              <button name="decision" value="approve" className="min-h-11 rounded-xl bg-[#d3fa62] px-4 font-bold hover:bg-[#c4ed48]">Approve changes</button>
+            )}
+          </form>
+        </section>
+      )}
       {item.payment && <BookingBalance reference={item.reference} summary={item.payment} />}
       {item.notes && (
         <div className="mt-4 rounded-xl bg-[#f5f8f6] p-4">
@@ -137,6 +187,7 @@ function RequestCard({ item, filter, page, reference, now }: {
           <BookingFields context={context} />
           {status === "pending" ? (
             <>
+              <input type="hidden" name="customerEditId" value={item.customerEditId ?? ""} />
               <button name="status" value="declined" className="min-h-11 flex-1 cursor-pointer rounded-xl border border-[#becdc6] px-5 font-semibold hover:bg-rose-50 sm:flex-none">Decline</button>
               {beforePickup ? (
                 <button name="status" value="confirmed" className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-5 font-bold hover:bg-[#c4ed48] sm:flex-none">
@@ -202,7 +253,7 @@ export default async function AdminBookingsPage({
                 aria-current={filter === value ? "page" : undefined}
                 className={`rounded-full border px-4 py-2.5 text-sm font-medium capitalize ${filter === value ? "border-[#102e26] bg-[#102e26] text-white" : "border-[#dce5df] bg-white hover:bg-[#ecf2ef]"}`}
               >
-                {value}
+                {value === "changes" ? "Change requests" : value}
               </Link>
             ))}
           </nav>
@@ -232,7 +283,7 @@ export default async function AdminBookingsPage({
           </p>
         )}
         {notice && (
-          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
+          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "approved", "rejected", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
             {notice}
           </p>
         )}
@@ -243,7 +294,7 @@ export default async function AdminBookingsPage({
         ) : result.items.length === 0 ? (
           <div className="rounded-2xl border border-[#dce5df] bg-white px-4 py-14 text-center" role="status">
             <Inbox className="mx-auto mb-4 text-[#52695f]" size={28} aria-hidden="true" />
-            <p className="font-semibold">{reference ? "No matching request in this view" : page > 1 ? "No more requests" : filter === "all" ? "No requests yet" : `No ${filter} requests`}</p>
+            <p className="font-semibold">{reference ? "No matching request in this view" : page > 1 ? "No more requests" : filter === "all" ? "No requests yet" : filter === "changes" ? "No change requests" : `No ${filter} requests`}</p>
             {!reference && filter === "all" && page === 1 ? (
               <p className="mt-1 text-sm text-[#52695f]">New rental requests will appear here.</p>
             ) : <Link href="/admin/bookings" className="mt-3 inline-block text-sm underline">View all requests</Link>}

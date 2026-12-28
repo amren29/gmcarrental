@@ -24,7 +24,7 @@ test("weekly and monthly rates open the matching dates and estimate", async ({ p
   expect(new URL(page.url()).searchParams.get("returnDate")).toEqual(withDuration(defaultTrip(), 30).returnDate);
 });
 
-test("compare cars, edit dates and refuse to quote stale trip details", async ({ page }) => {
+test("change search dates and keep the customer draft when returning to a car", async ({ page }) => {
   await page.goto("/vehicles");
   for (const model of ["Toyota Vios", "Proton X50", "Honda CR-V"]) {
     await page.getByRole("checkbox", { name: "Compare " + model }).check();
@@ -42,16 +42,22 @@ test("compare cars, edit dates and refuse to quote stale trip details", async ({
   await page.getByRole("button", { name: "Undo changes" }).click();
   await link.click();
   await expect(page.getByRole("link", { name: "Request this car" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Edit trip" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Change search" }).click();
   await page.getByLabel("Drop-off time").selectOption("11:00");
-  await expect(page.getByRole("link", { name: "Request this car" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Update trip" }).click();
+  await expect(link).not.toBeVisible();
+  await page.getByRole("button", { name: "Search cars" }).click();
+  await link.click();
   await expect(page.getByText("Rental · 4 days")).toBeVisible();
   await page.getByRole("link", { name: "Request this car" }).click();
   await page.getByLabel("Full name").fill("Example Renter");
   await fillTrip(page, true);
-  await page.getByRole("link", { name: "Edit trip" }).click();
+  await expect(page.getByRole("link", { name: "Edit trip" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Change search" }).click();
+  await expect(page.getByLabel("Drop-off time")).toHaveValue("11:00");
   await page.getByLabel("Drop-off time").selectOption("10:00");
-  await page.getByRole("button", { name: "Update trip" }).click();
+  await page.getByRole("button", { name: "Search cars" }).click();
+  await link.click();
   await expect(page.getByText("Rental · 3 days")).toBeVisible();
   await page.getByRole("link", { name: "Request this car" }).click();
   await expect(page.getByLabel("Full name")).toHaveValue("Example Renter");

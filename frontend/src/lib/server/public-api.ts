@@ -1,3 +1,4 @@
+import { editCustomerTrip } from "./customer-trip";
 import { database } from "./database";
 import { addRequest, trackRequest, RequestError, withdrawRequest } from "./requests";
 import { checkLimit } from "./security";
@@ -41,7 +42,7 @@ export async function readJson(request: Request) {
   }
 }
 
-export async function handleRequest(request: Request, scope: "request" | "lookup" | "withdraw") {
+export async function handleRequest(request: Request, scope: "request" | "lookup" | "withdraw" | "edit") {
   const headers = { "Cache-Control": "no-store" };
   try {
     const body = await readJson(request);
@@ -49,7 +50,7 @@ export async function handleRequest(request: Request, scope: "request" | "lookup
     if (!await checkLimit(db, request.headers, scope === "withdraw" ? "lookup" : scope)) {
       throw new RequestError(429, "Too many attempts. Please try again in ten minutes.");
     }
-    const operation = { request: addRequest, lookup: trackRequest, withdraw: withdrawRequest }[scope];
+    const operation = { request: addRequest, lookup: trackRequest, withdraw: withdrawRequest, edit: editCustomerTrip }[scope];
     const result = await operation(db, body);
     return Response.json(result, { status: scope === "request" ? 201 : 200, headers });
   } catch (error) {

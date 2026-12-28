@@ -12,7 +12,7 @@ export default function RequestStatusPage() {
         </div>
         <h1 className="page-heading no-print">Track my request</h1>
         <p className="no-print mt-3 text-[15px] leading-relaxed text-[var(--muted)]">
-          Enter your request reference to check the latest status.
+          Enter your reference to check the status. To edit your trip, use the phone number from your booking.
         </p>
         <StatusForm />
       </div>

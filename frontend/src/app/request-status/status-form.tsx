@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Download, LockKeyhole, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, Download, LockKeyhole, Pencil, RefreshCw, Search } from "lucide-react";
+import type { TripOptions } from "@/lib/customer-trip";
+import { TripEditor, isTripOptions } from "./trip-editor";
 import {
   isCustomerRequest, isReceipt, lastReference, referencePattern, RequestDetails, type CustomerRequest, type Receipt,
 } from "./request-details";
 
 const inputClass = "mt-2 block h-12 w-full rounded-xl border border-[var(--line)] bg-white px-4 text-base font-semibold placeholder:font-medium placeholder:text-[#728078]";
 type DocumentType = "invoice" | "receipt";
-type Action = "status" | "details" | "cancel" | DocumentType;
+type Challenge = "details" | "cancel" | "edit";
+type Action = "status" | Challenge | DocumentType;
 
 function savePdf(file: Blob, name: string) {
   const url = URL.createObjectURL(file);
@@ -31,7 +34,8 @@ export function StatusForm() {
   const resultBox = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
   const [operation, setOperation] = useState<Action | null>(null);
-  const [challenge, setChallenge] = useState<"details" | "cancel" | null>(null);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [editing, setEditing] = useState<TripOptions | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<Receipt | CustomerRequest | null>(null);
@@ -48,8 +52,8 @@ export function StatusForm() {
   }, []);
 
   useEffect(() => {
-    if (result) resultBox.current?.scrollIntoView({ block: "nearest" });
-  }, [result]);
+    if (result && !editing) resultBox.current?.scrollIntoView({ block: "nearest" });
+  }, [result, editing]);
 
   useEffect(() => {
     if (challenge) phoneInput.current?.focus();
@@ -63,6 +67,7 @@ export function StatusForm() {
 
   function reset(keepStatus = false) {
     promptFor(null);
+    setEditing(null);
     setResult(keepStatus && result ? { reference: result.reference, status: result.status } : null);
     setVerifiedPhone("");
   }
@@ -88,7 +93,7 @@ export function StatusForm() {
     }
     if (action === "cancel" && (challenge !== "cancel" || result?.status !== "pending")) return;
     const pdf = action === "invoice" || action === "receipt";
-    const route = pdf ? "document" : action === "cancel" ? "withdraw" : "status";
+    const route = pdf ? "document" : action === "cancel" ? "withdraw" : action === "edit" ? "edit" : "status";
     const request = new AbortController();
     controller.current = request;
     setOperation(action);
@@ -99,11 +104,12 @@ export function StatusForm() {
       const response = await fetch("/api/requests/" + route, {
         method: "POST", signal: request.signal, cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference, ...(phone && { phone }), ...(pdf && { type: action }) }),
+        body: JSON.stringify({ reference, ...(phone && { phone }), ...(pdf && { type: action }), ...(action === "edit" && { action: "open" }) }),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
         if (action === "status" || (response.status === 404 && saved)) reset();
+        if (action === "edit" && response.status === 409) setChallenge(null);
         setError(typeof data?.error === "string" ? data.error : "We couldn’t complete this request. Please try again.");
         return;
       }
@@ -118,6 +124,16 @@ export function StatusForm() {
         return;
       }
       const data = await response.json();
+      if (action === "edit") {
+        if (!isTripOptions(data) || data.reference !== reference || data.status !== result?.status) {
+          reset();
+          return setError("Your booking changed. Check its status again before editing.");
+        }
+        setVerifiedPhone(phone);
+        setChallenge(null);
+        setEditing(data);
+        return;
+      }
       if (!isReceipt(data) || data.reference !== reference || (phone && !isCustomerRequest(data))) {
         reset();
         return setError("We couldn’t verify the latest status. Please check again.");
@@ -137,9 +153,9 @@ export function StatusForm() {
 
   return (
     <>
-      <form method="post" autoComplete="off" noValidate onSubmit={event => submit(event, "status")} onChange={() => reset()}
+      <form method="post" hidden={!!editing} autoComplete="off" noValidate onSubmit={event => submit(event, "status")} onChange={() => reset()}
         className="no-print mt-7 rounded-[20px] border border-[var(--line)] p-5 sm:p-7">
-        <fieldset disabled={busy} className="grid min-w-0 gap-5 text-sm font-bold">
+        <fieldset disabled={busy || !!editing} className="grid min-w-0 gap-5 text-sm font-bold">
           <label>
             Request reference
             <input ref={referenceInput} className={inputClass + " uppercase"} type="text" required
@@ -153,14 +169,23 @@ export function StatusForm() {
         {!result && error && <p className="field-error" role="alert">{error}</p>}
       </form>
       <div ref={resultBox}>
-        {result && <RequestDetails key={result.reference} request={result} actions={
+        {editing ? <TripEditor options={editing} phone={verifiedPhone} onClose={() => {
+          setEditing(null);
+          if (!details) setVerifiedPhone("");
+        }} onSaved={updated => {
+          setEditing(null);
+          setResult(updated);
+          setNotice(editing.status === "pending" ? "Trip updated. Your request is still pending."
+            : "Change request sent. Your original booking stays confirmed until staff approve the changes.");
+        }} /> : result && <RequestDetails key={result.reference} request={result} actions={
           <fieldset disabled={busy} className="mt-4 min-w-0 border-t border-[var(--line)] pt-4 text-sm">
             {challenge ? (
               <form autoComplete="off" noValidate method="post" onSubmit={event => submit(event, challenge)}>
                 {challenge === "cancel" ? <>
                   <p className="font-extrabold">Cancel this request?</p>
                   <p className="mt-1">You’ll need a new request if you change your mind.</p>
-                </> : <p>Enter the phone number you used for this booking to see your trip{documents && " and documents"}.</p>}
+                </> : challenge === "edit" ? <p>Enter the phone number you used for this booking to edit your trip.</p>
+                  : <p>Enter the phone number you used for this booking to see your trip{documents && " and documents"}.</p>}
                 {!verifiedPhone && <label className="mt-4 block font-bold">
                   Phone number
                   <input ref={phoneInput} className={inputClass} type="tel" required maxLength={32}
@@ -168,7 +193,7 @@ export function StatusForm() {
                 </label>}
                 <div className="mt-4 flex flex-wrap gap-3">
                   <button type="submit" className={challenge === "cancel" ? "action outline-btn text-[#a73326]" : "action dark"}>
-                    {challenge === "cancel" ? busy ? "Cancelling…" : "Confirm cancellation" : busy ? "Checking…" : "Show trip"}
+                    {challenge === "cancel" ? busy ? "Cancelling…" : "Confirm cancellation" : busy ? "Checking…" : challenge === "edit" ? "Continue" : "Show trip"}
                   </button>
                   <button type="button" className="action outline-btn" onClick={() => promptFor(null)}>
                     {challenge === "cancel" ? "Keep request" : "Back"}
@@ -190,7 +215,11 @@ export function StatusForm() {
                 </div>
                 {!details.receiptAvailable && <p className="mt-2 text-[var(--muted)]">A receipt will appear here after the team records a payment. Refresh to check.</p>}
               </>}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {(result.status === "pending" || result.status === "confirmed") && !details?.proposedTrip &&
+                  <button type="button" className="action lime" onClick={() => verifiedPhone ? void load("edit") : promptFor("edit")}>
+                    <Pencil size={15} aria-hidden="true" />{operation === "edit" ? "Opening…" : "Edit trip"}
+                  </button>}
                 {details ? <button type="button" className="text-link min-h-11" onClick={() => reset(true)}>Hide trip details</button>
                   : <button type="button" className="action dark" onClick={() => promptFor("details")}>
                     <LockKeyhole size={15} aria-hidden="true" />View trip details

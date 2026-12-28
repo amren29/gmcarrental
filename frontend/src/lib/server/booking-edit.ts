@@ -37,7 +37,7 @@ async function loadBooking(db: Client, reference: string) {
   const raw = String(row.details);
   const details: Pick<StaffRequest, "name" | "trip" | "vehicleName" | "pickupLocation" | "returnLocation" |
     "pickupHours" | "returnHours" | "destination" | "purpose" | "outsideSandakan" |
-    "extras" | "quote" | "agreedRental" | "agreedDeposit"> & { editId?: string } = JSON.parse(raw);
+    "proposedTrip" | "changeOutcome" | "extras" | "quote" | "agreedRental" | "agreedDeposit"> & { editId?: string } = JSON.parse(raw);
   const status = row.out_at ? "active" : row.status;
   // Only the fields needed for the editor leave the server.
   const booking: EditBooking = {
@@ -143,6 +143,8 @@ export async function saveEdit(db: Client, body: unknown): Promise<{ booking: Ed
   const vehicleName = sameCar ? booking.vehicleName : car.brand + " " + car.model;
   const next = {
     ...details, ...journey, editId, trip, quote, vehicleName,
+    // A direct calendar correction supersedes any proposal based on the old trip.
+    proposedTrip: undefined, changeOutcome: details.proposedTrip ? "replaced" : undefined,
     agreedRental: data.rentalOverride !== undefined || (sameCar && !!details.agreedRental),
     agreedDeposit: data.depositOverride !== undefined || (sameCar && !!details.agreedDeposit),
   };

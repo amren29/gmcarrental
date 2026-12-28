@@ -50,11 +50,13 @@ export default function TermsPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Changes and cancellations</h2>
           <p>
-            You can cancel a pending request from{" "}
+            You can edit or cancel a pending request from{" "}
             <Link href="/request-status" className="font-bold underline underline-offset-4">My request</Link>{" "}
-            with your reference and the phone number you provided. For a confirmed booking, contact{" "}
+            with your reference and the phone number you provided. Before pickup, you can also request
+            changes to a confirmed booking there. Your current booking and charges stay in place until staff
+            approve the new trip. For a confirmed cancellation, contact{" "}
             <Link href="/contact#support" className="font-bold underline underline-offset-4">customer service</Link>{" "}
-            to discuss changes, cancellations and any refund more than 24 hours before pickup.
+            more than 24 hours before pickup to discuss any refund.
           </p>
           <p className="mt-3 font-semibold text-[#102e26]">
             Within 24 hours of your scheduled pickup, we do not accept cancellations or issue refunds for confirmed bookings.

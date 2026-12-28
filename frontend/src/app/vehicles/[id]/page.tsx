@@ -3,7 +3,6 @@ import { SettingsProvider } from "@/components/site-settings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Check, Fuel, Gauge, Snowflake } from "lucide-react";
-import { TripEditor } from "@/components/booking/trip-editor";
 import { RentalSteps } from "@/components/booking/rental-steps";
 import { Summary } from "@/components/booking/summary";
 import { VehicleGallery } from "@/components/vehicles/vehicle-gallery";
@@ -62,11 +61,15 @@ export default async function VehicleDetails({ params, searchParams }: {
                 <p key={days} className="text-sm">{days} {days === 1 ? "day" : "days"}<strong className="block text-xl font-extrabold">{formatCurrency(rentalCost(vehicle, days))}</strong></p>)}
             </div>
           </article>
-          <TripEditor key={query} trip={trip} vehicleId={id}>
-          {validateTrip(trip, new Date(), false, settings.locations) ? <div className="summary">
-            <h2>Update your trip</h2><p role="alert" className="field-error">{error}</p><Link href="#edit-trip" className="action dark mt-4">Edit trip</Link>
-          </div> : <Summary vehicle={vehicle} trip={trip} error={error} />}
-          </TripEditor>
+          <div className="review-side">
+            {validateTrip(trip, new Date(), false, settings.locations) ? (
+              <aside className="summary">
+                <h2>Check your search</h2>
+                <p role="alert" className="field-error">{error}</p>
+                <Link href={"/vehicles?" + query} className="action dark mt-4">Change search</Link>
+              </aside>
+            ) : <Summary vehicle={vehicle} trip={trip} error={error} />}
+          </div>
         </div>
       </div>
     </SettingsProvider>
