@@ -33,12 +33,12 @@ function PaymentTotals({ totals }: { totals: Result["totals"] }) {
     <section aria-label="Totals for all bookings" className="my-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {cards.map(({ title, value, icon: Icon, hint }, index) => (
         <div key={title} className={"min-w-0 rounded-2xl border p-4 sm:p-5 " +
-            (index === 0 ? "border-[#202d46] bg-[#202d46] text-white" : "border-[#e4eaf2] bg-white")}>
+            (index === 0 ? "border-[#102e26] bg-[#102e26] text-white" : "border-[#dce5df] bg-white")}>
           <h2 className="flex items-center justify-between gap-1 text-sm font-bold">
-            {title}<Icon className={index === 0 ? "text-[#c7d5ff]" : "text-[#60708a]"} size={18} aria-hidden="true" />
+            {title}<Icon className={index === 0 ? "text-[#d3fa62]" : "text-[#52695f]"} size={18} aria-hidden="true" />
           </h2>
           <p className="mt-3 text-lg font-extrabold tracking-tight tabular-nums wrap-anywhere sm:text-2xl">{formatSen(value)}</p>
-          <p className={"mt-1 text-xs " + (index === 0 ? "text-[#ced8e6]" : "text-[#60708a]")}>{hint}</p>
+          <p className={"mt-1 text-xs " + (index === 0 ? "text-[#c8d7d0]" : "text-[#52695f]")}>{hint}</p>
         </div>
       ))}
     </section>
@@ -53,16 +53,16 @@ function BookingRow({ booking }: { booking: PaymentBooking }) {
   return (
     <li>
       <Link href={"/admin/payments?reference=" + encodeURIComponent(reference)} prefetch={false}
-        className="group grid items-center gap-4 px-4 py-5 hover:bg-[#eef3ff] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_auto]">
+        className="group grid items-center gap-4 px-4 py-5 hover:bg-[#f6faef] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.65fr)_auto]">
         <div className="min-w-0 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-extrabold">{name}</h3>
             <span className={"rounded-full px-2.5 py-1 text-xs font-bold " + badge}>{state}</span>
           </div>
           <p className="mt-1 font-medium">{vehicleName} · {dayLabel(trip.pickupDate)}</p>
-          <p className="mt-1 text-xs text-[#60708a]"><span className="font-mono">{reference}</span> · <span className="capitalize">{status}</span></p>
+          <p className="mt-1 text-xs text-[#52695f]"><span className="font-mono">{reference}</span> · <span className="capitalize">{status}</span></p>
         </div>
-        <dl className="grid min-w-0 grid-cols-2 gap-3 text-xs text-[#60708a] tabular-nums sm:grid-cols-4 [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-extrabold [&_dd]:text-[#202d46] [&_dd]:wrap-anywhere">
+        <dl className="grid min-w-0 grid-cols-2 gap-3 text-xs text-[#52695f] tabular-nums sm:grid-cols-4 [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-extrabold [&_dd]:text-[#102e26] [&_dd]:wrap-anywhere">
           <div><dt>Rental total</dt><dd>{formatSen(total)}</dd></div>
           <div><dt>Rental paid</dt><dd>{formatSen(paid)}</dd></div>
           <div><dt>{credit ? "Rental credit" : "Balance due"}</dt><dd>{formatSen(credit || balance)}</dd></div>
@@ -71,7 +71,7 @@ function BookingRow({ booking }: { booking: PaymentBooking }) {
             <dt className="inline">Refund due</dt>{" "}<dd className="inline">{formatSen(returnDue + credit)}</dd>
           </div>}
         </dl>
-        <span className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#eef3ff] px-4 font-bold group-hover:bg-[#dfe7ff]">
+        <span className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#edf4ef] px-4 font-bold group-hover:bg-[#d3fa62]">
           Manage <ArrowUpRight size={16} aria-hidden="true" />
         </span>
       </Link>
@@ -95,38 +95,38 @@ async function Overview({ params, canManageSetup }: { params: Query; canManageSe
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Payments</h1>
-          <p className="mt-2 text-sm text-[#60708a]">Totals across all bookings. Choose a booking to record money received or returned.</p>
+          <p className="mt-2 text-sm text-[#52695f]">Totals across all bookings. Choose a booking to record money received or returned.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canManageSetup && <Link href="/admin/payments/setup" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#ced8e6] bg-white px-4 text-sm font-bold hover:bg-[#eef3ff]">Payment setup</Link>}
-          <Link href="/admin/calendar/new" className="inline-flex min-h-11 items-center rounded-xl bg-[#465fe9] text-white px-5 text-sm font-bold hover:bg-[#354ccd]">Add booking</Link>
+          {canManageSetup && <Link href="/admin/payments/setup" prefetch={false} className="inline-flex min-h-11 items-center rounded-xl border border-[#bfd2c8] bg-white px-4 text-sm font-bold hover:bg-[#edf4ef]">Payment setup</Link>}
+          <Link href="/admin/calendar/new" className="inline-flex min-h-11 items-center rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">Add booking</Link>
         </div>
       </header>
       <PaymentTotals totals={result.totals} />
-      <section className="overflow-hidden rounded-2xl border border-[#e4eaf2] bg-white text-sm">
+      <section className="overflow-hidden rounded-2xl border border-[#dce5df] bg-white text-sm">
         <h2 className="sr-only">Booking balances</h2>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4eaf2] p-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dce5df] p-4 sm:px-6">
           <nav aria-label="Filter balances" className="flex flex-wrap items-center gap-1">
             {paymentFilters.map(item => <Link key={item} href={url(item, search)} prefetch={false}
               aria-current={item === filter ? "page" : undefined}
-              className={"inline-flex min-h-10 items-center rounded-full px-3 font-bold " + (item === filter ? "bg-[#202d46] text-white" : "hover:bg-[#eef3ff]")}>
+              className={"inline-flex min-h-10 items-center rounded-full px-3 font-bold " + (item === filter ? "bg-[#102e26] text-white" : "hover:bg-[#edf4ef]")}>
               {labels[item]}
             </Link>)}
           </nav>
           <form role="search" action="/admin/payments" className="flex w-full items-center gap-2 sm:w-auto">
             <input type="hidden" name="filter" value={filter} />
             <input type="search" key={search} name="q" defaultValue={search} placeholder="Name, car or reference" maxLength={100}
-              aria-label="Find a booking" className="h-11 min-w-0 flex-1 rounded-xl border border-[#ced8e6] px-3 text-base" />
-            <button aria-label="Search payments" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#202d46] text-white"><Search size={17} /></button>
+              aria-label="Find a booking" className="h-11 min-w-0 flex-1 rounded-xl border border-[#becdc6] px-3 text-base" />
+            <button aria-label="Search payments" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#102e26] text-white"><Search size={17} /></button>
             {search && <Link href={url(filter, "")} className="underline">Clear</Link>}
           </form>
         </div>
-        {result.items.length ? <ul className="divide-y divide-[#e4eaf2]">
+        {result.items.length ? <ul className="divide-y divide-[#dce5df]">
           {result.items.map(item => <BookingRow key={item.reference} booking={item} />)}
         </ul> : <div className="px-5 py-14 text-center">
-          <ReceiptText size={30} className="mx-auto mb-3 text-[#60708a]" aria-hidden="true" />
+          <ReceiptText size={30} className="mx-auto mb-3 text-[#52695f]" aria-hidden="true" />
           <p className="text-base font-bold">{filtered ? "No matching bookings" : "No confirmed bookings yet"}</p>
-          <p className="mt-2 text-[#60708a]">{filtered ? "Try a different search or filter." : "Confirm a rental request or add a booking to start tracking payments."}</p>
+          <p className="mt-2 text-[#52695f]">{filtered ? "Try a different search or filter." : "Confirm a rental request or add a booking to start tracking payments."}</p>
           <Link href={filtered ? "/admin/payments" : "/admin/bookings"} className="mt-3 inline-block py-2 font-bold underline">
             {filtered ? "Show all bookings" : "View rental requests"}
           </Link>

@@ -12,11 +12,11 @@ import { rentalCost } from "@/lib/rental";
 import { cn, formatCurrency } from "@/lib/utils";
 import { PhotoPicker, type Photo } from "./photo-picker";
 
-const panel = "min-w-0 rounded-2xl border border-[#e4eaf2] bg-white p-5 sm:p-6";
-const field = "mt-2 block h-11 w-full min-w-0 rounded-xl border border-[#ced8e6] bg-white px-3 text-base font-medium";
+const panel = "min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6";
+const field = "mt-2 block h-11 w-full min-w-0 rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
 const longField = cn(field, "h-auto py-3");
 const grid = "grid min-w-0 gap-4 text-sm font-bold sm:grid-cols-2";
-const check = "size-4 shrink-0 accent-[#465fe9]";
+const check = "size-4 shrink-0 accent-[#102e26]";
 
 function Specs({ car, year }: { car?: FleetCar; year: number }) {
   const [unlimited, setUnlimited] = useState(!car || car.unlimitedMileage || car.mileage === "unlimited");
@@ -151,14 +151,14 @@ export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
             <label>Brand<input name="brand" className={field} required maxLength={40} value={brand} onChange={e => setBrand(e.target.value)} placeholder="e.g. Perodua" /></label>
             <label>Model<input name="model" className={field} required maxLength={60} value={model} onChange={e => setModel(e.target.value)} placeholder="e.g. Myvi" /></label>
           </div>
-          <div className="mt-6 border-t border-[#e4eaf2] pt-5">
+          <div className="mt-6 border-t border-[#e5ece7] pt-5">
             <PhotoPicker photos={photos} change={setPhotos} busy={preparing} onBusy={setPreparing} />
           </div>
         </section>
 
         <section className={panel}>
           <h2 className="text-xl font-extrabold tracking-tight">Rates and deposit</h2>
-          <p className="mt-1 mb-5 text-sm text-[#60708a]">Use whole ringgit. Leave a package rate blank to use the daily rate for 7 or 30 days.</p>
+          <p className="mt-1 mb-5 text-sm text-[#52695f]">Use whole ringgit. Leave a package rate blank to use the daily rate for 7 or 30 days.</p>
           <div className={grid}>
             <label>Daily rate (RM)<input type="number" name="dailyPrice" min={1} max={999999} required className={field} value={daily} onChange={e => setDaily(e.target.value)} /></label>
             <label>Deposit (RM)<input type="number" name="deposit" min={0} max={999999} required className={field} defaultValue={car?.deposit ?? 0} /></label>
@@ -166,7 +166,7 @@ export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
             <label>Monthly rate (RM)<input type="number" name="monthlyPrice" min={1} max={999999} className={field} value={monthly} onChange={e => setMonthly(e.target.value)} placeholder={rateHint(30)} /></label>
           </div>
           {dailyPrice > 0 && (week < rates.weeklyPrice || month < rates.monthlyPrice) && (
-            <p role="status" className="mt-4 rounded-xl bg-[#f5f7fc] p-3 text-sm leading-relaxed">
+            <p role="status" className="mt-4 rounded-xl bg-[#f2f6ef] p-3 text-sm leading-relaxed">
               Customers get the lowest combination of rates. Your prices work out to <strong>{formatCurrency(week)}</strong> for 7 days
               and <strong>{formatCurrency(month)}</strong> for 30 days.
             </p>
@@ -179,15 +179,15 @@ export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
           <div className="grid gap-4 text-sm font-bold">
             <label>Description<textarea name="description" rows={4} className={longField} maxLength={1000} defaultValue={car?.description} placeholder="What makes this car useful for travellers?" /></label>
             <label>Features<textarea name="features" rows={4} className={longField} defaultValue={car?.features.join("\n")} placeholder="Bluetooth, reverse camera, USB charging" aria-describedby="features-help" /></label>
-            <p id="features-help" className="-mt-2 font-medium text-[#60708a]">Add up to 20 features, separated by commas or new lines.</p>
+            <p id="features-help" className="-mt-2 font-medium text-[#52695f]">Add up to 20 features, separated by commas or new lines.</p>
           </div>
         </section>
 
         <section className={panel}>
           <h2 className="text-xl font-extrabold tracking-tight">Pickup locations</h2>
-          <p className="mt-1 mb-4 text-sm text-[#60708a]">Choose where customers can collect and return this car.</p>
+          <p className="mt-1 mb-4 text-sm text-[#52695f]">Choose where customers can collect and return this car.</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {locations.map(location => <label key={location.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#e4eaf2] px-3 py-4 text-sm font-semibold has-checked:border-[#788bde] has-checked:bg-[#eef3ff]">
+            {locations.map(location => <label key={location.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#dce5df] px-3 py-4 text-sm font-semibold has-checked:border-[#819c8e] has-checked:bg-[#f5faf2]">
               <input type="checkbox" className={check} name="pickupLocations" value={location.id} defaultChecked={car?.pickupLocations.includes(location.id) ?? true} />
               {location.name}
             </label>)}
@@ -197,23 +197,23 @@ export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
 
       <aside className={panel + " lg:sticky lg:top-5"}>
         <h2 className="mb-4 text-lg font-extrabold tracking-tight">Listing preview</h2>
-        <div className="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-xl bg-[#f5f7fc]">
+        <div className="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-xl bg-[#f3f6f3]">
           {photos[0] ? <Image src={photos[0].src} alt={title} fill unoptimized className="object-contain" /> :
-            <CarFront size={52} strokeWidth={1.25} className="text-[#60708a]" />}
+            <CarFront size={52} strokeWidth={1.25} className="text-[#799083]" />}
         </div>
         <h3 className="mt-4 text-xl font-extrabold tracking-tight [overflow-wrap:anywhere]">{title}</h3>
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#60708a]">
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#52695f]">
           <span className="flex items-center gap-1"><UsersRound size={15} />{specs.seats || "–"} seats</span>
           <span className="flex items-center gap-1"><Settings2 size={15} />{specs.transmission === "automatic" ? "Auto" : "Manual"}</span>
           <span className="flex items-center gap-1 capitalize"><Fuel size={15} />{specs.fuelType}</span>
         </div>
-        <div className="mt-5 border-t border-[#e4eaf2] pt-4"><strong className="text-xl font-extrabold">{dailyPrice > 0 ? formatCurrency(dailyPrice) : "RM —"}</strong> / day</div>
+        <div className="mt-5 border-t border-[#e5ece7] pt-4"><strong className="text-xl font-extrabold">{dailyPrice > 0 ? formatCurrency(dailyPrice) : "RM —"}</strong> / day</div>
         <label className="mt-5 flex cursor-pointer items-center gap-3 text-sm font-bold">
           <input type="checkbox" className={check} checked={listed} disabled={saving} onChange={e => setListed(e.target.checked)} />Show on website
         </label>
-        <p className="mt-2 text-sm leading-relaxed text-[#60708a]">{listed ? "Customers can find this listing when the car is available." : "Only staff can see this listing. Existing bookings are unchanged."}</p>
+        <p className="mt-2 text-sm leading-relaxed text-[#52695f]">{listed ? "Customers can find this listing when the car is available." : "Only staff can see this listing. Existing bookings are unchanged."}</p>
         {message && <p role="alert" className="field-error">{message}</p>}
-        <button type="submit" disabled={preparing || saving} className="action bg-[#465fe9] text-white hover:bg-[#354ccd] mt-5 w-full">
+        <button type="submit" disabled={preparing || saving} className="action lime mt-5 w-full">
           <Check size={17} />{saving ? "Saving…" : "Save car"}
         </button>
         <Link href="/admin/vehicles" className="mt-2 block py-3 text-center text-sm font-bold hover:underline">Cancel</Link>

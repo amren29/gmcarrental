@@ -2,7 +2,7 @@ import { LockKeyhole, MapPin } from "lucide-react";
 import type { EditBooking } from "@/lib/booking-edit";
 import { malaysiaToday, movePickup, withDuration, type Trip } from "@/lib/rental";
 
-const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#ced8e6] bg-white px-2 text-base font-medium disabled:bg-[#f5f7fc] disabled:text-[#60708a] disabled:opacity-100";
+const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#becdc6] bg-white px-2 text-base font-medium disabled:bg-[#f4f7f5] disabled:text-[#52695f] disabled:opacity-100";
 
 function atLeast(value: string, minimum: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < minimum) return minimum;
@@ -21,7 +21,7 @@ export function EditTripFields({ trip, booking, change }: {
   const base = atLeast(trip.returnDate, earliestReturn);
 
   return (
-    <div className="grid min-w-0 gap-4 text-sm font-bold text-[#202d46] sm:grid-cols-2">
+    <div className="grid min-w-0 gap-4 text-sm font-bold text-[#102e26] sm:grid-cols-2">
       {(["pickup", "return"] as const).map(stop => {
         const pickup = stop === "pickup";
         const locked = pickup && active;
@@ -42,7 +42,7 @@ export function EditTripFields({ trip, booking, change }: {
                   onChange={event => change({ ...trip, [time]: event.target.value })} />
               </label>
             </div>
-            <p className="mt-2 flex items-start gap-1.5 text-xs font-medium leading-5 text-[#60708a]">
+            <p className="mt-2 flex items-start gap-1.5 text-xs font-medium leading-5 text-[#52695f]">
               <MapPin size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span className="wrap-anywhere">
                 {pickup ? booking.pickupLocation : booking.returnLocation}
@@ -50,7 +50,7 @@ export function EditTripFields({ trip, booking, change }: {
               </span>
             </p>
             {locked && (
-              <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#60708a]">
+              <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#52695f]">
                 <LockKeyhole size={14} aria-hidden="true" /> Pick-up locked for an active rental
               </p>
             )}
@@ -60,7 +60,7 @@ export function EditTripFields({ trip, booking, change }: {
                   const { returnDate } = withDuration({ ...trip, pickupDate: base }, days);
                   return (
                     <button key={days} type="button" disabled={!returnDate}
-                      className="min-h-10 flex-1 rounded-xl border border-[#ced8e6] bg-[#eef3ff] px-3 text-sm font-bold hover:bg-[#dfe7ff]"
+                      className="min-h-10 flex-1 rounded-xl border border-[#cedccf] bg-[#f4f8ee] px-3 text-sm font-bold hover:bg-[#d3fa62]"
                       onClick={() => change({ ...trip, returnDate })}>
                       {days === 1 ? "+1 day" : "+3 days"}
                     </button>

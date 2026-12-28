@@ -15,7 +15,7 @@ export default async function LocationsPage() {
       <StaffHeader active="locations" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Locations and contacts</h1>
-        <p className="mt-2 mb-7 max-w-2xl text-sm leading-relaxed text-[#60708a]">
+        <p className="mt-2 mb-7 max-w-2xl text-sm leading-relaxed text-[#52695f]">
           Set pickup and return fees for new requests. Existing bookings keep their original locations and fees.
           Assign new locations to cars in <Link href="/admin/vehicles" className="font-bold underline">Fleet</Link>.
         </p>

@@ -9,11 +9,11 @@ import { timeLabel } from "@/lib/format-trip";
 import { TIME_SLOTS as times } from "@/lib/rental";
 import { updateSettings } from "./actions";
 
-const panel = "min-w-0 rounded-2xl border border-[#e4eaf2] bg-white";
-const field = "mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-[#ced8e6] bg-white px-3 text-base font-medium";
-const help = "text-sm font-medium leading-relaxed text-[#60708a]";
-const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#465fe9] text-white px-4 text-sm font-extrabold hover:bg-[#354ccd] disabled:opacity-50";
-const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#e4eaf2] bg-white px-4 text-sm font-bold hover:bg-[#f5f7fc] disabled:opacity-50";
+const panel = "min-w-0 rounded-2xl border border-[#dce5df] bg-white";
+const field = "mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
+const help = "text-sm font-medium leading-relaxed text-[#52695f]";
+const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-4 text-sm font-extrabold hover:bg-[#c4ed48] disabled:opacity-50";
+const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#dce5df] bg-white px-4 text-sm font-bold hover:bg-[#f4f7f5] disabled:opacity-50";
 
 function openingHours(location?: Location) {
   if (!location) return ["08:00", "18:00"];
@@ -74,13 +74,13 @@ function LocationRow({ place, edit, disabled }: { place: Location; edit: () => v
   const Icon = { airport: Plane, hotel: Hotel, city: MapPin, station: Train }[place.type];
   return (
     <div className="flex min-w-0 flex-wrap items-start gap-3 p-5 sm:p-6">
-      <span className="hidden size-10 place-items-center rounded-xl bg-[#eef3ff] sm:grid"><Icon size={20} aria-hidden="true" /></span>
+      <span className="hidden size-10 place-items-center rounded-xl bg-[#edf4ef] sm:grid"><Icon size={20} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1 basis-44 wrap-anywhere">
         <h3 className="font-extrabold">{place.name}
           {place.active === false && <span className="ml-2 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold">Hidden</span>}
         </h3>
         <p className={help + " mt-1"}>{place.address}</p>
-        <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#60708a]">
+        <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#52695f]">
           <Clock3 size={14} aria-hidden="true" />{place.operatingHours}
         </p>
         <p className="mt-2 text-sm font-bold">Pickup {formatCurrency(place.pickupFee ?? 0)} · Return {formatCurrency(place.returnFee ?? 0)}</p>
@@ -127,7 +127,7 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
   }
   function editor(place?: Location) {
     return (
-      <form method="post" onSubmit={save} autoComplete="off" className="grid min-w-0 gap-4 bg-[#f5f7fc] p-5 sm:p-6">
+      <form method="post" onSubmit={save} autoComplete="off" className="grid min-w-0 gap-4 bg-[#f4f7f5] p-5 sm:p-6">
         <h3 className="text-lg font-extrabold">{place ? "Edit location" : "New location"}</h3>
         <fieldset disabled={saving} className="min-w-0"><LocationFields location={place} /></fieldset>
         {feedback(place?.id ?? "")}
@@ -141,14 +141,14 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
       <section className={panel + " overflow-hidden"}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e4eaf2] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dce5df] p-5 sm:p-6">
           <h2 className="text-xl font-extrabold tracking-tight">Pickup and return points</h2>
           <button type="button" className={button} disabled={saving || editing !== null} onClick={() => edit("")}>
             <Plus size={17} aria-hidden="true" /> Add location
           </button>
         </div>
         {editing === "" ? editor() : notice?.area === "" && <div className="px-5 pt-5">{feedback("")}</div>}
-        <ul className="divide-y divide-[#e4eaf2]">
+        <ul className="divide-y divide-[#dce5df]">
           {settings.locations.map(place => <li key={place.id}>
             {editing === place.id ? editor(place) : <>
               <LocationRow place={place} disabled={saving || editing !== null} edit={() => edit(place.id)} />

@@ -79,6 +79,8 @@ async function inbox(staff: Page, reference: string) {
   await openBookings(staff);
   const card = staff.getByRole("article").filter({ hasText: reference });
   await expect(card).toContainText("Mobile Renter");
+  await card.locator("details.request-row > summary").tap();
+  await expect(card.locator("details.request-row")).toHaveJSProperty("open", true);
   return card;
 }
 

@@ -15,17 +15,17 @@ import "./dashboard.css";
 export const metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
 const metrics = [
-  { key: "pending", label: "Pending requests", tone: "blue", Icon: Inbox },
+  { key: "pending", label: "Pending requests", tone: "lime", Icon: Inbox },
   { key: "changes", label: "Change requests", tone: "amber", Icon: CalendarSync },
   { key: "confirmed", label: "Confirmed bookings", tone: "mint", Icon: CalendarCheck2 },
-  { key: "active", label: "On rent", tone: "violet", Icon: CarFront },
+  { key: "active", label: "On rent", tone: "forest", Icon: CarFront },
 ] as const;
 
 function FleetStatus({ fleet }: { fleet: Overview["fleet"] }) {
   const sections = [
-    { label: "Available", count: fleet.available, color: "#465fe9" },
-    { label: "On rent", count: fleet.rented, color: "#21c4ab" },
-    { label: "Unavailable", count: fleet.unavailable, color: "#ffb75e" },
+    { label: "Available", count: fleet.available, color: "#226c4b" },
+    { label: "On rent", count: fleet.rented, color: "#9ccb44" },
+    { label: "Unavailable", count: fleet.unavailable, color: "#f3ac54" },
   ];
   const circumference = 2 * Math.PI * 69;
   return <section className="dash-panel dash-fleet">
@@ -36,7 +36,7 @@ function FleetStatus({ fleet }: { fleet: Overview["fleet"] }) {
     <div className="dash-fleet-body">
       <div className="dash-ring">
         <svg viewBox="0 0 160 160" fill="none" aria-hidden="true" strokeWidth="17">
-          <circle cx="80" cy="80" r="69" stroke="#eff3fb" />
+          <circle cx="80" cy="80" r="69" stroke="#edf4ef" />
           {sections.map(({ label, count, color }, i) => {
             if (!count) return null;
             const length = circumference * count / fleet.total;

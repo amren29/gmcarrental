@@ -13,8 +13,8 @@ type Settings = {
 };
 
 type QRChange = "keep" | "remove" | { file: File; url: string };
-const panel = "min-w-0 rounded-2xl border border-[#e4eaf2] bg-white p-5 sm:p-6";
-const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#ced8e6] bg-white px-3 text-base font-medium";
+const panel = "min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6";
+const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
 const clearButton = "min-h-10 text-xs font-bold text-red-800 underline underline-offset-4 hover:text-red-950";
 const emptyBank = { bank: "", holder: "", account: "" };
 const uncertain = "We couldn’t verify the save. Refresh the details before making another change.";
@@ -124,7 +124,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
   }
 
   return (
-    <form onSubmit={submit} method="post" autoComplete="off" aria-busy={phase === "saving"} className="min-w-0 text-sm text-[#202d46]">
+    <form onSubmit={submit} method="post" autoComplete="off" aria-busy={phase === "saving"} className="min-w-0 text-sm text-[#102e26]">
       <fieldset disabled={locked} className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-5">
           <section className={panel}>
@@ -133,7 +133,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
               <button type="button" className={clearButton} disabled={!hasBank}
                 onClick={() => { changed(); setBank(emptyBank); }}>Clear bank details</button>
             </div>
-            <p className="mt-1 leading-relaxed text-[#60708a]">Complete all three fields or leave them blank for QR only.</p>
+            <p className="mt-1 leading-relaxed text-[#52695f]">Complete all three fields or leave them blank for QR only.</p>
             <div className="mt-4 grid min-w-0 gap-4 font-bold">
               <label>Bank name
                 <input id="bank-name" className={field + " scroll-mt-28"} maxLength={60} required={hasBank} value={bank.bank}
@@ -149,7 +149,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                   onChange={e => { changed(); setBank({ ...bank, account: e.target.value }); }} />
               </label>
             </div>
-            <p id="account-help" className="mt-2 text-xs leading-5 text-[#60708a]">Use 6–24 digits. Spaces and hyphens are removed when saved.</p>
+            <p id="account-help" className="mt-2 text-xs leading-5 text-[#52695f]">Use 6–24 digits. Spaces and hyphens are removed when saved.</p>
             {missing && <p className="mt-2 text-sm font-semibold text-amber-900">{missing}{preview && " For QR only, clear the bank fields."}</p>}
           </section>
 
@@ -158,8 +158,8 @@ export function SettingsForm({ initial }: { initial: Settings }) {
               <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight"><QrCode size={20} aria-hidden="true" /> Merchant QR</h2>
               {preview && <button type="button" className={clearButton} onClick={() => selectQR("remove")}>Remove QR</button>}
             </div>
-            <p className="mt-1 leading-relaxed text-[#60708a]">Upload your bank’s reusable merchant QR. Keep the full code and its white border. Test the recipient in your banking app. PNG or JPEG, up to 3 MB.</p>
-            <label className="mt-4 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#a2b1cc] bg-[#f5f7fc] px-3 font-bold hover:bg-[#eef3ff] focus-within:outline-2 focus-within:outline-[#465fe9]">
+            <p className="mt-1 leading-relaxed text-[#52695f]">Upload your bank’s reusable merchant QR. Keep the full code and its white border. Test the recipient in your banking app. PNG or JPEG, up to 3 MB.</p>
+            <label className="mt-4 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#95b1a4] bg-[#f4f7f5] px-3 font-bold hover:bg-[#edf4ef] focus-within:outline-2 focus-within:outline-[#41936d]">
               <Upload size={17} aria-hidden="true" /> {preview ? "Replace QR" : "Upload QR"}
               <input type="file" aria-label="Merchant QR" accept="image/png,image/jpeg" className="sr-only" onChange={event => {
                 const file = event.target.files?.[0];
@@ -167,7 +167,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 if (file) upload(file);
               }} />
             </label>
-            {typeof qr !== "string" && <p className="mt-2 text-xs text-[#60708a] wrap-anywhere">{qr.file.name}</p>}
+            {typeof qr !== "string" && <p className="mt-2 text-xs text-[#52695f] wrap-anywhere">{qr.file.name}</p>}
             {imageError && <p role="alert" className="mt-3 font-semibold text-red-900">{imageError}</p>}
             {(qr !== "keep" || imageError) && (
               <button type="button" className="mt-1 min-h-10 font-bold underline" onClick={() => selectQR("keep")}>
@@ -177,10 +177,10 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           </section>
         </div>
 
-        <section className="min-w-0 rounded-2xl bg-[#202d46] p-5 text-white sm:p-6">
+        <section className="min-w-0 rounded-2xl bg-[#102e26] p-5 text-white sm:p-6">
           <h2 className="text-xl font-extrabold tracking-tight">Payment request preview</h2>
           {hasBank && (
-            <dl className="mt-4 grid gap-3 wrap-anywhere [&_dd]:mt-1 [&_dd]:text-base [&_dd]:font-bold [&_dt]:text-xs [&_dt]:text-[#ced8e6]">
+            <dl className="mt-4 grid gap-3 wrap-anywhere [&_dd]:mt-1 [&_dd]:text-base [&_dd]:font-bold [&_dt]:text-xs [&_dt]:text-[#c8d7d0]">
               <div><dt>Bank</dt><dd>{bank.bank.trim() || "—"}</dd></div>
               <div><dt>Account holder</dt><dd>{bank.holder.trim() || "—"}</dd></div>
               <div><dt>Account number</dt><dd className="tabular-nums">{/^\d{6,24}$/.test(number) ? number : "—"}</dd></div>
@@ -194,14 +194,14 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 onError={() => setImageError("This image couldn’t be displayed. Choose a different PNG or JPEG.")} />
             </div>
           )}
-          {!hasBank && !preview && <p className="mt-3 leading-relaxed text-[#ced8e6]">{clearing
+          {!hasBank && !preview && <p className="mt-3 leading-relaxed text-[#c8d7d0]">{clearing
             ? "Saving removes all payment details. Customers won’t receive payment requests until you add a payment method."
             : "Enter your bank details or upload a merchant QR to see what customers will receive."}</p>}
           {loadingQR && <p role="status" className="mt-3">Loading QR preview…</p>}
           <div className="mt-5 border-t border-white/20 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button type="submit" disabled={!canSave}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-[#465fe9] text-white px-5 font-extrabold hover:bg-[#354ccd] disabled:cursor-not-allowed disabled:bg-[#ced8e6] disabled:text-[#415069]">
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-[#d3fa62] px-5 font-extrabold text-[#102e26] hover:bg-[#c4ed48] disabled:cursor-not-allowed disabled:bg-[#c5d5cc] disabled:text-[#42584d]">
                 {phase === "saving" ? "Saving…" : clearing ? "Remove payment details" : "Save payment details"}
               </button>
               {(hasBank || preview || imageError) && <button type="button"
@@ -214,7 +214,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 font-semibold text-red-900">{error}</p>}
       {phase === "stale" && (
         <button type="button" onClick={() => window.location.reload()}
-          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#ced8e6] bg-white px-4 font-bold">
+          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#becdc6] bg-white px-4 font-bold">
           <RefreshCw size={16} aria-hidden="true" /> Refresh details
         </button>
       )}

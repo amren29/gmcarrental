@@ -59,12 +59,15 @@ export async function logout() {
 function inboxParams(form: FormData) {
   if (!(form instanceof FormData)) redirect("/admin/bookings?notice=stale");
   const filter = String(form.get("filter"));
-  const referenceFilter = String(form.get("referenceFilter"));
+  const referenceFilter = String(form.get("referenceFilter") ?? "").trim();
   const page = String(form.get("page"));
   const search = new URLSearchParams();
   if (["all", "pending", "confirmed", "changes", "active", "returned", "declined", "cancelled"].includes(filter)) search.set("status", filter);
   if (/^[1-9]\d{0,5}$/.test(page)) search.set("page", page);
   if (/^GM-[A-F0-9]{12}$/.test(referenceFilter)) search.set("reference", referenceFilter);
+  else if (referenceFilter && referenceFilter.length <= 100) search.set("q", referenceFilter);
+  const selected = form.get("reference");
+  if (typeof selected === "string" && /^GM-[A-F0-9]{12}$/.test(selected)) search.set("open", selected);
   return search;
 }
 

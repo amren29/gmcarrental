@@ -61,11 +61,11 @@ export function Collections({ days }: { days: Overview["collections"] }) {
         <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id="net-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop stopColor="#5974fc" stopOpacity=".24" /><stop offset="1" stopColor="#5974fc" stopOpacity=".025" />
+              <stop stopColor="#38946b" stopOpacity=".24" /><stop offset="1" stopColor="#38946b" stopOpacity=".025" />
             </linearGradient>
           </defs>
           <path d={line + " L600 " + y(0) + " L0 " + y(0) + " Z"} fill="url(#net-fill)" />
-          <path d={line} stroke="#465fe9" strokeWidth="3" vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" />
+          <path d={line} stroke="#21634f" strokeWidth="3" vectorEffect="non-scaling-stroke" fill="none" strokeLinecap="round" />
         </svg>
         {view.map((day, i) => <button key={day.date} type="button"
           aria-label={dayLabel(day.date) + ", " + formatSen(day.amount)}

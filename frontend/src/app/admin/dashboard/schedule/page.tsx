@@ -15,18 +15,18 @@ function EventList({ title, events, empty }: { title: string; events: ScheduleEv
     <section className="mt-8">
       <h2 className="mb-3 text-xl font-bold tracking-tight">{title} · {events.length}</h2>
       {!events.length ? (
-        <p className="rounded-2xl border border-[#e4eaf2] bg-white p-5 text-sm text-[#60708a]">{empty}</p>
+        <p className="rounded-2xl border border-[#dce5df] bg-white p-5 text-sm text-[#52695f]">{empty}</p>
       ) : (
-        <ul className="divide-y divide-[#e4eaf2] overflow-hidden rounded-2xl border border-[#e4eaf2] bg-white">
+        <ul className="divide-y divide-[#dce5df] overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
           {events.map(event => (
             <li key={event.reference + event.kind}>
               <Link
                 href={`/admin/bookings?reference=${event.reference}`}
-                className="grid gap-3 p-5 text-sm hover:bg-[#f5f7fc] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
+                className="grid gap-3 p-5 text-sm hover:bg-[#f7faee] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${event.overdue
-                    ? "bg-red-100 text-red-900" : event.kind === "Pick-up" ? "bg-[#e3eaff] text-[#354ccd]" : "bg-sky-100 text-sky-900"}`}>
+                    ? "bg-red-100 text-red-900" : event.kind === "Pick-up" ? "bg-[#d3fa62]" : "bg-sky-100 text-sky-900"}`}>
                     {event.kind}
                   </span>
                   <time className="font-semibold tabular-nums" dateTime={event.at + ":00+08:00"}>
@@ -35,7 +35,7 @@ function EventList({ title, events, empty }: { title: string; events: ScheduleEv
                 </div>
                 <div className="[overflow-wrap:anywhere]">
                   <p className="font-bold">{event.vehicle}</p>
-                  <p className="mt-1 text-[#60708a]">{event.name}</p>
+                  <p className="mt-1 text-[#52695f]">{event.name}</p>
                 </div>
                 <p>{event.location}</p>
                 <div className="flex items-center justify-between gap-2 font-mono font-semibold md:justify-end">
@@ -70,10 +70,10 @@ export default async function AdminDashboardPage() {
           <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-900">Couldn’t load the schedule. Please refresh.</p>
         ) : (
           <>
-            <p className="mt-2 text-sm text-[#60708a]">{dayLabel(schedule.today)} · Sabah time. Open a booking to record the handover.</p>
-            <Link href="/admin/bookings?status=pending" className="mt-6 flex items-center justify-between gap-4 rounded-2xl bg-[#26355b] p-5 text-white hover:bg-[#244b40]">
+            <p className="mt-2 text-sm text-[#52695f]">{dayLabel(schedule.today)} · Sabah time. Open a booking to record the handover.</p>
+            <Link href="/admin/bookings?status=pending" className="mt-6 flex items-center justify-between gap-4 rounded-2xl bg-[#102e26] p-5 text-white hover:bg-[#244b40]">
               <span className="font-semibold">
-                <span className="mr-2 text-xl font-bold text-[#aabfff]">{schedule.pending}</span>
+                <span className="mr-2 text-xl font-bold text-[#d3fa62]">{schedule.pending}</span>
                 {schedule.pending === 1 ? "request awaiting review" : "requests awaiting review"}
               </span>
               <ArrowRight size={18} aria-hidden="true" />

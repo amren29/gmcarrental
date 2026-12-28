@@ -61,6 +61,8 @@ test("mobile trip edits go to staff for confirmed bookings and WhatsApp drafts r
     await expect(inbox).toHaveURL("/admin/bookings");
     const card = inbox.getByRole("article").filter({ hasText: reference });
     await expect(card).toHaveCount(1);
+    const row = card.locator("details.request-row > summary");
+    await row.click();
     await expect(card).toContainText("Perodua Myvi · 4 days");
     await expect(card).toContainText("Sandakan City Centre");
     await expect(card).toContainText("Lahad Datu");
@@ -84,8 +86,11 @@ test("mobile trip edits go to staff for confirmed bookings and WhatsApp drafts r
       await expect(page.getByText(/Change request sent/)).toBeVisible();
       await expect(ticket.locator(".totals .total")).toContainText(current);
 
-      await inbox.reload();
+      // Start with the whole queue, clearing the direct reference from the last decision.
+      await inbox.goto("/admin/bookings");
       await inbox.getByRole("link", { name: /Change requests/i }).click();
+      await expect(inbox).toHaveURL(/\bstatus=changes\b/);
+      await row.click();
       await expect(card.getByText("Current total", { exact: true }).locator("..")).toContainText(current);
       await expect(card.getByText("Proposed total", { exact: true }).locator("..")).toContainText(proposed);
       await expect(returnAt(original.returnDate)).toBeVisible();

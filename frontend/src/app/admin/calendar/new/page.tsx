@@ -46,14 +46,14 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
           <ArrowLeft size={16} aria-hidden="true" /> Back to calendar
         </Link>
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{checking ? "Check availability" : "Add booking"}</h1>
-        <p className="mt-2 mb-7 text-sm leading-relaxed text-[#60708a]">
+        <p className="mt-2 mb-7 text-sm leading-relaxed text-[#52695f]">
           {checking ? "Enter the trip details, then select an available car to continue to booking." :
             "Record a rental you’ve already agreed with the customer."} All times are local to Sabah.
         </p>
         {!fleet || !settings?.locations.length ? <p role="alert" className="field-error">Couldn’t load the fleet or locations. Refresh this page to try again.</p> :
-          !fleet.length ? <div className="rounded-2xl border border-[#e4eaf2] bg-white p-6">
+          !fleet.length ? <div className="rounded-2xl border border-[#dce5df] bg-white p-6">
             <p>No cars are currently listed. Add a car or make an existing car available first.</p>
-            <Link href="/admin/vehicles" className="action bg-[#202d46] text-white hover:bg-[#334463] mt-4">Manage fleet</Link>
+            <Link href="/admin/vehicles" className="action dark mt-4">Manage fleet</Link>
           </div> :
           <SettingsProvider settings={settings}>
             <BookingForm key={trip.pickupDate + ":" + requestedId + ":" + checking} initial={withDuration(trip, 1)} checking={checking}

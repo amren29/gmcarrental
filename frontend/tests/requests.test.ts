@@ -148,6 +148,20 @@ test("staff reference search finds only the matching booking and combines with s
   assert.equal((await listRequests("all", 1, db, "invalid")).items.length, 0);
 });
 
+test("the staff list can find a customer, car or partial reference within a status filter", async t => {
+  const { db, request } = await fixture(t);
+  const { reference } = await addRequest(db, { ...request, vehicleId: "v1", name: "Aina Rafiq", notes: "private note" });
+  await addRequest(db, { ...request, requestId: randomUUID(), name: "John Smith", vehicleId: "v3" });
+  await changeStatus(db, reference, "confirmed");
+  for (const query of ["rAFIq", "Toyota Vios", reference.slice(3).toLowerCase()]) {
+    const found = await listRequests("all", 1, db, "", query);
+    assert.deepEqual(found.items.map(item => item.reference), [reference]);
+  }
+  for (const query of ["Aina", "%", "private note"]) {
+    assert.equal((await listRequests("pending", 1, db, "", query)).items.length, 0);
+  }
+});
+
 test("full trip lookup requires both fields and never returns personal data", async t => {
   const { db, request } = await fixture(t);
   const { reference } = await addRequest(db, { ...request, email: "renter@example.test", notes: "Private customer note" });

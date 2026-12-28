@@ -5,11 +5,11 @@ import { formatSen, type PaymentSummary } from "@/lib/payments";
 export function BookingBalance({ reference, summary }: { reference: string; summary: PaymentSummary }) {
   const { paid, balance, credit, held, state, returnDue } = summary;
   return (
-    <section aria-label="Payments" className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-[#eef3ff] p-3 sm:px-4">
+    <section aria-label="Payments" className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-[#f2f7f3] p-3 sm:px-4">
       <span className={"rounded-full px-3 py-1 text-xs font-extrabold " +
         (credit || returnDue ? "bg-violet-100 text-violet-900" :
           balance ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")}>{state}</span>
-      <dl className="flex flex-1 flex-wrap gap-x-6 gap-y-2 text-xs text-[#60708a] tabular-nums [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-extrabold [&_dd]:text-[#202d46]">
+      <dl className="flex flex-1 flex-wrap gap-x-6 gap-y-2 text-xs text-[#52695f] tabular-nums [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-extrabold [&_dd]:text-[#102e26]">
         <div><dt>Rental paid</dt><dd>{formatSen(paid)}</dd></div>
         <div><dt>{credit ? "Rental credit" : "Rental balance"}</dt><dd>{formatSen(credit || balance)}</dd></div>
         <div><dt>Security held</dt><dd>{formatSen(held)}</dd></div>
@@ -20,7 +20,7 @@ export function BookingBalance({ reference, summary }: { reference: string; summ
         <FileText size={16} aria-hidden="true" /> Customer PDFs
       </Link>
       <Link href={"/admin/payments?reference=" + encodeURIComponent(reference)} prefetch={false}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#202d46] px-4 font-bold text-white hover:bg-[#334463]">
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#102e26] px-4 font-bold text-white hover:bg-[#244b40]">
         Manage payments <ArrowUpRight size={16} aria-hidden="true" />
       </Link>
     </section>

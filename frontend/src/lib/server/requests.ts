@@ -391,9 +391,11 @@ export async function listRequests(
   page: number,
   client?: Client,
   reference = "",
+  search = "",
 ) {
   const db = client ?? await database();
   const size = 20;
+  const term = search.trim().slice(0, 100);
   const query = reference.trim().toUpperCase();
   if (query && !referenceSchema.safeParse(query).success) return { items: [], hasMore: false };
   const { rows } = await db.execute({
@@ -401,9 +403,12 @@ export async function listRequests(
           WHERE (? = 'all' OR status = ? OR
             (? = 'changes' AND status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object'))
             AND (? = '' OR reference = ?)
+            AND (? = '' OR instr(reference, upper(?))
+              OR instr(lower(json_extract(details, '$.name')), lower(?))
+              OR instr(lower(json_extract(details, '$.vehicleName')), lower(?)))
           ORDER BY CASE WHEN status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object'
             THEN 0 ELSE 1 END, created_at DESC, reference DESC LIMIT ? OFFSET ?`,
-    args: [status, status, status, query, query, size + 1, (page - 1) * size],
+    args: [status, status, status, query, query, term, term, term, term, size + 1, (page - 1) * size],
   });
   const items = rows.slice(0, size).map(row => {
     const item = toStaffRequest(row);

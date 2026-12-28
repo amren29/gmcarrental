@@ -29,7 +29,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
             <ArrowLeft size={16} /> Back to fleet
           </Link>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{adding ? "Add car" : "Edit car"}</h1>
-          <p className="mt-2 mb-7 text-sm text-[#60708a]">
+          <p className="mt-2 mb-7 text-sm text-[#52695f]">
             {adding ? "Each listing represents one car with its own rental calendar." : "Changes apply to new searches. Existing rental requests keep their original estimates."}
           </p>
           {!adding && !car ? <p role="alert">Couldn’t load this car. Refresh the page to try again.</p> :

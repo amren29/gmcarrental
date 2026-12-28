@@ -79,6 +79,7 @@ test("a staff confirmation reserves the requested car and updates the customer t
   const card = page.getByRole("article").filter({ hasText: reference });
   await expect(card).toContainText("Sample Renter");
   await expect(card).toContainText("Perodua Myvi");
+  await card.locator("details.request-row > summary").click();
   await expect(card).toContainText("Lahad Datu");
   await expect(card).toContainText("Family visit");
   await expect(card).toContainText("Terms accepted");
@@ -86,6 +87,7 @@ test("a staff confirmation reserves the requested car and updates the customer t
   await expect(card).toContainText("Sandakan City Centre");
   await card.getByRole("button", { name: "Confirm" }).click();
   await expect(card).toContainText("confirmed");
+  await expect(card.getByRole("button", { name: "Send via WhatsApp", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/admin\/login/);
   await page.goto("/admin/bookings");

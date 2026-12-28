@@ -4,7 +4,7 @@ import { rentalCost } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
 import { TripFees } from "./journey";
 
-const field = "mt-2 block h-11 w-full min-w-0 rounded-xl border border-[#ced8e6] bg-white px-3 text-base font-medium";
+const field = "mt-2 block h-11 w-full min-w-0 rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
 
 type CarsProps = {
   data: EditData;
@@ -22,7 +22,7 @@ export function EditCars({ data, vehicleId, days, preview, choose }: CarsProps) 
   return (
     <section>
       <h3 className="text-base font-extrabold tracking-tight">{locked ? "Car on hire" : "Choose a car"}</h3>
-      <p className="mt-1 mb-3 text-xs text-[#60708a]">{locked ? "The car is locked after pick-up." :
+      <p className="mt-1 mb-3 text-xs text-[#52695f]">{locked ? "The car is locked after pick-up." :
         "Rental amounts exclude fees, extras and the separate deposit."}</p>
       <div role="radiogroup" aria-label="Booking car" className="grid max-h-52 gap-2 overflow-y-auto overscroll-contain px-0.5 py-1">
         {options.map(car => {
@@ -31,12 +31,12 @@ export function EditCars({ data, vehicleId, days, preview, choose }: CarsProps) 
           const selected = vehicleId === car.id;
           const amount = selected ? preview?.quote?.rental : car !== original && preview ? rentalCost(car, days) : undefined;
           return (
-            <label key={car.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-[#e4eaf2] px-2.5 py-2.5 text-sm has-checked:border-[#465fe9] has-checked:bg-[#eef3ff] has-enabled:cursor-pointer sm:gap-3">
+            <label key={car.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-[#dce5df] px-2.5 py-2.5 text-sm has-checked:border-[#547862] has-checked:bg-[#f2fbe2] has-enabled:cursor-pointer sm:gap-3">
               <input type="radio" name="vehicleId" value={car.id} checked={selected} onChange={() => choose(car.id)}
-                disabled={locked || unavailable || !preview} aria-label={name + " · " + car.id.toUpperCase()} className="size-4 shrink-0 accent-[#465fe9]" />
+                disabled={locked || unavailable || !preview} aria-label={name + " · " + car.id.toUpperCase()} className="size-4 shrink-0 accent-[#102e26]" />
               <span className="hidden h-10 w-16 shrink-0 sm:block"><VehiclePhoto vehicle={car} thumbnail /></span>
               <span className="min-w-0 flex-1 font-extrabold wrap-anywhere">{name}
-                <span className="mt-1 block text-xs font-medium text-[#60708a]">{car.id.toUpperCase()}{car === original && " · Current"}</span>
+                <span className="mt-1 block text-xs font-medium text-[#52695f]">{car.id.toUpperCase()}{car === original && " · Current"}</span>
               </span>
               <span className="text-right text-xs font-bold">
                 {amount !== undefined ? formatCurrency(amount) : formatCurrency(car.dailyPrice) + " / day"}
@@ -68,9 +68,9 @@ export function EditQuote({ booking, quote, rental, deposit, swap, setRental, se
   const total = amount + quote.total - quote.rental;
   const difference = total - booking.quote.total;
   return (
-    <section className="min-w-0 border-t border-[#e4eaf2] pt-4">
+    <section className="min-w-0 border-t border-[#dce5df] pt-4">
       <h3 className="text-base font-extrabold tracking-tight">Review the price · {quote.days} {quote.days === 1 ? "day" : "days"}</h3>
-      <p className="mt-1 text-xs leading-5 text-[#60708a]">
+      <p className="mt-1 text-xs leading-5 text-[#52695f]">
         {swap ? "Switching cars uses the new car’s rates and deposit." : "The original price is adjusted for the change in rental days."}
         {" "}Leave fields blank to use the suggested amounts.
       </p>
@@ -84,16 +84,16 @@ export function EditQuote({ booking, quote, rental, deposit, swap, setRental, se
             className={field} onChange={event => setDeposit(event.target.value)} />
         </label>
       </div>
-      <dl aria-live="polite" className="mt-4 grid gap-2 rounded-xl bg-[#f5f7fc] p-4 text-sm tabular-nums [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&_dd]:shrink-0 [&_dd]:font-bold">
+      <dl aria-live="polite" className="mt-4 grid gap-2 rounded-xl bg-[#f4f7f5] p-4 text-sm tabular-nums [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&_dd]:shrink-0 [&_dd]:font-bold">
         <div><dt>Original total</dt><dd>{formatCurrency(booking.quote.total)}</dd></div>
         <div><dt>Revised rental</dt><dd>{formatCurrency(amount)}</dd></div>
         <div><dt className="wrap-anywhere">Extras{booking.extras.length > 0 && " · " + booking.extras.join(", ")}</dt><dd>{formatCurrency(quote.extras)}</dd></div>
         <TripFees quote={quote} />
-        <div className="border-t border-[#ced8e6] pt-2 text-base font-extrabold"><dt>New total</dt><dd>{formatCurrency(total)}</dd></div>
+        <div className="border-t border-[#cedccf] pt-2 text-base font-extrabold"><dt>New total</dt><dd>{formatCurrency(total)}</dd></div>
         {difference !== 0 && <div><dt>Change in total</dt><dd>{difference > 0 ? "+" : "−"}{formatCurrency(Math.abs(difference))}</dd></div>}
         <div><dt>Separate deposit</dt><dd>{formatCurrency(security)}</dd></div>
       </dl>
-      <p className="mt-3 text-xs leading-5 text-[#60708a]">
+      <p className="mt-3 text-xs leading-5 text-[#52695f]">
         {booking.status === "pending" ? "Saving keeps this request pending." : "Saving updates the reservation immediately."} No message or payment is sent.
       </p>
     </section>

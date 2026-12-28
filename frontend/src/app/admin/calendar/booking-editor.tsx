@@ -37,26 +37,26 @@ function SavedDetails({ booking, close }: { booking: EditBooking; close: () => v
         </p>
         <h3 className="my-3 text-xl font-extrabold wrap-anywhere">{booking.vehicleName}</h3>
         <dl className="grid gap-3 sm:grid-cols-2">
-          <div><dt className="text-xs text-[#60708a]">Pick-up</dt>
+          <div><dt className="text-xs text-[#52695f]">Pick-up</dt>
             <dd className="font-bold">{dayLabel(trip.pickupDate)} · {trip.pickupTime}</dd><dd>{booking.pickupLocation}</dd></div>
-          <div><dt className="text-xs text-[#60708a]">Return</dt>
+          <div><dt className="text-xs text-[#52695f]">Return</dt>
             <dd className="font-bold">{dayLabel(trip.returnDate)} · {trip.returnTime}</dd><dd>{booking.returnLocation}</dd></div>
         </dl>
         {booking.destination && <p className="mt-3 text-sm wrap-anywhere">Destination · {booking.destination}</p>}
         {booking.purpose && <p className="mt-1 text-sm wrap-anywhere">Rental purpose · {booking.purpose}</p>}
         {booking.outsideSandakan && <p className="mt-1 text-sm">Travel outside Sandakan</p>}
         {booking.extras.length > 0 && <p className="mt-3 text-sm">Extras · {booking.extras.join(", ")}</p>}
-        <p className="mt-4 border-t border-[#ced8e6] pt-3 text-lg font-extrabold">New total · {formatCurrency(quote.total)}</p>
+        <p className="mt-4 border-t border-[#cedccf] pt-3 text-lg font-extrabold">New total · {formatCurrency(quote.total)}</p>
         <p className="mt-1">Separate deposit · {formatCurrency(quote.deposit)}</p>
       </div>
-      <p className="mb-4 leading-relaxed text-[#60708a]">
+      <p className="mb-4 leading-relaxed text-[#52695f]">
         {booking.status === "pending" ? "The request is still pending. Confirm it separately to reserve the car. " : ""}
         No message or payment was sent.
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         {booking.status !== "pending" && <SendWhatsApp reference={booking.reference} />}
         <BookingLink reference={booking.reference} />
-        <button type="button" onClick={close} className="ml-auto min-h-11 rounded-xl bg-[#465fe9] text-white px-5 font-extrabold hover:bg-[#354ccd]">Done</button>
+        <button type="button" onClick={close} className="ml-auto min-h-11 rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48]">Done</button>
       </div>
     </div>
   );
@@ -133,7 +133,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
 
   return (
     <form method="post" onSubmit={save}>
-      <p className="mb-4 font-bold wrap-anywhere">{booking.name} · {booking.reference} <span className="font-medium text-[#60708a]">· Sabah time</span></p>
+      <p className="mb-4 font-bold wrap-anywhere">{booking.name} · {booking.reference} <span className="font-medium text-[#52695f]">· Sabah time</span></p>
       <fieldset disabled={saving} className="grid min-w-0 gap-5">
         <EditTripFields booking={booking} trip={trip} change={next => revise(next, vehicleId)} />
         <JourneyFields value={journey} change={next => { setJourney(next); setMessage(""); }} days={days} locked={active} />
@@ -146,7 +146,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
             <button type="button" className="min-h-10 font-bold underline" onClick={reload}>Reload booking</button>
           </div>
         </div>}
-        {!error && !invalid && !tooShort && !preview && <p role="status" className="font-bold text-[#60708a]">Checking availability and rates…</p>}
+        {!error && !invalid && !tooShort && !preview && <p role="status" className="font-bold text-[#52695f]">Checking availability and rates…</p>}
         {preview && !quote && <p className="rounded-xl bg-amber-50 p-3 font-bold text-amber-950" role="alert">
           This car is unavailable for those times. {active ? "Choose another return time." : "Try another car or change the dates."}
         </p>}
@@ -159,9 +159,9 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
           <RefreshCw size={14} aria-hidden="true" /> Reload booking
         </button>
       </div>}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#e4eaf2] pt-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#dce5df] pt-4">
         <BookingLink reference={booking.reference} />
-        <button type="submit" disabled={!canSave} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#465fe9] text-white px-5 font-extrabold hover:bg-[#354ccd] disabled:bg-[#e4eaf2] disabled:text-[#415069]">
+        <button type="submit" disabled={!canSave} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-5 font-extrabold hover:bg-[#c4ed48] disabled:bg-[#e5ece7]">
           <Check size={17} /> {saving ? "Saving…" : "Save changes"}
         </button>
       </div>
@@ -206,7 +206,7 @@ export function BookingEditor({ reference, saving, onSaving, back, close }: Prop
         <h2 id="editor-title" ref={title} tabIndex={-1} className="text-xl font-extrabold tracking-tight focus:outline-none sm:text-2xl">
           {saved ? "Booking updated" : data?.booking.status === "active" ? "Extend rental" : "Edit booking"}
         </h2>
-        <button type="button" disabled={saving} className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f5f7fc] hover:bg-[#eef3ff]"
+        <button type="button" disabled={saving} className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f4f7f5] hover:bg-[#e8f0eb]"
           aria-label="Close details" onClick={close}><X size={20} /></button>
       </div>
       {saved ? <SavedDetails booking={saved} close={close} /> :
