@@ -1,7 +1,7 @@
 import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import {
-  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, previewPaymentEdit, summarizePayments,
+  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, previewPaymentEdit, summarizePayments, validCorrectionReason,
   type PaymentBooking, type PaymentDetailData, type PaymentEntry, type PaymentKind, type PaymentMethod,
 } from "../payments";
 import { malaysiaToday } from "../rental";
@@ -128,6 +128,7 @@ export async function recordPayment(db: Client, body: unknown): Promise<PaymentD
 const correction = z.strictObject({
   reference: referenceSchema,
   entryId: z.uuid(),
+  reason: z.string().trim().refine(validCorrectionReason),
   version: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
@@ -136,7 +137,7 @@ type Change = { action: "delete" } | { action: "edit"; amount: number; method: P
 
 export async function editPayment(db: Client, token: string, input: unknown): Promise<PaymentDetailData> {
   const parsed = editSchema.safeParse(input);
-  if (!parsed.success) throw new RequestError(400, "Check the amount, date and payment method.");
+  if (!parsed.success) throw new RequestError(400, "Check the amount, date, payment method and reason for the change.");
   const { amount, method, paidOn } = parsed.data;
   return correctPayment(db, token, parsed.data, {
     action: "edit", amount: validatedAmount(amount, paidOn), paidOn, method,
@@ -145,12 +146,12 @@ export async function editPayment(db: Client, token: string, input: unknown): Pr
 
 export async function deletePayment(db: Client, token: string, input: unknown): Promise<PaymentDetailData> {
   const parsed = correction.safeParse(input);
-  if (!parsed.success) throw new RequestError(400, "Choose a payment from this booking’s history.");
+  if (!parsed.success) throw new RequestError(400, "Choose a payment from this booking’s history and give a reason for deleting it.");
   return correctPayment(db, token, parsed.data, { action: "delete" });
 }
 
 async function correctPayment(
-  db: Client, token: string, { reference, entryId, version }: z.infer<typeof correction>, change: Change,
+  db: Client, token: string, { reference, entryId, version, reason }: z.infer<typeof correction>, change: Change,
 ) {
   const tx = await db.transaction("write");
   try {
@@ -182,7 +183,9 @@ async function correctPayment(
 
     // History and the selected entry change together, under the same write lock.
     const now = new Date().toISOString();
-    const [, changed] = change.action === "edit" ? await tx.batch([
+    // The trigger on the correction log creates the account snapshot. Match
+    // that exact event under the lock, even after repeated edits of one entry.
+    const [, changed, savedReason] = change.action === "edit" ? await tx.batch([
       {
         sql: `INSERT INTO booking_payment_edits
                 (reference, entry_id, kind, old_amount_sen, old_paid_on, old_method,
@@ -196,6 +199,14 @@ async function correctPayment(
               WHERE reference = ? AND id = ?`,
         args: [change.amount, change.paidOn, change.method, reference, entryId],
       },
+      {
+        sql: `INSERT INTO booking_payment_change_reasons(reference, change_id, reason)
+              SELECT reference, id, ? FROM booking_payment_change_details
+              WHERE reference = ? AND edit_id = (
+                SELECT MAX(id) FROM booking_payment_edits WHERE reference = ? AND entry_id = ?
+              )`,
+        args: [reason, reference, reference, entryId],
+      },
     ]) : await tx.batch([
       {
         sql: `INSERT INTO booking_payment_voids (id, reference, kind, amount_sen, paid_on, voided_at, voided_by)
@@ -203,8 +214,16 @@ async function correctPayment(
         args: [entry.id, reference, entry.kind, entry.amount, entry.paidOn, now, actor.id],
       },
       { sql: "DELETE FROM booking_payments WHERE reference = ? AND id = ?", args: [reference, entryId] },
+      {
+        sql: `INSERT INTO booking_payment_change_reasons(reference, change_id, reason)
+              SELECT reference, id, ? FROM booking_payment_change_details
+              WHERE reference = ? AND void_id = ?`,
+        args: [reason, reference, entryId],
+      },
     ]);
-    if (changed.rowsAffected !== 1) throw new RequestError(409, "Refresh the payment history before trying again.");
+    if (changed.rowsAffected !== 1 || savedReason.rowsAffected !== 1) {
+      throw new RequestError(409, "Couldn’t save the change and reason. Refresh the history before trying again.");
+    }
     const updated = await paymentSnapshot(tx, reference);
     await tx.commit();
     return updated.detail;

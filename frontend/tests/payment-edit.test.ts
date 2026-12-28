@@ -50,7 +50,7 @@ async function fixture(t: TestContext) {
     return requestId;
   };
   const body = async (entryId: string, amount: string) => ({
-    reference, entryId, version: (await read()).version, amount, method: "Cash", paidOn: today,
+    reference, entryId, version: (await read()).version, reason: "Corrected from bank slip", amount, method: "Cash", paidOn: today,
   });
   const edit = async (entryId: string, amount: string) => editPayment(db, owner, await body(entryId, amount));
   return { db, hash, login, owner, reference, phone, book, read, today, pay, body, edit };
@@ -82,6 +82,7 @@ test("editing a deposit in place updates balance, collection date and the custom
   await assert.rejects(documentData(db, reference, "receipt", before.version), { status: 409 });
   const receipt = await customerDocument(db, { reference, phone, type: "receipt" });
   assert.notEqual(receipt.number, oldReceipt.number);
+  assert.doesNotMatch(JSON.stringify([receipt, after]), /Corrected from bank slip/);
   assert.deepEqual(receipt.entries[0], { kind: "advance", paidOn, method: update.method, amount: 3127 });
   assert.deepEqual(receipt.booking.summary, summary);
 });
@@ -100,9 +101,9 @@ test("a method-only edit invalidates earlier reviews and keeps a private history
   assert.equal(after.revision, before.revision + 1);
   assert.equal(after.entries[0].method, "Card");
   await assert.rejects(editPayment(db, owner, { ...change, amount: "22" }), { status: 409 });
-  await assert.rejects(deletePayment(db, owner, { reference, entryId, version: before.version }), { status: 409 });
+  await assert.rejects(deletePayment(db, owner, { reference, entryId, version: before.version, reason: "Wrong booking" }), { status: 409 });
   assert.equal(await cleanup(original?.version), "stale");
-  const latest = await deletePayment(db, owner, { reference, entryId, version: after.version });
+  const latest = await deletePayment(db, owner, { reference, entryId, version: after.version, reason: "Wrong booking" });
   assert.equal(latest.revision, after.revision + 1);
   assert.equal(latest.entries.length, 0);
   const edits = async () => (await db.execute({

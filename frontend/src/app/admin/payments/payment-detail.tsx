@@ -14,6 +14,8 @@ import { DeletePaymentDialog } from "./delete-payment-dialog";
 import { EditPaymentDialog } from "./edit-payment-dialog";
 import type { CorrectionProps } from "./payment-correction-dialog";
 import { PaymentForm } from "./payment-form";
+import { PaymentSlips } from "./payment-slips";
+import { BalanceReminder } from "./balance-reminder";
 import { PaymentChanges } from "./payment-changes";
 import { DocumentActions } from "./document-actions";
 import { SendWhatsApp } from "../bookings/copy-booking";
@@ -169,7 +171,8 @@ function BookingPayments({ initial, canCorrect }: DetailProps) {
             <span className="font-mono">{reference}</span>
             <span className="rounded-full bg-[#e1ebe4] px-3 py-1 text-xs capitalize">{status}</span>
           </span>
-          {(status !== "cancelled" || entries.length > 0) && <div className="sm:ml-auto">
+          {(status !== "cancelled" || entries.length > 0) && <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            {summary.balance > 0 && <BalanceReminder key={"reminder-" + version} reference={reference} />}
             <SendWhatsApp key={version} reference={reference} />
           </div>}
         </div>
@@ -207,6 +210,7 @@ function BookingPayments({ initial, canCorrect }: DetailProps) {
               " · Security held " + formatSen(held));
             router.refresh();
           } : undefined} />
+          <PaymentSlips reference={reference} />
           {canCorrect && <PaymentChanges reference={reference} version={version} />}
         </div>
       </div>

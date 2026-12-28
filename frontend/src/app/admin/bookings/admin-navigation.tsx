@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
-  ArrowUpRight, CalendarDays, CalendarClock, CarFront, CreditCard, Globe, Inbox, LayoutDashboard,
+  ArrowUpRight, ChartNoAxesCombined, CalendarDays, CalendarClock, CarFront, CreditCard, Globe, Inbox, LayoutDashboard,
   LogOut, MapPin, Menu, PanelLeftClose, PanelLeftOpen, Search, UsersRound, UserRound, X,
 } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
@@ -18,6 +18,7 @@ const sections = [
     { id: "payments", title: "Payments", href: "/admin/payments", icon: CreditCard },
   ] },
   { label: "Management", items: [
+    { id: "reports", title: "Finance & reports", href: "/admin/reports", icon: ChartNoAxesCombined },
     { id: "fleet", title: "Fleet", href: "/admin/vehicles", icon: CarFront },
     { id: "locations", title: "Locations", href: "/admin/locations", icon: MapPin },
     { id: "users", title: "Users", href: "/admin/users", icon: UsersRound },
@@ -79,7 +80,7 @@ export function AdminNavigation({ active, name, role, username }: Profile) {
         {sections.map(group => <div key={group.label}>
           <p>{group.label}</p>
           {group.items.map(({ id, title, href, icon }) => {
-            if (id === "locations" && role === "Staff") return null;
+            if ((id === "locations" || id === "reports") && role === "Staff") return null;
             const personal = id === "users" && role === "Staff";
             const label = personal ? "My account" : title;
             const Icon = personal ? UserRound : icon;

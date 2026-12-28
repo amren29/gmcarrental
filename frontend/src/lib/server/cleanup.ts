@@ -27,6 +27,8 @@ const queries = {
     h.out_at, h.in_at,
     (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS payments,
     ${paymentRevision} AS payment_revision,
+    (SELECT COUNT(*) FROM booking_payment_slips WHERE reference = r.reference) AS slips,
+    (SELECT GROUP_CONCAT(id) FROM (SELECT id FROM booking_payment_slips WHERE reference=r.reference ORDER BY id)) AS slip_ids,
     (SELECT COUNT(*) FROM whatsapp_sends WHERE reference = r.reference) AS messages,
     (SELECT MAX(created_at) FROM whatsapp_sends WHERE reference = r.reference AND state='sending') AS sending
    FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference=r.reference`,
@@ -88,7 +90,8 @@ function snapshot(token: string, revision: number, rows: Record<CleanupKind, Row
     items.push({
       kind: "booking", key: "booking:" + r.reference, id: String(r.reference),
       title: `${r.name} · ${r.reference}`,
-      detail: `${r.vehicle} (${r.vehicle_id}) · ${r.status} · ${String(r.starts).replace("T", " ")} to ${String(r.ends).replace("T", " ")}`,
+      detail: `${r.vehicle} (${r.vehicle_id}) · ${r.status} · ${String(r.starts).replace("T", " ")} to ${String(r.ends).replace("T", " ")}` +
+        (r.slips ? ` · ${r.slips} payment slip${Number(r.slips) === 1 ? "" : "s"}` : ""),
       vehicle: String(r.vehicle_id), payments: Number(r.payments), handover: r.out_at !== null,
       messages: Number(r.messages), sending: Number(r.sending) > Date.now() - 120_000,
     });
@@ -131,6 +134,8 @@ function deleteStatements(selected: CleanupItem[]) {
   }
   // Whole-booking cleanup also removes the private correction history.
   group(ids("booking"), [
+    "DELETE FROM booking_payment_slips WHERE reference",
+    "DELETE FROM booking_payment_change_reasons WHERE reference",
     "DELETE FROM booking_payment_change_details WHERE reference",
     "DELETE FROM booking_payment_edits WHERE reference",
     "DELETE FROM booking_payment_voids WHERE reference",

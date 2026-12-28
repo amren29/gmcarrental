@@ -23,11 +23,17 @@ export type PaymentEntry = {
   createdAt: string;
 };
 export type PaymentChangeValues = Pick<PaymentEntry, "amount" | "paidOn"> & { method: PaymentMethod | null };
+export const correctionReasonLimit = 250;
+export function validCorrectionReason(reason: string) {
+  return reason.length <= correctionReasonLimit && /[\p{L}\p{N}]/u.test(reason) && !/[\p{Cc}]/u.test(reason);
+}
+
 export type PaymentChange = {
   action: "edit" | "delete";
   entryId: string;
   kind: PaymentKind;
   changedAt: string;
+  reason: string | null;
   actor: { name: string; username: string | null };
   before: PaymentChangeValues;
   after: PaymentChangeValues | null;

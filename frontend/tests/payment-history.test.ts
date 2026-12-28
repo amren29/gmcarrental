@@ -47,9 +47,9 @@ async function fixture(t: TestContext) {
   const target = async (entryId: string, ref = reference) => ({
     reference: ref, entryId, version: (await readPayments(db, ref)).version,
   });
-  const edit = async (id: string, amount: string, method: string, paidOn = today) =>
-    editPayment(db, owner, { ...await target(id), amount, method, paidOn });
-  const remove = async (id: string, ref = reference) => deletePayment(db, owner, await target(id, ref));
+  const edit = async (id: string, amount: string, method: string, paidOn = today, reason = "Wrong amount") =>
+    editPayment(db, owner, { ...await target(id), amount, method, paidOn, reason });
+  const remove = async (id: string, ref = reference) => deletePayment(db, owner, { ...await target(id, ref), reason: "Duplicate entry" });
   const history = (ref = reference) => readPaymentChanges(db, owner, ref);
   return { db, owner, hash, login, reference, book, today, pay, edit, remove, history };
 }
@@ -59,7 +59,7 @@ test("history preserves the payment values and actor at each edit and deletion, 
   const id = await pay();
   assert.deepEqual(await history(), []);
   const yesterday = malaysiaToday(new Date(Date.now() - 86_400_000));
-  await edit(id, "40.15", "Bank transfer", yesterday);
+  await edit(id, "40.15", "Bank transfer", yesterday, "  Corrected from the receipt  ");
   await db.execute("UPDATE staff_users SET name = 'Second Name', username = 'second' WHERE id = 'superadmin'");
   await edit(id, "37.80", "DuitNow QR", yesterday);
   await remove(id);
@@ -67,6 +67,7 @@ test("history preserves the payment values and actor at each edit and deletion, 
 
   const events = await history();
   assert.deepEqual(events.map(event => event.action), ["delete", "edit", "edit"]);
+  assert.deepEqual(events.map(e => e.reason), ["Duplicate entry", "Wrong amount", "Corrected from the receipt"]);
   const initial = { amount: 4505, paidOn: today, method: "Cash" };
   const first = { amount: 4015, paidOn: yesterday, method: "Bank transfer" };
   const final = { amount: 3780, paidOn: yesterday, method: "DuitNow QR" };
@@ -98,6 +99,7 @@ test("older deletion history uses only the last known method for the same paymen
   await initialize(db);
   const changes = await history();
   assert.equal(changes.length, 4);
+  assert.ok(changes.every(change => change.reason === null));
   assert.ok(changes.every(change => change.actor.name === "Super Admin" && change.actor.username === null));
   const deleted = changes.filter(event => event.action === "delete");
   assert.equal(deleted.find(event => event.entryId === edited)?.before.method, "E-wallet");
@@ -122,7 +124,7 @@ test("a booking's private correction history is isolated and removed with that b
   assert.ok(review);
   assert.equal(await deleteSingleRecord(db, owner, { key, confirmation: "DELETE", version: review.version }), "deleted");
   await assert.rejects(history(), { status: 404 });
-  for (const table of ["booking_payment_change_details", "booking_payment_edits", "booking_payment_voids"]) {
+  for (const table of ["booking_payment_change_reasons", "booking_payment_change_details", "booking_payment_edits", "booking_payment_voids"]) {
     const rows = await db.execute({ sql: "SELECT 1 FROM " + table + " WHERE reference = ?", args: [reference] });
     assert.equal(rows.rows.length, 0, table);
   }
@@ -144,4 +146,31 @@ test("only the current Super Admin can read changes for a valid existing booking
   }
   await revokeSession(db, owner);
   await assert.rejects(history(), { status: 401 });
+});
+
+test("editing and deleting require a meaningful reason which must save in the same transaction", async t => {
+  const { db, owner, reference, pay, history, edit, remove, today } = await fixture(t);
+  const entryId = await pay();
+  const before = await readPayments(db, reference);
+  const correction = { reference, entryId, version: before.version };
+  for (const reason of [undefined, null, 123, "", "   ", "\u200b", ".", "a\nb", "a".repeat(251)]) {
+    await assert.rejects(deletePayment(db, owner, { ...correction, reason }), { status: 400 });
+    await assert.rejects(editPayment(db, owner, {
+      ...correction, reason, amount: "28.50", paidOn: today, method: "Cash",
+    }), { status: 400 });
+  }
+  assert.deepEqual(await readPayments(db, reference), before);
+  assert.deepEqual(await history(), []);
+
+  await db.execute(`CREATE TRIGGER suppress_reason BEFORE INSERT ON booking_payment_change_reasons
+    BEGIN SELECT RAISE(IGNORE); END`);
+  await assert.rejects(edit(entryId, "52", "Cash"));
+  await assert.rejects(remove(entryId));
+  assert.deepEqual(await readPayments(db, reference), before);
+  assert.deepEqual(await history(), []);
+  await db.execute("DROP TRIGGER suppress_reason");
+
+  await edit(entryId, "52", "Cash", today, "Amaun tersalah catat");
+  await remove(entryId);
+  assert.deepEqual((await history()).map(event => event.reason), ["Duplicate entry", "Amaun tersalah catat"]);
 });

@@ -146,3 +146,17 @@
   .pay-actions a { font-size: 11.5px; padding: 0 8px; }
   .pay-actions svg { display: none; }
 }
+
+/* Leave the booking link and the reminder button as separate touch targets. */
+.pay-list li { position: relative; }
+.pay-list li > button { position: absolute; right: 11px; top: calc(50% - 19px); }
+.pay-grid { padding-inline-end: 58px; }
+@container payments (max-width: 749px) {
+  .pay-list li > button { top: 12px; right: 9px; }
+}
+@container payments (max-width: 529px) {
+  .pay-row { padding-inline-end: 12px; grid-template-columns: repeat(4,minmax(0,1fr)) minmax(35px,.7fr) 69px; }
+  .pay-open { width: 23px; align-self: start; margin-top: 3px; }
+  .pay-customer small { overflow-wrap: anywhere; font-size: 10.5px; }
+  .pay-badge { padding: 4px 6px; }
+}

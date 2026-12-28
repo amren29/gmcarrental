@@ -57,6 +57,9 @@ function Change({ change }: { change: PaymentChange }) {
         </p>
         <time dateTime={changedAt} className="tabular-nums">{sabahTime.format(new Date(changedAt))} · Sabah time</time>
       </div>
+      <p className="mt-2 wrap-anywhere text-[13px] text-[#52695f]">
+        <strong className="text-[#102e26]">Reason</strong> · {change.reason ?? "Not recorded"}
+      </p>
       <div className="mt-3 divide-y divide-[#dce5df] overflow-hidden rounded-xl border border-[#dce5df]">
         <Values title={deleted ? "Before deletion" : "Before"} values={before} />
         {after && <Values title="After" values={after} previous={before} />}

@@ -7,6 +7,7 @@ import { listPayments, paymentFilters, readPayments, type PaymentFilter } from "
 import { RequestError } from "@/lib/server/requests";
 import { requireStaff } from "@/lib/server/staff";
 import { StaffHeader } from "../bookings/staff-header";
+import { BalanceReminder } from "./balance-reminder";
 import { PaymentDetail } from "./payment-detail";
 import "./payment-list.css";
 
@@ -107,6 +108,7 @@ function BookingRow({ booking }: { booking: Result["items"][number] }) {
         </span>
         <span className="pay-open"><span className="sr-only">Manage payments</span><ChevronRight size={16} aria-hidden="true" /></span>
       </Link>
+      {balance > 0 && <BalanceReminder reference={reference} compact />}
     </li>
   );
 }
@@ -130,6 +132,7 @@ async function Overview({ params, canManageSetup }: { params: Query; canManageSe
           <p>Amount paid includes booking deposits, less rental refunds. Security deposits are separate.</p>
         </div>
         <div className="pay-actions">
+          {canManageSetup && <Link href="/admin/reports" prefetch={false}>Finance &amp; reports</Link>}
           {canManageSetup && <Link href="/admin/payments/setup" prefetch={false}>Payment setup</Link>}
           <Link href="/admin/calendar/new"><Plus size={17} aria-hidden="true" /> Add booking</Link>
         </div>

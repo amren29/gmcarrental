@@ -63,6 +63,12 @@ test("admin controls a staff account while staff can change only their own passw
     await signIn(staff, username, initial);
     await expect(staff).toHaveURL(/\/admin\/bookings/);
     await expect(staff.getByRole("link", { name: "Locations", exact: true })).toHaveCount(0);
+    await expect(staff.getByRole("link", { name: "Finance & reports", exact: true })).toHaveCount(0);
+    await staff.goto("/admin/reports");
+    await expect(staff).toHaveURL("/admin/payments");
+    for (const format of ["pdf", "xlsx"]) {
+      expect((await staff.request.get("/admin/reports/export?format=" + format, { maxRedirects: 0 })).status()).toBe(403);
+    }
     await staff.goto("/admin/locations");
     await expect(staff).toHaveURL("/admin/payments");
     await expect(staff.getByLabel("WhatsApp number")).toHaveCount(0);

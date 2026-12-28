@@ -55,6 +55,12 @@ export async function initialize(db: Client, initialHash = "") {
       created_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS payments_by_booking ON booking_payments(reference, paid_on)`,
+    "CREATE INDEX IF NOT EXISTS payments_by_date ON booking_payments(paid_on, reference)",
+    `CREATE TABLE IF NOT EXISTS booking_payment_slips (
+      id TEXT PRIMARY KEY, reference TEXT NOT NULL REFERENCES rental_requests(reference) ON DELETE CASCADE,
+      data BLOB NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS payment_slips_by_booking ON booking_payment_slips(reference, created_at)",
     // Keep a minimal correction trail, without staff notes or customer contact details.
     `CREATE TABLE IF NOT EXISTS booking_payment_voids (
       id TEXT PRIMARY KEY,
@@ -126,6 +132,12 @@ export async function initialize(db: Client, initialHash = "") {
       actor_name TEXT NOT NULL, actor_username TEXT NOT NULL, deleted_method TEXT,
       CHECK ((edit_id IS NULL) <> (void_id IS NULL))
     )`,
+    `CREATE TABLE IF NOT EXISTS booking_payment_change_reasons (
+      reference TEXT NOT NULL REFERENCES rental_requests(reference) ON DELETE CASCADE,
+      change_id INTEGER PRIMARY KEY REFERENCES booking_payment_change_details(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS reasons_by_booking ON booking_payment_change_reasons(reference)",
     "CREATE INDEX IF NOT EXISTS payment_changes_by_booking ON booking_payment_change_details(reference)",
     `CREATE TRIGGER IF NOT EXISTS capture_payment_edit AFTER INSERT ON booking_payment_edits
       BEGIN

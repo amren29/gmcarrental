@@ -57,10 +57,10 @@ async function createAccount(owner: Page, role: "staff" | "admin") {
 
 async function expectCorrectionsDenied(page: Page, origin: string, payment: RecordedPayment, status: 401 | 403) {
   const options = { headers: { Origin: origin }, maxRedirects: 0 };
-  const removal = await page.request.post(deletePayment, { ...options, data: payment });
+  const removal = await page.request.post(deletePayment, { ...options, data: { ...payment, reason: "Duplicate entry" } });
   expect(removal.status()).toBe(status);
   const change = await page.request.post(editPayment, {
-    ...options, data: { ...payment, amount: "35.25", method: "Bank transfer", paidOn: malaysiaToday() },
+    ...options, data: { ...payment, reason: "Wrong amount", amount: "35.25", method: "Bank transfer", paidOn: malaysiaToday() },
   });
   expect(change.status()).toBe(status);
   const history = await page.request.get("/admin/payments/history?reference=" + payment.reference, options);
@@ -251,6 +251,7 @@ test("Super Admin can correct a payment without deleting the booking or other pa
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(reference);
   await expect(dialog).toContainText("RM 329.50");
+  await dialog.getByLabel("Reason for change").fill("Cancelled deletion");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(entries).toHaveCount(2);
@@ -258,6 +259,9 @@ test("Super Admin can correct a payment without deleting the booking or other pa
 
   await mistaken.click();
   const confirm = dialog.getByRole("button", { name: "Delete payment", exact: true });
+  await expect(dialog.getByLabel("Reason for change")).toHaveValue("");
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole("button", { name: "Wrong booking" }).click();
   await confirm.click();
   await expect(dialog).toBeHidden();
   await expect(entries).toHaveCount(1);
@@ -278,6 +282,7 @@ test("Super Admin can correct a payment without deleting the booking or other pa
 
   await row.getByRole("link").click();
   await entries.getByRole("button", { name: paymentAction }).click();
+  await dialog.getByLabel("Reason for change").fill("Test deposit");
   await confirm.click();
   await expect(entries).toHaveCount(0);
   await expect(paid).toHaveText("RM 0.00");
@@ -322,6 +327,7 @@ test("Super Admin can edit a payment in place and the balance persists across vi
   await expect(amount).toHaveValue("30.50");
   await expect(method).toHaveValue("Cash");
   await amount.fill("80.00");
+  await dialog.getByRole("button", { name: "Wrong amount" }).click();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(deposit).toContainText("RM 30.50");
@@ -333,6 +339,9 @@ test("Super Admin can edit a payment in place and the balance persists across vi
   await amount.fill("55.25");
   await date.fill(paidOn);
   await method.selectOption("Bank transfer");
+  await expect(dialog.getByLabel("Reason for change")).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await dialog.getByLabel("Reason for change").fill("Corrected after checking the transfer");
   const [updated] = await Promise.all([
     page.waitForResponse("**" + editPayment),
     dialog.getByRole("button", { name: "Save changes", exact: true }).click(),
@@ -383,13 +392,14 @@ test("Super Admin can see edits and deletions even after the last payment is rem
   await dialog.getByLabel("Amount (RM)", { exact: true }).fill("72.25");
   await date.fill(paidOn);
   await dialog.getByRole("combobox", { name: "Payment method" }).selectOption("DuitNow QR");
+  await dialog.getByLabel("Reason for change").fill("Checked the original transfer");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(dialog).toBeHidden();
 
   const checkEdit = async () => {
     const edit = changes.last();
     for (const value of ["Edited", "@superadmin", "Booking deposit", "RM 30.50", "Cash", dayLabel(originalDate),
-      "RM 72.25", "DuitNow QR", dayLabel(paidOn)]) {
+      "RM 72.25", "DuitNow QR", dayLabel(paidOn), "Checked the original transfer"]) {
       await expect(edit).toContainText(value);
     }
     await expect(edit).toContainText(/\d{1,2}:\d{2}/);
@@ -398,6 +408,8 @@ test("Super Admin can see edits and deletions even after the last payment is rem
   await checkEdit();
 
   await active.getByRole("button", { name: paymentAction }).click();
+  await dialog.getByRole("button", { name: "Duplicate entry" }).click();
+  await expect(dialog.getByLabel("Reason for change")).toHaveValue("Duplicate entry");
   await dialog.getByRole("button", { name: "Delete payment", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(active.getByRole("listitem")).toHaveCount(0);
@@ -405,7 +417,7 @@ test("Super Admin can see edits and deletions even after the last payment is rem
     await expect(changes).toHaveCount(2);
     await expect(history).toContainText(/Sabah time/i);
     const removal = changes.first();
-    for (const value of ["Deleted", "@superadmin", "Booking deposit", "RM 72.25", "DuitNow QR", dayLabel(paidOn)]) {
+    for (const value of ["Deleted", "@superadmin", "Duplicate entry", "Booking deposit", "RM 72.25", "DuitNow QR", dayLabel(paidOn)]) {
       await expect(removal).toContainText(value);
     }
     await expect(removal).toContainText(/\d{1,2}:\d{2}/);

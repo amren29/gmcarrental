@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Pencil, Trash2 } from "lucide-react";
 import { dayLabel } from "@/lib/format-trip";
 import {
-  formatSen, paymentKinds, type PaymentDetailData, type PaymentEntry, type PaymentMethod, type PaymentSummary,
+  correctionReasonLimit, formatSen, paymentKinds, validCorrectionReason,
+  type PaymentDetailData, type PaymentEntry, type PaymentMethod, type PaymentSummary,
 } from "@/lib/payments";
 
 export type CorrectionProps = {
@@ -25,10 +26,13 @@ export function PaymentCorrectionDialog({ detail, entry, dismiss, corrected, cha
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reason, setReason] = useState("");
+  const validReason = validCorrectionReason(reason.trim());
   const { reference, name, summary } = detail.booking;
   const security = entry.kind === "security" || entry.kind === "release";
   const editing = change.action === "edit";
   const Icon = editing ? Pencil : Trash2;
+  const suggestions = editing ? ["Wrong amount", "Wrong date", "Wrong method"] : ["Duplicate entry", "Wrong booking"];
 
   useEffect(() => {
     const element = dialog.current!;
@@ -38,7 +42,7 @@ export function PaymentCorrectionDialog({ detail, entry, dismiss, corrected, cha
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!next || disabled || pending.current || error) return;
+    if (!next || disabled || !validReason || pending.current || error) return;
     pending.current = true;
     setBusy(true);
     const { action, ...fields } = change;
@@ -46,7 +50,7 @@ export function PaymentCorrectionDialog({ detail, entry, dismiss, corrected, cha
       const response = await fetch("/admin/payments/" + action, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference, entryId: entry.id, version: detail.version, ...fields }),
+        body: JSON.stringify({ reference, entryId: entry.id, version: detail.version, reason: reason.trim(), ...fields }),
       });
       const result: { detail?: PaymentDetailData; error?: string } = await response.json();
       if (!response.ok && result.error) {
@@ -91,7 +95,23 @@ export function PaymentCorrectionDialog({ detail, entry, dismiss, corrected, cha
           <p className="text-[#52695f]">{dayLabel(entry.paidOn)} · {entry.method}</p>
           {entry.note && <p className="mt-2 border-t border-[#e5ece7] pt-2">{entry.note}</p>}
         </div>
-        <fieldset disabled={busy || !!error} className="min-w-0">{children}</fieldset>
+        <fieldset disabled={busy || !!error} className="min-w-0">
+          {children}
+          {(editing || next) && <div className="mt-3">
+            <label htmlFor="payment-change-reason" className="font-bold">Reason for change</label>
+            <span className="ml-2 text-xs text-[#52695f]">Required · Super Admin only</span>
+            <input id="payment-change-reason" type="text" required maxLength={correctionReasonLimit}
+              className="mt-1.5 block h-11 w-full min-w-0 rounded-xl border border-[#becdc6] px-3 text-base"
+              value={reason} onChange={event => setReason(event.target.value)}
+              aria-invalid={!!reason && !validReason} placeholder="Type a reason or choose one below" />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {suggestions.map(value => <button key={value} type="button"
+                className="min-h-8 rounded-lg border border-[#d6dfd9] px-2.5 text-xs font-bold text-[#155239] hover:bg-[#edf4ee] aria-pressed:border-[#33765e] aria-pressed:bg-[#edf4ee]"
+                aria-pressed={reason === value} onClick={() => setReason(value)}>{value}</button>)}
+            </div>
+            {reason && !validReason && <p role="alert" className="mt-1 text-xs text-red-800">Enter a reason in words or choose one above.</p>}
+          </div>}
+        </fieldset>
         {next && (
           <div aria-live="polite" className="mt-3 rounded-xl bg-[#edf4ee] p-3.5">
             <div className="flex flex-wrap justify-between gap-x-3 text-[#52695f]">
@@ -112,7 +132,7 @@ export function PaymentCorrectionDialog({ detail, entry, dismiss, corrected, cha
         <div className="mt-5 flex flex-wrap justify-end gap-2 font-bold">
           <button type="button" className="min-h-11 rounded-xl border border-[#d6dfd9] px-4 hover:bg-[#f3f7f4] disabled:opacity-60"
             onClick={dismiss} disabled={busy}>{error || (!editing && !next) ? "Close" : "Cancel"}</button>
-          {!error && (editing || next) && <button type="submit" disabled={busy || disabled || !next}
+          {!error && (editing || next) && <button type="submit" disabled={busy || disabled || !next || !validReason}
             className={"min-h-11 rounded-xl px-4 font-extrabold disabled:cursor-not-allowed disabled:opacity-60 " + (editing
               ? "bg-[#d3fa62] text-[#102e26] hover:bg-[#c4ed48]" : "bg-[#a33831] text-white hover:bg-[#8e2d27]")}>
             {editing ? (busy ? "Saving…" : "Save changes") : (busy ? "Deleting…" : "Delete payment")}

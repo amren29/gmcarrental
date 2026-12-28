@@ -49,7 +49,7 @@ async function fixture(t: TestContext) {
     return requestId;
   };
   const remove = async (entryId: string) => deletePayment(db, owner, {
-    reference, entryId, version: (await read()).version,
+    reference, entryId, version: (await read()).version, reason: "Duplicate entry",
   });
   return { db, hash, login, owner, reference, phone, book, read, pay, remove };
 }
@@ -114,7 +114,7 @@ test("a replacement at the same entry count cannot revive old writes, receipts o
   const replacement = await pay("rental", "20");
   assert.notEqual((await documentData(db, reference, "receipt")).number, oldNumber);
   await assert.rejects(recordPayment(db, { ...body, requestId: randomUUID(), version: old.version }), { status: 409 });
-  await assert.rejects(deletePayment(db, owner, { reference, entryId: replacement, version: old.version }), { status: 409 });
+  await assert.rejects(deletePayment(db, owner, { reference, entryId: replacement, version: old.version, reason: "Duplicate entry" }), { status: 409 });
   const cleanup = (version?: string) => deleteSingleRecord(db, owner, { key, confirmation: "DELETE", version });
   assert.equal(await cleanup(oldReview?.version), "stale");
   assert.deepEqual((await read()).entries.map(e => e.id), [replacement]);
@@ -126,7 +126,7 @@ test("a correction needs a current owner session, matching entry and no in-fligh
   const { db, owner, login, hash, reference, book, read, pay } = await fixture(t);
   const entryId = await pay("advance", "20");
   const before = await read();
-  const body = { reference, entryId, version: before.version };
+  const body = { reference, entryId, version: before.version, reason: "Wrong booking" };
   for (const role of ["admin", "staff"]) {
     await db.execute({
       sql: "INSERT INTO staff_users(id, username, name, role, password_hash) VALUES (?, ?, 'Test account', ?, ?)",
@@ -137,7 +137,7 @@ test("a correction needs a current owner session, matching entry and no in-fligh
   await assert.rejects(deletePayment(db, owner, { ...body, entryId: "" }), { status: 400 });
   const other = await book("v1");
   const version = (await readPayments(db, other)).version;
-  await assert.rejects(deletePayment(db, owner, { reference: other, entryId, version }), { status: 409 });
+  await assert.rejects(deletePayment(db, owner, { reference: other, entryId, version, reason: "Wrong booking" }), { status: 409 });
   await db.execute({
     sql: "INSERT INTO whatsapp_sends(id, reference, fingerprint, state, created_at) VALUES (?, ?, 'test', 'sending', ?)",
     args: [randomUUID(), reference, Date.now()],
