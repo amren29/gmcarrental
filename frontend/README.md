@@ -36,7 +36,9 @@ The first username is `superadmin`. Give this account to the designated administ
 
 ## Clear test records before handover
 
-Sign in as the Super Admin and open **Delete data** (`/admin/cleanup`). Search by name, booking reference or vehicle ID. Test and real records appear together. Select individual rows or a group of displayed rows. Changing the search keeps earlier selections. Choose **Review deletion**, check every item, then type `DELETE` and choose **Delete permanently**. Cancel returns to your selection. You can delete up to 2,000 selected records at once.
+Sign in as Super Admin. Choose the trash icon or **Delete** beside a record in **Rental requests**, **Payments**, **Schedule**, **Fleet** (cars and blocks) or **Users**. Review the selected record, type `DELETE` and choose **Delete permanently**. Deleting a row in Payments removes the entire booking and its linked records. Use a refund to correct a payment on a booking you need to keep.
+
+For multiple records, open **Rental requests → Bulk delete** (`/admin/cleanup`). Search by name, booking reference or vehicle ID. Test and real records appear together. Select individual rows or a group of displayed rows. Changing the search keeps earlier selections. Choose **Review deletion**, check every item, then type `DELETE` and choose **Delete permanently**. Cancel returns to your selection. You can delete up to 2,000 selected records at once.
 
 - A booking includes its payments, handovers and WhatsApp send logs. This removes access to its invoices and receipts in the app. It cannot return money, recall a WhatsApp message or remove a downloaded PDF. For real rentals use the normal cancellation and refund controls.
 - A car includes its uploaded photos. Select every linked booking and service block explicitly or keep that car. Deleting an account signs that user out. The Super Admin and payment setup are excluded. To remove bank details or a QR, open **Payments → Payment setup** separately.

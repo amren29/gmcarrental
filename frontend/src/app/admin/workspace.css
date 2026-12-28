@@ -192,3 +192,26 @@ html:has(.gm-chrome dialog[open]) { overflow: hidden; }
   .staff-list-tools nav { gap: 3px; }
   .staff-list-tools nav a { font-size: 12px; padding: 0 8px; min-height: 35px; }
 }
+
+.gm-delete {
+  display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 12px; border: 1px solid #efd9d8; background: white; color: #a33831;
+  border-radius: 10px; font-size: 13px; font-weight: 750;
+}
+.gm-delete-icon { width: 38px; min-height: 38px; border-color: transparent; padding: 0; background: transparent; }
+.gm-delete:hover, .gm-delete:focus-visible { color: #991b1b; background: #fff0ef; border-color: #f5cdca; }
+.gm-delete-dialog {
+  width: min(465px, calc(100% - 26px)); max-height: 93dvh; overflow-y: auto; overscroll-behavior: contain;
+  margin: auto; border-radius: 18px; padding: clamp(17px, 4vw, 25px); color: var(--ink);
+  background: white; border: none; box-shadow: 0 18px 72px #102e2633;
+  font-size: 14px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.gm-delete-dialog::backdrop { background: #102e266e; }
+html:has(.gm-delete-dialog[open]) { overflow: hidden; }
+.gm-delete-notice {
+  position: fixed; z-index: 50; bottom: 20px; left: 50%; transform: translateX(-50%);
+  max-width: 95vw; width: max-content; display: flex; align-items: center; gap: 10px;
+  background: var(--ink); color: white; box-shadow: 0 6px 32px #102e2633;
+  border-radius: 12px; padding: 10px 12px 10px 16px; font-size: 14px; font-weight: 700;
+}
+.gm-delete-notice > svg { color: var(--lime); }

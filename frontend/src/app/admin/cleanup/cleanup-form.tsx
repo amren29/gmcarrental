@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { CalendarDays, CarFront, Check, Search, Trash2, TriangleAlert, Users, Wrench } from "lucide-react";
 import { selectionIssue, type CleanupItem, type CleanupSnapshot } from "@/lib/cleanup";
+import { RecordDetails } from "./record-details";
 import { removeSelected } from "./actions";
 
 const groups = [
@@ -16,26 +17,6 @@ const groups = [
   { kind: "user", label: "User accounts", icon: Users,
     help: "Selected users will lose access immediately. To keep an account, disable it in Users instead." },
 ] as const;
-
-function related(item: CleanupItem) {
-  return [
-    item.payments && (item.payments === 1 ? "1 payment entry" : item.payments + " payment entries"),
-    item.handover && "Handover record",
-    item.messages && (item.messages === 1 ? "1 WhatsApp log" : item.messages + " WhatsApp logs"),
-    item.photos && (item.photos === 1 ? "1 uploaded photo" : item.photos + " uploaded photos"),
-  ].filter(Boolean).join(" · ");
-}
-
-function RecordDetails({ item }: { item: CleanupItem }) {
-  const extra = related(item);
-  return (
-    <span className="min-w-0 text-sm leading-5 wrap-anywhere">
-      <span className="block font-extrabold">{item.title}</span>
-      <span className="mt-1 block text-[#52695f]">{item.detail}</span>
-      {extra && <span className="mt-1 block font-semibold text-amber-900">{extra}</span>}
-    </span>
-  );
-}
 
 const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed disabled:bg-[#e6eee9] disabled:text-[#5d746a]";
 const panel = "min-w-0 overflow-hidden rounded-2xl border border-[#dce5df] bg-white";

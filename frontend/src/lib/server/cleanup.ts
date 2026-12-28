@@ -1,6 +1,6 @@
-import type { Client, InStatement, Transaction } from "@libsql/client";
+import type { Client, InStatement, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
-import { selectionIssue, type CleanupItem, type CleanupSnapshot } from "../cleanup";
+import { selectionIssue, type CleanupItem, type CleanupKind, type CleanupSnapshot } from "../cleanup";
 import { effectiveStatus } from "./requests";
 import { digest, sessionUser } from "./security";
 
@@ -10,36 +10,77 @@ const selection = z.strictObject({
   confirmation: z.literal("DELETE"),
 });
 
+const recordKey = z.string().max(96).regex(/^(booking|block|car|user):[A-Za-z0-9_-]+$/)
+  .refine(key => key !== "user:superadmin");
+const singleSelection = z.strictObject({
+  key: recordKey,
+  version: selection.shape.version,
+  confirmation: selection.shape.confirmation,
+});
+
 // Use the same read for display and for the final check under a write lock.
 // No contact details, credentials, bank data, QR images or photo bytes leave the server.
-const queries = [
-  `SELECT r.reference, r.vehicle_id, r.starts, r.ends, r.updated_at, ${effectiveStatus} AS status,
+const queries = {
+  booking: `SELECT r.reference, r.vehicle_id, r.starts, r.ends, r.updated_at, ${effectiveStatus} AS status,
     json_extract(r.details,'$.name') AS name, json_extract(r.details,'$.vehicleName') AS vehicle,
     h.out_at, h.in_at,
     (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS payments,
     (SELECT COUNT(*) FROM whatsapp_sends WHERE reference = r.reference) AS messages,
     (SELECT MAX(created_at) FROM whatsapp_sends WHERE reference = r.reference AND state='sending') AS sending
-   FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference=r.reference
-   ORDER BY r.created_at DESC, r.reference`,
-  `SELECT id, vehicle_id, starts, ends, reason FROM vehicle_blocks
-    ORDER BY starts DESC, id`,
+   FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference=r.reference`,
+  block: `SELECT id, vehicle_id, starts, ends, reason FROM vehicle_blocks`,
+  car: `SELECT c.id, c.revision, json_extract(c.details,'$.brand') AS brand,
+    json_extract(c.details,'$.model') AS model, json_extract(c.details,'$.status') AS status,
+    (SELECT COUNT(*) FROM fleet_photos WHERE vehicle_id=c.id) AS photos`,
+  user: `SELECT id, revision, name, username, role, active FROM staff_users WHERE id <> 'superadmin'`,
+};
+
+const allQueries = [
+  queries.booking + " ORDER BY r.created_at DESC, r.reference",
+  queries.block + " ORDER BY starts DESC, id",
   `WITH links AS (
     SELECT vehicle_id FROM rental_requests UNION ALL SELECT vehicle_id FROM vehicle_blocks
    ), totals AS (SELECT vehicle_id, COUNT(*) AS n FROM links GROUP BY vehicle_id)
-   SELECT c.id, c.revision, json_extract(c.details,'$.brand') AS brand,
-    json_extract(c.details,'$.model') AS model, json_extract(c.details,'$.status') AS status,
-    COALESCE(t.n,0) AS links, (SELECT COUNT(*) FROM fleet_photos WHERE vehicle_id=c.id) AS photos
-   FROM fleet_cars c LEFT JOIN totals t ON t.vehicle_id=c.id
-   ORDER BY c.id`,
-  `SELECT id, revision, name, username, role, active FROM staff_users WHERE id <> 'superadmin'
-    ORDER BY username, id`,
+   ${queries.car}, COALESCE(t.n,0) AS links
+   FROM fleet_cars c LEFT JOIN totals t ON t.vehicle_id=c.id ORDER BY c.id`,
+  queries.user + " ORDER BY username, id",
 ];
+
+const singleQueries = {
+  booking: queries.booking + " WHERE r.reference = ?",
+  block: queries.block + " WHERE id = ?",
+  car: `${queries.car},
+    (SELECT COUNT(*) FROM rental_requests WHERE vehicle_id=c.id) +
+    (SELECT COUNT(*) FROM vehicle_blocks WHERE vehicle_id=c.id) AS links
+   FROM fleet_cars c WHERE c.id = ?`,
+  user: queries.user + " AND id = ?",
+};
 
 export async function readCleanup(db: Client | Transaction, token: string): Promise<CleanupSnapshot | null> {
   const owner = await sessionUser(db, token);
   if (owner?.id !== "superadmin" || owner.role !== "admin") return null;
-  const results = "transaction" in db ? await db.batch(queries, "read") : await db.batch(queries);
-  const [bookings, blocks, cars, users] = results.map(result => result.rows);
+  const results = "transaction" in db ? await db.batch(allQueries, "read") : await db.batch(allQueries);
+  const [booking, block, car, user] = results.map(result => result.rows);
+  return snapshot(token, owner.revision, { booking, block, car, user });
+}
+
+export async function readSingleCleanup(
+  db: Client | Transaction, token: string, key: unknown,
+): Promise<CleanupSnapshot | null> {
+  const owner = await sessionUser(db, token);
+  if (owner?.id !== "superadmin" || owner.role !== "admin") return null;
+  const target = recordKey.safeParse(key);
+  if (!target.success) return { items: [], version: "" };
+  const [kind, id] = target.data.split(":") as [CleanupKind, string];
+  const result = await db.execute({ sql: singleQueries[kind], args: [id] });
+  if (!result.rows.length) return { items: [], version: "" };
+  const rows: Record<CleanupKind, Row[]> = { booking: [], block: [], car: [], user: [] };
+  rows[kind] = result.rows;
+  return snapshot(token, owner.revision, rows, target.data);
+}
+
+function snapshot(token: string, revision: number, rows: Record<CleanupKind, Row[]>, key?: string): CleanupSnapshot {
+  const { booking: bookings, block: blocks, car: cars, user: users } = rows;
   const items: CleanupItem[] = [];
   for (const r of bookings) {
     items.push({
@@ -72,7 +113,8 @@ export async function readCleanup(db: Client | Transaction, token: string): Prom
   }
   // Bind the review to this session and the revisions, links and payment counts
   // actually displayed. The same confirmation cannot clear a later batch.
-  const version = digest(JSON.stringify([token, owner.revision, bookings, blocks, cars, users])).toString("hex");
+  const scope = key ? [key] : [];
+  const version = digest(JSON.stringify([token, revision, ...scope, bookings, blocks, cars, users])).toString("hex");
   return { items, version };
 }
 
@@ -107,11 +149,22 @@ export async function deleteRecords(db: Client, token: string, input: unknown) {
   if (!parsed.success) return "invalid";
   const keys = new Set(parsed.data.keys);
   if (keys.size !== parsed.data.keys.length || keys.has("user:superadmin")) return "invalid";
+  return deleteReviewed(db, token, parsed.data.version, keys);
+}
+
+export async function deleteSingleRecord(db: Client, token: string, input: unknown) {
+  const parsed = singleSelection.safeParse(input);
+  if (!parsed.success) return "invalid";
+  const { key, version } = parsed.data;
+  return deleteReviewed(db, token, version, new Set([key]), key);
+}
+
+async function deleteReviewed(db: Client, token: string, version: string, keys: Set<string>, singleKey?: string) {
   const tx = await db.transaction("write");
   try {
-    const live = await readCleanup(tx, token);
+    const live = singleKey ? await readSingleCleanup(tx, token, singleKey) : await readCleanup(tx, token);
     if (!live) return "denied";
-    if (live.version !== parsed.data.version) return "stale";
+    if (live.version !== version) return "stale";
     const selected = live.items.filter(item => keys.has(item.key));
     if (selected.length !== keys.size) return "invalid";
     const issue = selectionIssue(selected);

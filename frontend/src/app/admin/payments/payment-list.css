@@ -130,8 +130,7 @@
 @media (max-width: 700px) {
   .pay-title { gap: 8px; }
   .pay-title > div:first-child { display: contents; }
-  .pay-title > div:first-child { flex: 1 1 360px; }
-.pay-title p { order: 3; margin: 0; font-size: 12px; }
+  .pay-title p { order: 3; margin: 0; font-size: 12px; }
   .pay-actions { gap: 6px; }
   .pay-actions a { padding: 0 10px; font-size: 12px; gap: 4px; min-height: 40px; }
   .staff-workspace > main .pay-title h1 { font-size: 21px; }
@@ -140,7 +139,26 @@
   .pay-totals h2 svg { width: 15px; }
   .pay-totals > div { border-radius: 12px; }
 }
+@container payments (max-width: 315px) {
+  .pay-bookingDeposit .pay-label, .pay-paid .pay-label, .pay-balance .pay-label { font-size: 10px; min-height: 28px; }
+}
 @media (max-width: 400px) {
   .pay-actions a { font-size: 11.5px; padding: 0 8px; }
   .pay-actions svg { display: none; }
+}
+
+.pay-list[data-deletable=true] li { position: relative; }
+.pay-list[data-deletable=true] .pay-grid { padding-inline-end: 58px; }
+.pay-list li > .gm-delete { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); }
+@container payments (max-width: 749px) {
+  .pay-list li > .gm-delete { top: 15px; right: 7px; transform: none; }
+}
+@container payments (max-width: 529px) {
+  .pay-list[data-deletable=true] .pay-row {
+    padding-inline-end: 12px;
+    grid-template-columns: repeat(4, minmax(0,1fr)) minmax(35px, .7fr) 67px;
+  }
+  .pay-list[data-deletable=true] .pay-open { width: 25px; align-self: start; margin-top: 4px; }
+  .pay-list[data-deletable=true] .pay-customer small { overflow-wrap: anywhere; font-size: 10.5px; }
+  .pay-list[data-deletable=true] .pay-badge { padding: 4px 6px; }
 }

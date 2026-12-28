@@ -3,11 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CarFront, Pencil, Search, X } from "lucide-react";
+import { DeleteRecord } from "@/app/admin/cleanup/delete-record";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import type { FleetCar } from "@/lib/fleet-fields";
 import { formatCurrency } from "@/lib/utils";
 
-function FleetRow({ car, blocked }: { car: FleetCar; blocked: boolean }) {
+function FleetRow({ car, blocked, canDelete }: { car: FleetCar; blocked: boolean; canDelete: boolean }) {
   const name = `${car.brand} ${car.model}`;
   const status = blocked ? "Blocked now" : car.status;
   const tone = status === "available" ? "bg-emerald-50 text-emerald-800"
@@ -42,15 +43,20 @@ function FleetRow({ car, blocked }: { car: FleetCar; blocked: boolean }) {
           </div>
         ))}
       </dl>
-      <Link href={`/admin/vehicles/${encodeURIComponent(car.id)}`} aria-label={`Edit ${name}`}
-        className="col-start-2 row-start-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#cedcd4] px-3 text-sm font-bold hover:border-[#102e26] hover:bg-[#f4f7f5] sm:px-4 md:col-start-3">
-        <Pencil size={15} aria-hidden="true" /> Edit
-      </Link>
+      <div className="col-start-2 row-start-1 flex items-center gap-2 max-[380px]:flex-col max-[380px]:gap-1 md:col-start-3">
+        <Link href={`/admin/vehicles/${encodeURIComponent(car.id)}`} aria-label={`Edit ${name}`}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#cedcd4] px-3 text-sm font-bold hover:border-[#102e26] hover:bg-[#f4f7f5] sm:px-4">
+          <Pencil size={15} aria-hidden="true" /> <span className={canDelete ? "hidden sm:inline" : undefined}>Edit</span>
+        </Link>
+        {canDelete && <DeleteRecord kind="car" id={car.id} label={`${name} · ${car.id.toUpperCase()}`} compact />}
+      </div>
     </li>
   );
 }
 
-export function Inventory({ cars, blockedIds }: { cars: FleetCar[]; blockedIds: string[] }) {
+export function Inventory({ cars, blockedIds, canDelete }: {
+  cars: FleetCar[]; blockedIds: string[]; canDelete: boolean;
+}) {
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
   const matches = cars.filter(car =>
@@ -80,7 +86,7 @@ export function Inventory({ cars, blockedIds }: { cars: FleetCar[]; blockedIds: 
       </div>
       {matches.length > 0 ? (
         <ul className="divide-y divide-[#e5ece7]">
-          {matches.map(car => <FleetRow key={car.id} car={car} blocked={blocked.has(car.id)} />)}
+          {matches.map(car => <FleetRow key={car.id} car={car} blocked={blocked.has(car.id)} canDelete={canDelete} />)}
         </ul>
       ) : (
         <div className="px-4 py-12 text-center">

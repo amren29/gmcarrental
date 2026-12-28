@@ -239,9 +239,13 @@ test.describe("desktop fleet", () => {
     const adjacent = tripQuery({ ...trip, returnDate: trip.pickupDate, returnTime: "11:00" });
     await checkFleet(page, adjacent, "Honda CR-V", true);
 
-    await staff.getByText("Release block", { exact: true }).click();
-    await staff.getByRole("button", { name: "Confirm release" }).click();
-    await expect(staff.getByText(/Block released/i)).toBeVisible();
+    await staff.getByRole("button", { name: /^Delete block .*Scheduled servicing/ }).click();
+    const review = staff.getByRole("dialog");
+    await expect(review).toContainText("Scheduled servicing");
+    await review.getByLabel("Type DELETE to confirm").fill("DELETE");
+    await review.getByRole("button", { name: "Delete permanently" }).click();
+    await expect(staff.getByText("Scheduled servicing")).toHaveCount(0);
+    await expect(review).toBeHidden();
     await checkFleet(page, query, "Honda CR-V", true);
     await page.goto(booking);
     await expect(page.getByRole("button", { name: "Review request" })).toBeVisible();

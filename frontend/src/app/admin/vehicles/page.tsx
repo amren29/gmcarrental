@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CalendarDays, CalendarOff, Plus } from "lucide-react";
 import { StaffHeader } from "@/app/admin/bookings/staff-header";
+import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { dayLabel, timeLabel } from "@/lib/format-trip";
 import { updateBlock } from "@/lib/server/block-actions";
@@ -31,7 +32,8 @@ function localDate(value: string) {
 }
 
 export default async function FleetPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
-  await requireStaff();
+  const actor = await requireStaff();
+  const canDelete = actor.id === "superadmin" && actor.role === "admin";
   const { notice } = await searchParams;
   const message = typeof notice === "string" ? messages.get(notice) : undefined;
   const success = notice === "blocked" || notice === "released" || notice === "added" || notice === "saved";
@@ -44,7 +46,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   const now = new Date(serverTime.getTime() + 8 * 3_600_000).toISOString().slice(0, 16);
 
   return (
-    <div className="staff-workspace">
+    <ListWorkspace>
       <StaffHeader active="fleet" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -65,7 +67,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
           {message}
         </p>}
         {cars ? (
-          <Inventory cars={cars} blockedIds={blocks?.filter(block => block.ongoing).map(block => block.vehicleId) ?? []} />
+          <Inventory cars={cars} canDelete={canDelete} blockedIds={blocks?.filter(block => block.ongoing).map(block => block.vehicleId) ?? []} />
         ) : (
           <p role="alert" className="mb-8 rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load the fleet. Refresh this page to try again.</p>
         )}
@@ -117,21 +119,28 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                       <div><dt className="text-xs text-[#52695f]">Start</dt><dd>{localDate(block.starts)}</dd></div>
                       <div><dt className="text-xs text-[#52695f]">End</dt><dd>{localDate(block.ends)}</dd></div>
                     </dl>
-                    <details className="mt-4 border-t border-[#e5ece7] pt-1">
-                      <summary className="cursor-pointer py-3 font-semibold">Release block</summary>
-                      <form action={updateBlock}>
-                        <input type="hidden" name="action" value="release" />
-                        <input type="hidden" name="id" value={block.id} />
-                        <p className="mb-3 text-[#52695f]">Release these dates for new rental requests?</p>
-                        <button className="min-h-11 rounded-xl bg-[#102e26] px-5 font-semibold text-white hover:bg-[#244b40]">Confirm release</button>
-                      </form>
-                    </details>
+                    {canDelete ? (
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#e5ece7] pt-3">
+                        <span className="text-xs text-[#52695f]">Deleting this block releases its dates.</span>
+                        <DeleteRecord kind="block" id={block.id} label={`${block.vehicleId.toUpperCase()} · ${block.reason}`} />
+                      </div>
+                    ) : (
+                      <details className="mt-4 border-t border-[#e5ece7] pt-1">
+                        <summary className="cursor-pointer py-3 font-semibold">Release block</summary>
+                        <form action={updateBlock}>
+                          <input type="hidden" name="action" value="release" />
+                          <input type="hidden" name="id" value={block.id} />
+                          <p className="mb-3 text-[#52695f]">Release these dates for new rental requests?</p>
+                          <button className="min-h-11 rounded-xl bg-[#102e26] px-5 font-semibold text-white hover:bg-[#244b40]">Confirm release</button>
+                        </form>
+                      </details>
+                    )}
                   </article>
                 );
               })}
           </section>
         </div>
       </main>
-    </div>
+    </ListWorkspace>
   );
 }

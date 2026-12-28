@@ -1,3 +1,4 @@
+import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import Link from "next/link";
 import { z } from "zod";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Inbox, Mail, MessageCircle, Phone, Plus, RefreshCw, Search } from "lucide-react";
@@ -111,7 +112,8 @@ function ChangeUpdate({ item, now, banner = false }: { item: StaffRequest; now: 
   );
 }
 
-function RequestRow({ item, filter, page, reference, now, showingUpdate, expanded }: {
+function RequestRow({ item, filter, page, reference, now, showingUpdate, expanded, canDelete }: {
+  canDelete: boolean;
   expanded: boolean;
   showingUpdate: boolean;
   item: StaffRequest & { payment: PaymentSummary | null }; filter: Filter; page: number; reference: string; now: Date;
@@ -276,6 +278,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           )}
         </div>
       </details>
+      {canDelete && <DeleteRecord kind="booking" id={item.reference} label={item.reference} compact />}
     </article>
   );
 }
@@ -285,7 +288,8 @@ export default async function AdminBookingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireStaff();
+  const user = await requireStaff();
+  const canDelete = user.id === "superadmin" && user.role === "admin";
   const params = await searchParams;
   const filter = filters.find((value) => value === params.status) ?? "all";
   const page = typeof params.page === "string" && /^[1-9]\d{0,5}$/.test(params.page) ? Number(params.page) : 1;
@@ -307,7 +311,7 @@ export default async function AdminBookingsPage({
   const now = new Date();
 
   return (
-    <div className="staff-workspace">
+    <ListWorkspace>
       <StaffHeader active="bookings" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="rq-top">
@@ -321,6 +325,7 @@ export default async function AdminBookingsPage({
             {search && !invalid && <input type="hidden" name={reference ? "reference" : "q"} value={search} />}
             <button aria-label="Refresh" title="Refresh"><RefreshCw size={17} aria-hidden="true" /></button>
           </form>
+          {canDelete && <Link className="rq-bulk" href="/admin/cleanup" prefetch={false}>Bulk delete</Link>}
           <Link href="/admin/calendar/new"><Plus size={17} aria-hidden="true" /> Add booking</Link>
         </div>
         <div className="staff-list-tools">
@@ -372,12 +377,12 @@ export default async function AdminBookingsPage({
             ) : <Link href="/admin/bookings" className="mt-3 inline-block text-sm underline">View all requests</Link>}
           </div>
         ) : (
-          <section className="request-list" aria-label="Bookings">
+          <section className="request-list" data-deletable={canDelete} aria-label="Bookings">
             <div className="request-grid rq-columns" aria-hidden="true">
               <span>Customer / Reference</span><span>Vehicle</span><span>Pick-up</span>
               <span>Return</span><span className="rq-price">Rental</span><span>Status</span><span />
             </div>
-            {result.items.map(item => <RequestRow key={item.reference} item={item} filter={filter} page={page}
+            {result.items.map(item => <RequestRow key={item.reference} item={item} canDelete={canDelete} filter={filter} page={page}
               reference={search} now={now} expanded={item.reference === selected}
               showingUpdate={item.reference === latest?.reference} />)}
           </section>
@@ -390,6 +395,6 @@ export default async function AdminBookingsPage({
           </nav>
         )}
       </main>
-    </div>
+    </ListWorkspace>
   );
 }

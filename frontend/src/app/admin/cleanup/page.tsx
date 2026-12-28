@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CheckCircle2, CircleAlert, RefreshCw, ShieldCheck } from "lucide-react";
@@ -7,7 +8,7 @@ import { database } from "@/lib/server/database";
 import { requireStaff, sessionCookie } from "@/lib/server/staff";
 import { CleanupForm } from "./cleanup-form";
 
-export const metadata = { title: "Delete data", robots: { index: false, follow: false } };
+export const metadata = { title: "Bulk delete", robots: { index: false, follow: false } };
 
 const notices = new Map([
   ["deleted", "Selected records deleted. The list below shows what remains."],
@@ -30,10 +31,11 @@ export default async function CleanupPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="staff-workspace">
-      <StaffHeader active="cleanup" />
+      <StaffHeader active="bookings" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
+        <Link href="/admin/bookings" className="mb-3 inline-block text-sm font-bold underline">Back to rental requests</Link>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Delete data</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Bulk delete</h1>
           <span className="flex items-center gap-2 text-sm font-bold text-[#446458]">
             <ShieldCheck size={18} aria-hidden="true" /> Super Admin only
           </span>

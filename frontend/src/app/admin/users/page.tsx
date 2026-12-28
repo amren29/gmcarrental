@@ -3,6 +3,7 @@ import {
   ShieldCheck, UserCheck, UserPlus, UserRound, UserRoundMinus,
 } from "lucide-react";
 import { StaffHeader } from "@/app/admin/bookings/staff-header";
+import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import { database } from "@/lib/server/database";
 import { requireStaff } from "@/lib/server/staff";
 import { listUsers } from "@/lib/server/users";
@@ -224,6 +225,7 @@ function AccountRow({ user, self, owner }: { user: User; self: boolean; owner: b
             <div><SubmitButton label={user.active ? "Confirm disable" : "Confirm enable"} danger={user.active} /></div>
           </form>
         </details>
+        {owner && <DeleteRecord kind="user" id={user.id} label={`@${user.username}`} />}
       </>}
     </article>
   );
@@ -262,7 +264,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Quer
   const { notice } = await searchParams;
   const admin = account.role === "admin";
   return (
-    <div className="staff-workspace">
+    <ListWorkspace>
       <StaffHeader active="users" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
         <h1 className="mb-5 text-3xl font-extrabold tracking-tight sm:text-4xl">My account</h1>
@@ -270,6 +272,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Quer
         <PersonalAccount account={account} />
         {admin && <StaffAccounts currentId={account.id} />}
       </main>
-    </div>
+    </ListWorkspace>
   );
 }

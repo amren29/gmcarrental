@@ -1,3 +1,4 @@
+import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { dayLabel } from "@/lib/format-trip";
@@ -10,7 +11,9 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-function EventList({ title, events, empty }: { title: string; events: ScheduleEvent[]; empty: string }) {
+function EventList({ title, events, empty, canDelete }: {
+  title: string; events: ScheduleEvent[]; empty: string; canDelete: boolean;
+}) {
   return (
     <section className="mt-8">
       <h2 className="mb-3 text-xl font-bold tracking-tight">{title} · {events.length}</h2>
@@ -19,10 +22,10 @@ function EventList({ title, events, empty }: { title: string; events: ScheduleEv
       ) : (
         <ul className="divide-y divide-[#dce5df] overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
           {events.map(event => (
-            <li key={event.reference + event.kind}>
+            <li key={event.reference + event.kind} className="flex items-center">
               <Link
                 href={`/admin/bookings?reference=${event.reference}`}
-                className="grid gap-3 p-5 text-sm hover:bg-[#f7faee] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
+                className="grid min-w-0 flex-1 gap-3 p-5 text-sm hover:bg-[#f7faee] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${event.overdue
@@ -43,6 +46,7 @@ function EventList({ title, events, empty }: { title: string; events: ScheduleEv
                   <ArrowRight size={16} aria-hidden="true" />
                 </div>
               </Link>
+              {canDelete && <div className="mr-3"><DeleteRecord kind="booking" id={event.reference} label={event.reference} compact /></div>}
             </li>
           ))}
         </ul>
@@ -52,10 +56,11 @@ function EventList({ title, events, empty }: { title: string; events: ScheduleEv
 }
 
 export default async function AdminDashboardPage() {
-  await requireStaff();
+  const user = await requireStaff();
+  const canDelete = user.id === "superadmin" && user.role === "admin";
   const schedule = await getSchedule().catch(() => null);
   return (
-    <div className="staff-workspace">
+    <ListWorkspace>
       <StaffHeader active="schedule" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -78,12 +83,12 @@ export default async function AdminDashboardPage() {
               </span>
               <ArrowRight size={18} aria-hidden="true" />
             </Link>
-            {schedule.overdue.length > 0 && <EventList title="Overdue" events={schedule.overdue} empty="" />}
-            <EventList title="Later today" events={schedule.remaining} empty="No more pick-ups or returns scheduled today." />
-            <EventList title="Next seven days" events={schedule.upcoming} empty="No pick-ups or returns scheduled for the next seven days." />
+            {schedule.overdue.length > 0 && <EventList canDelete={canDelete} title="Overdue" events={schedule.overdue} empty="" />}
+            <EventList canDelete={canDelete} title="Later today" events={schedule.remaining} empty="No more pick-ups or returns scheduled today." />
+            <EventList canDelete={canDelete} title="Next seven days" events={schedule.upcoming} empty="No pick-ups or returns scheduled for the next seven days." />
           </>
         )}
       </main>
-    </div>
+    </ListWorkspace>
   );
 }

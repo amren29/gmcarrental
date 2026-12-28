@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { defaultTrip, malaysiaToday } from "../src/lib/rental";
-import { deleteRecords, readCleanup } from "../src/lib/server/cleanup";
+import { deleteRecords, deleteSingleRecord, readCleanup, readSingleCleanup } from "../src/lib/server/cleanup";
 import { initialize } from "../src/lib/server/database";
 import { readPayments, recordPayment } from "../src/lib/server/payments";
 import { addManualBooking, recordHandover } from "../src/lib/server/requests";
@@ -51,7 +51,13 @@ async function fixture(t: TestContext) {
     return snapshot;
   };
   const request = async (...keys: string[]) => ({ keys, version: (await preview()).version, confirmation: "DELETE" });
-  return { db, owner, staff, login, book, reference, booking: "booking:" + reference, pay, preview, request };
+  const single = async (key: string) => {
+    const snapshot = await readSingleCleanup(db, owner, key);
+    assert.ok(snapshot);
+    assert.deepEqual(snapshot.items.map(item => item.key), [key]);
+    return { key, version: snapshot.version, confirmation: "DELETE" };
+  };
+  return { db, owner, staff, login, book, reference, booking: "booking:" + reference, pay, preview, request, single };
 }
 
 test("only a current Super Admin session can review or delete and the owner is never a target", async t => {
@@ -145,4 +151,83 @@ test("clearing the entire reviewed sample leaves an empty dashboard with a worki
   assert.deepEqual((await preview()).items, []);
   assert.equal((await sessionUser(db, await login("superadmin")))?.id, "superadmin");
   assert.notEqual(await deleteRecords(db, owner, input), "deleted");
+});
+
+test("a deletion from a list is limited to the reviewed record and the current Super Admin session", async t => {
+  const { db, owner, booking, book, login, request, single } = await fixture(t);
+  const other = "booking:" + await book("v2");
+  const input = await single(booking);
+  const bulk = await request(booking);
+  for (const token of ["", await login("desk"), await login("manager")]) {
+    assert.equal(await readSingleCleanup(db, token, booking), null);
+    assert.equal(await deleteSingleRecord(db, token, input), "denied");
+  }
+  for (const key of [undefined, "", "user:superadmin", "car:missing", "car:v1:other", "payment:1", "__proto__:id"]) {
+    assert.deepEqual((await readSingleCleanup(db, owner, key))?.items, []);
+    assert.notEqual(await deleteSingleRecord(db, owner, { ...input, key }), "deleted");
+  }
+  assert.equal(await deleteSingleRecord(db, owner, { ...input, confirmation: "delete" }), "invalid");
+  assert.equal(await deleteSingleRecord(db, owner, { ...input, keys: [other] }), "invalid");
+  assert.equal(await deleteSingleRecord(db, owner, { ...input, key: other }), "stale");
+  assert.equal(await deleteSingleRecord(db, owner, { ...input, version: bulk.version }), "stale");
+  assert.equal(await deleteRecords(db, owner, { ...bulk, version: input.version }), "stale");
+  assert.equal(await deleteSingleRecord(db, await login("superadmin"), input), "stale");
+  await revokeSession(db, owner);
+  assert.equal(await deleteSingleRecord(db, owner, input), "denied");
+  assert.equal((await db.execute("SELECT reference FROM rental_requests")).rows.length, 2);
+});
+
+test("a single booking review follows its own payments, handovers and messages independently of other records", async t => {
+  const { db, owner, booking, book, single, reference, pay } = await fixture(t);
+  const before = await single(booking);
+  await pay();
+  assert.equal(await deleteSingleRecord(db, owner, before), "stale");
+  const paid = await single(booking);
+  await recordHandover(db, reference, "pickup", { early: true, odometer: 100, fuel: 90 });
+  assert.equal(await deleteSingleRecord(db, owner, paid), "stale");
+  await db.execute({
+    sql: "INSERT INTO whatsapp_sends(id,reference,fingerprint,state,created_at) VALUES (?,?,'test','sending',?)",
+    args: [randomUUID(), reference, Date.now()],
+  });
+  assert.equal(await deleteSingleRecord(db, owner, await single(booking)), "sending");
+  await db.execute("UPDATE whatsapp_sends SET state='accepted'");
+  const input = await single(booking);
+  const target = (await readSingleCleanup(db, owner, booking))!.items[0];
+  assert.deepEqual([target.payments, target.messages, target.handover], [1, 1, true]);
+  const other = await book("v3");
+  await pay(other);
+  assert.equal(await deleteSingleRecord(db, owner, input), "deleted");
+  assert.equal(await deleteSingleRecord(db, owner, input), "stale");
+  for (const table of ["rental_requests", "rental_handovers", "booking_payments", "whatsapp_sends"]) {
+    assert.equal((await db.execute({ sql: "SELECT reference FROM " + table + " WHERE reference=?", args: [reference] })).rows.length, 0);
+  }
+  assert.equal((await readPayments(db, other)).entries.length, 1);
+});
+
+test("list actions protect linked cars, release individual blocks and revoke only the deleted account", async t => {
+  const { db, owner, staff, login, single } = await fixture(t);
+  const desk = await login("desk");
+  const user = "user:" + staff;
+  const block = randomUUID();
+  const car = await single("car:v2");
+  await db.execute({
+    sql: "INSERT INTO vehicle_blocks VALUES (?,'v2','2027-03-01T10:00','2027-03-02T10:00','Test','2027-03-01')",
+    args: [block],
+  });
+  assert.equal(await deleteSingleRecord(db, owner, car), "stale");
+  for (const key of ["car:v1", "car:v2"]) {
+    assert.equal(await deleteSingleRecord(db, owner, await single(key)), "linked");
+  }
+  assert.equal(await deleteSingleRecord(db, owner, await single("block:" + block)), "deleted");
+  await db.execute("INSERT INTO fleet_photos VALUES ('sample','v2',X'0102')");
+  assert.equal(await deleteSingleRecord(db, owner, car), "stale");
+  assert.equal(await deleteSingleRecord(db, owner, await single("car:v2")), "deleted");
+  assert.equal((await db.execute("SELECT * FROM fleet_photos")).rows.length, 0);
+  const prior = await single(user);
+  await db.execute("UPDATE staff_users SET revision=revision+1 WHERE username='desk'");
+  assert.equal(await deleteSingleRecord(db, owner, prior), "stale");
+  assert.equal(await deleteSingleRecord(db, owner, await single(user)), "deleted");
+  assert.equal(await sessionUser(db, desk), null);
+  assert.equal((await sessionUser(db, owner))?.id, "superadmin");
+  assert.equal((await db.execute("PRAGMA foreign_key_check")).rows.length, 0);
 });
