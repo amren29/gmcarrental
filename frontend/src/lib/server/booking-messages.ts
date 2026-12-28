@@ -5,6 +5,7 @@ import { formatSen, parseSen } from "../payments";
 import { whatsAppNumber } from "../whatsapp";
 import { readPaymentSettings } from "./payment-settings";
 import { renderPaymentImage } from "./payment-image";
+import { paymentRevision } from "./payment-sql";
 import { paymentSnapshot } from "./payments";
 import { snapshotDocument, type CustomerDocument } from "./pdf/data";
 import { renderDocument } from "./pdf/render";
@@ -163,13 +164,13 @@ export async function sendMessage(db: Client, body: unknown, send = sendCloudDoc
           SELECT ?, r.reference, ?, 'sending', ?
           FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference
           WHERE r.reference = ? AND r.details = ? AND r.updated_at = ? AND (${effectiveStatus}) = ?
-            AND (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) = ?
+            AND ${paymentRevision} = ?
             AND (SELECT revision FROM payment_settings WHERE id=1) = ?
             AND NOT EXISTS (SELECT 1 FROM whatsapp_sends WHERE fingerprint = ?
               AND state <> 'failed' AND created_at > ?)
           ON CONFLICT(id) DO NOTHING`,
     args: [requestId, fingerprint, now, reference, row.details, row.updated_at, row.status,
-      detail.entries.length, revision, fingerprint, now - 120_000],
+      detail.revision, revision, fingerprint, now - 120_000],
   });
   if (claimed.rowsAffected !== 1) {
     throw new RequestError(409, "Recent send attempt or booking change. Check the chat and refresh before sending again.");

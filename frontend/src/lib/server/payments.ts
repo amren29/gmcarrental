@@ -1,13 +1,13 @@
-import type { Client, Row } from "@libsql/client";
+import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import {
-  parseSen, paymentLimit, paymentMethods, summarizePayments, type PaymentBooking,
+  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, summarizePayments, type PaymentBooking,
   type PaymentDetailData, type PaymentEntry, type PaymentKind, type PaymentMethod,
 } from "../payments";
 import { malaysiaToday } from "../rental";
-import { paymentColumns } from "./payment-sql";
+import { paymentColumns, paymentRevision } from "./payment-sql";
 import { effectiveStatus, referenceSchema, RequestError, type StaffRequest, type Status } from "./requests";
-import { digest } from "./security";
+import { digest, sessionUser } from "./security";
 
 const inputSchema = z.strictObject({
   reference: referenceSchema,
@@ -21,7 +21,7 @@ const inputSchema = z.strictObject({
 });
 
 const bookingQuery = `SELECT r.reference, r.details, r.updated_at, r.created_at, r.starts,
-    ${effectiveStatus} AS status, ${paymentColumns}
+    ${effectiveStatus} AS status, ${paymentColumns}, ${paymentRevision} AS payment_revision
   FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference`;
 
 function toBooking(row: Row): PaymentBooking {
@@ -41,12 +41,13 @@ function toEntry(row: Row): PaymentEntry {
   };
 }
 
-export async function paymentSnapshot(db: Client, reference: string) {
-  const [request, log] = await db.batch([
+export async function paymentSnapshot(db: Client | Transaction, reference: string) {
+  const statements = [
     { sql: bookingQuery + " WHERE r.reference = ?", args: [reference] },
     { sql: `SELECT * FROM booking_payments WHERE reference = ?
             ORDER BY paid_on DESC, created_at DESC, rowid DESC`, args: [reference] },
-  ], "read");
+  ];
+  const [request, log] = "transaction" in db ? await db.batch(statements, "read") : await db.batch(statements);
   const row = request.rows[0];
   if (!row) throw new RequestError(404, "Booking not found.");
   if (row.status === "pending" || row.status === "declined") {
@@ -54,10 +55,11 @@ export async function paymentSnapshot(db: Client, reference: string) {
   }
   const booking = toBooking(row);
   const entries = log.rows.map(toEntry);
+  const revision = Number(row.payment_revision);
   const version = digest(JSON.stringify([
-    reference, row.status, row.details, row.updated_at, entries.length,
+    reference, row.status, row.details, row.updated_at, revision,
   ])).toString("hex");
-  return { row, detail: { booking, entries, version } };
+  return { row, detail: { booking, entries, version, revision } };
 }
 
 export async function readPayments(db: Client, reference: string): Promise<PaymentDetailData> {
@@ -102,21 +104,72 @@ export async function recordPayment(db: Client, body: unknown): Promise<PaymentD
       : "This exceeds the outstanding amount. Check the balance and payment type.");
   }
 
-  // Entries cannot be updated or deleted. The count therefore acts as an atomic
-  // revision alongside the live handover, quote and booking status in this write.
+  // Reject concurrent edits and retries of an entry that has since been removed.
   const write = await db.execute({
     sql: `INSERT INTO booking_payments (id, reference, kind, amount_sen, method, paid_on, note, created_at)
           SELECT ?, r.reference, ?, ?, ?, ?, ?, ?
           FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference
           WHERE r.reference = ? AND r.details = ? AND r.updated_at = ? AND (${effectiveStatus}) = ?
-            AND (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) = ?
+            AND ${paymentRevision} = ?
+            AND NOT EXISTS (SELECT 1 FROM booking_payment_voids WHERE id = ?)
           ON CONFLICT(id) DO NOTHING`,
     args: [requestId, kind, amount, method, paidOn, note, new Date().toISOString(),
-      reference, row.details, row.updated_at, row.status, detail.entries.length],
+      reference, row.details, row.updated_at, row.status, detail.revision, requestId],
   });
   const latest = await readPayments(db, reference);
   if (write.rowsAffected !== 1 && !alreadyRecorded(latest)) throw stale;
   return latest;
+}
+
+const correction = z.strictObject({
+  reference: referenceSchema,
+  entryId: z.uuid(),
+  version: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export async function deletePayment(db: Client, token: string, input: unknown): Promise<PaymentDetailData> {
+  const parsed = correction.safeParse(input);
+  if (!parsed.success) throw new RequestError(400, "Choose a payment from this booking’s history.");
+  const { reference, entryId, version } = parsed.data;
+  const tx = await db.transaction("write");
+  try {
+    const actor = await sessionUser(tx, token);
+    if (actor?.id !== "superadmin" || actor.role !== "admin") {
+      throw new RequestError(403, "Only the Super Admin can delete a payment.");
+    }
+    const { detail } = await paymentSnapshot(tx, reference);
+    const entry = detail.entries.find(item => item.id === entryId);
+    if (!entry || version !== detail.version) {
+      throw new RequestError(409, "The payment history changed. Refresh and review the entry again.");
+    }
+    if (!afterPaymentRemoval(detail.booking, entry)) {
+      throw new RequestError(409, "This entry covers a refund or deposit return. Check the outgoing entries first.");
+    }
+    const sending = await tx.execute({
+      sql: "SELECT 1 FROM whatsapp_sends WHERE reference = ? AND state = 'sending' AND created_at > ? LIMIT 1",
+      args: [reference, Date.now() - 120_000],
+    });
+    if (sending.rows.length) {
+      throw new RequestError(409, "A WhatsApp message is being sent. Try again in two minutes.");
+    }
+
+    // Move only the selected entry out of the active ledger. A failure rolls
+    // back the correction log and the removal together.
+    const [, removed] = await tx.batch([
+      {
+        sql: `INSERT INTO booking_payment_voids (id, reference, kind, amount_sen, paid_on, voided_at, voided_by)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        args: [entry.id, reference, entry.kind, entry.amount, entry.paidOn, new Date().toISOString(), actor.id],
+      },
+      { sql: "DELETE FROM booking_payments WHERE reference = ? AND id = ?", args: [reference, entryId] },
+    ]);
+    if (removed.rowsAffected !== 1) throw new RequestError(409, "Refresh the payment history before trying again.");
+    const updated = await paymentSnapshot(tx, reference);
+    await tx.commit();
+    return updated.detail;
+  } finally {
+    tx.close();
+  }
 }
 
 export const paymentFilters = ["all", "outstanding", "paid", "held", "refunds"] as const;

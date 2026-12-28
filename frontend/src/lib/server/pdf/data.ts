@@ -28,7 +28,7 @@ export function snapshotDocument(
   }
   const { pickupLocation, returnLocation, extras, quote }: StaffRequest = JSON.parse(String(row.details));
   const id = detail.booking.reference.slice(3);
-  const number = type === "invoice" ? "INV-" + id : "RCT-" + id + "-" + String(detail.entries.length).padStart(2, "0");
+  const number = type === "invoice" ? "INV-" + id : "RCT-" + id + "-" + String(detail.revision).padStart(2, "0");
   return {
     type, number, issuedOn: malaysiaToday(), booking: detail.booking,
     pickupLocation, returnLocation, extras, days: quote.days,

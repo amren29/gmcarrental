@@ -43,7 +43,7 @@ export async function initialize(db: Client, initialHash = "") {
     )`,
     `CREATE INDEX IF NOT EXISTS booked_dates
       ON rental_requests(vehicle_id, starts, ends) WHERE status = 'confirmed'`,
-    // A separate, append-only ledger keeps every receipt intact across booking edits.
+    // Booking edits leave the active payment ledger intact.
     `CREATE TABLE IF NOT EXISTS booking_payments (
       id TEXT PRIMARY KEY,
       reference TEXT NOT NULL REFERENCES rental_requests(reference),
@@ -55,6 +55,14 @@ export async function initialize(db: Client, initialHash = "") {
       created_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS payments_by_booking ON booking_payments(reference, paid_on)`,
+    // Keep a minimal correction trail, without staff notes or customer contact details.
+    `CREATE TABLE IF NOT EXISTS booking_payment_voids (
+      id TEXT PRIMARY KEY,
+      reference TEXT NOT NULL REFERENCES rental_requests(reference) ON DELETE CASCADE,
+      kind TEXT NOT NULL, amount_sen INTEGER NOT NULL, paid_on TEXT NOT NULL,
+      voided_at TEXT NOT NULL, voided_by TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS voids_by_booking ON booking_payment_voids(reference)`,
     `CREATE TABLE IF NOT EXISTS site_settings (
       id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, details TEXT NOT NULL
     )`,

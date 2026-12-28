@@ -36,11 +36,11 @@ The first username is `superadmin`. Give this account to the designated administ
 
 ## Clear test records before handover
 
-Sign in as Super Admin. Choose the trash icon or **Delete** beside a record in **Rental requests**, **Payments**, **Schedule**, **Fleet** (cars and blocks) or **Users**. Review the selected record, type `DELETE` and choose **Delete permanently**. Deleting a row in Payments removes the entire booking and its linked records. Use a refund to correct a payment on a booking you need to keep.
+Sign in as Super Admin. Choose the trash icon or **Delete** beside a record in **Rental requests**, **Schedule**, **Fleet** (cars and blocks) or **Users**. Review the selected record, type `DELETE` and choose **Delete permanently**. For a mistaken payment, open the booking in **Payments** and correct just that entry under **Payment history**.
 
 For multiple records, open **Rental requests → Bulk delete** (`/admin/cleanup`). Search by name, booking reference or vehicle ID. Test and real records appear together. Select individual rows or a group of displayed rows. Changing the search keeps earlier selections. Choose **Review deletion**, check every item, then type `DELETE` and choose **Delete permanently**. Cancel returns to your selection. You can delete up to 2,000 selected records at once.
 
-- A booking includes its payments, handovers and WhatsApp send logs. This removes access to its invoices and receipts in the app. It cannot return money, recall a WhatsApp message or remove a downloaded PDF. For real rentals use the normal cancellation and refund controls.
+- A booking includes its payments, correction history, handovers and WhatsApp send logs. This removes access to its invoices and receipts in the app. It cannot return money, recall a WhatsApp message or remove a downloaded PDF. For real rentals use the normal cancellation and refund controls.
 - A car includes its uploaded photos. Select every linked booking and service block explicitly or keep that car. Deleting an account signs that user out. The Super Admin and payment setup are excluded. To remove bank details or a QR, open **Payments → Payment setup** separately.
 - The server rechecks the Super Admin session and the reviewed data together in a write transaction. If anything changed, refresh and review the current records. There is no undo in the dashboard.
 
@@ -69,8 +69,9 @@ Open **Payments** or choose **Manage payments** on a confirmed, active or return
 - **Booking deposit** and **Rental payment** reduce the rental balance, including extras. Use **Rental refund** for money given back.
 - **Security deposit** tracks refundable funds held separately. Use **Deposit return** when the customer gets that money back. Remaining security is marked due back after check-in or cancellation.
 - Enter each transaction separately in RM, with up to two decimal places. Select its method and date. Use the optional note for a receipt reference. Never enter card details or credentials.
+- To correct an entry as Super Admin, open **Payments → booking → Payment history**. Choose **Delete** beside the mistake, review the updated figures and confirm **Delete payment**. The booking and other entries stay in place. Re-enter the correct amount if needed. Corrections do not move money. The system blocks a correction if the remaining payments would no longer cover a recorded refund or deposit return.
 - Calendar edits retain payment history and recalculate balances. Reducing the price below the amount paid creates rental credit. Cancellation clears the rental charge and flags outstanding refunds. Recording or cancelling a booking does not transfer money.
-- **Payments** shows totals across all bookings. Search and filters narrow the list only. The staff-only history is kept in the same database as bookings. The app creates the empty `booking_payments` table and index on startup. Older builds ignore it. Keep it in backups and preserve it on rollback.
+- **Payments** shows totals across all bookings. Search and filters narrow the list only. The staff-only history is kept in the same database as bookings. Keep both `booking_payments` and `booking_payment_voids` in backups. The latter keeps the entry ID, booking reference, payment type, amount, payment date, correction time and actor for each deletion. Use the updated build to issue corrected receipts.
 
 ## Request a booking deposit
 
@@ -84,7 +85,7 @@ Open **Payments** or choose **Manage payments** on a confirmed, active or return
 ## Customer documents
 
 - Open **Customer PDFs** on a booking or select it under **Payments**. Confirmed, active and returned bookings have an invoice for the current agreed rental, extras, payments and balance. The refundable security deposit is shown separately. The invoice number follows the booking reference, so send the new copy after changing the rental.
-- The payment receipt includes all entries through the time of download. Its number includes the booking ID and the number of entries. It becomes available after the first payment. Cancelled bookings with payments retain their receipt and refund history.
+- A receipt includes the current payment history. The receipt number uses the booking ID and a revision that advances with each payment or correction. Receipts require at least one remaining entry. Share a new copy after a correction. Previously sent PDFs stay unchanged. Cancelled bookings with payments retain their receipt and refund history.
 - Choose **Send via WhatsApp**. After a payment, the receipt is prepared automatically. Switching to **Invoice** prepares that PDF. Use **Share PDF** on a device that supports file sharing, select WhatsApp and verify the customer before sending. If the browser has no file sharing, **Download PDF** is available for manual attachment. Files prepared in this dialog expire after two minutes. No public document link is created. Keep downloaded documents private.
 - Documents show the GM Car Rental brand and Kota Kinabalu, Sabah. No unverified company, tax, contact or bank details are printed. The server uses the included Noto print fonts for common local names. The fonts in `src/lib/server/pdf/fonts` were decompressed from Fontsource 6.0.0 Noto Sans (Latin regular and bold, Latin Extended regular), Noto Sans SC (Chinese Simplified regular) and Noto Sans Tamil (Tamil regular). Each font's license accompanies the files.
 

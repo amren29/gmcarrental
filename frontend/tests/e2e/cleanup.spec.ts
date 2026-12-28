@@ -9,6 +9,32 @@ const bulkLink = (page: Page) => page.getByRole("link", { name: "Bulk delete", e
 const deleteButton = (page: Page, reference: string) =>
   page.getByRole("button", { name: "Delete booking " + reference, exact: true });
 
+const deletePayment = "/admin/payments/delete";
+const paymentAction = /^Delete payment /;
+type RecordedPayment = { reference: string; entryId: string; version: string };
+
+async function bookingWithDeposit(owner: Page, baseURL: string, daysAhead: number): Promise<RecordedPayment> {
+  const result = await owner.request.post("/admin/calendar/save", {
+    headers: { Origin: baseURL },
+    data: {
+      requestId: randomUUID(), vehicleId: "v1", revision: 0, addOnIds: [], source: "Phone",
+      name: "Payment correction test", phone: "0120001111", trip: defaultTrip(new Date(Date.now() + daysAhead * 86_400_000)),
+    },
+  });
+  expect(result.status()).toBe(201);
+  const { reference } = await result.json();
+  await owner.goto("/admin/payments?reference=" + reference);
+  await owner.getByLabel("Payment type").selectOption("advance");
+  await owner.getByLabel("Amount (RM)").fill("30.50");
+  const [response] = await Promise.all([
+    owner.waitForResponse("**/admin/payments/record"),
+    owner.getByRole("button", { name: "Record payment" }).click(),
+  ]);
+  await expect(owner.getByRole("status").filter({ hasText: "Payment recorded." })).toBeVisible();
+  const { detail } = await response.json();
+  return { reference, entryId: detail.entries[0].id, version: detail.version };
+}
+
 async function createAccount(owner: Page, role: "staff" | "admin") {
   const username = role + randomBytes(5).toString("hex");
   const password = randomBytes(24).toString("base64url");
@@ -25,7 +51,9 @@ async function createAccount(owner: Page, role: "staff" | "admin") {
   return { username, password };
 }
 
-async function expectNoAccess(page: Page, account: { username: string; password: string }) {
+async function expectNoAccess(
+  page: Page, account: { username: string; password: string }, payment: RecordedPayment,
+) {
   await page.goto("/admin/login");
   await signIn(page, account.username, account.password);
   await expect(page).toHaveURL("/admin/bookings");
@@ -37,6 +65,13 @@ async function expectNoAccess(page: Page, account: { username: string; password:
     await expect(page).toHaveURL(path);
     await expect(remove).toHaveCount(0);
   }
+  await page.goto("/admin/payments?reference=" + payment.reference);
+  await expect(page.getByRole("region", { name: "Payment history" })).toContainText("Booking deposit");
+  await expect(page.getByRole("button", { name: paymentAction })).toHaveCount(0);
+  const attempt = await page.request.post(deletePayment, {
+    headers: { Origin: new URL(page.url()).origin }, data: payment, maxRedirects: 0,
+  });
+  expect(attempt.status()).toBe(403);
   await page.goto(cleanup);
   await expect(page).toHaveURL("/admin/bookings");
   await expect(page.getByRole("button", { name: "Review deletion" })).toHaveCount(0);
@@ -56,14 +91,19 @@ test("only Super Admin can review, cancel and permanently delete a selected acco
     await expect(owner).toHaveURL("/admin/login");
     await signIn(owner);
     await expect(owner).toHaveURL("/admin/bookings");
+    const payment = await bookingWithDeposit(owner, baseURL!, 300);
     const retained = await createAccount(owner, "admin");
     const target = await createAccount(owner, "staff");
 
     const employee = await other.newPage();
-    await expectNoAccess(employee, retained);
+    const guest = await employee.request.post(deletePayment, {
+      headers: { Origin: baseURL! }, data: payment, maxRedirects: 0,
+    });
+    expect(guest.status()).toBe(401);
+    await expectNoAccess(employee, retained, payment);
     await employee.getByRole("button", { name: "Sign out" }).click();
     await expect(employee).toHaveURL("/admin/login");
-    await expectNoAccess(employee, target);
+    await expectNoAccess(employee, target, payment);
 
     await owner.setViewportSize({ width: 360, height: 800 });
     const row = (username: string) => owner.getByRole("article", { name: username, exact: true });
@@ -166,41 +206,71 @@ test("a filtered bulk selection deletes only the reviewed requests and protects 
   await expect(car).not.toBeChecked();
 });
 
-test("deleting from a filtered payment list reviews the booking and removes its linked payment", async ({ page, baseURL }) => {
+test("Super Admin can correct a payment without deleting the booking or other payments", async ({ page, baseURL }) => {
   expect(baseURL).toBe("http://127.0.0.1:3197");
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.goto("/admin/login");
   await signIn(page);
-  const result = await page.request.post("/admin/calendar/save", {
-    headers: { Origin: baseURL! },
-    data: {
-      requestId: randomUUID(), vehicleId: "v1", revision: 0, addOnIds: [], source: "Phone",
-      name: "Deletion test booking", phone: "0120001111", trip: defaultTrip(new Date(Date.now() + 310 * 86_400_000)),
-    },
-  });
-  expect(result.status()).toBe(201);
-  const { reference } = await result.json();
-  const detail = "/admin/payments?reference=" + reference;
-  await page.goto(detail);
-  await page.getByLabel("Payment type").selectOption("advance");
-  await page.getByLabel("Amount (RM)").fill("30.50");
+  const { reference, version } = await bookingWithDeposit(page, baseURL!, 310);
+  const history = page.getByRole("region", { name: "Payment history" });
+  const entries = history.getByRole("listitem");
+  const receipt = page.getByRole("group", { name: "Payment receipt PDF" }).getByRole("button", { name: "Download PDF" });
+  const charges = page.getByRole("region", { name: "Rental charges" });
+  const balance = charges.getByText("Rental balance", { exact: true }).locator("..").locator("dd");
+  const paid = charges.getByText("Paid towards rental").locator("..").locator("dd");
+  await expect(balance).toHaveText("RM 329.50");
+  await page.getByLabel("Payment type").selectOption("rental");
+  await page.getByLabel("Amount (RM)").fill("329.50");
   await page.getByRole("button", { name: "Record payment" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Payment recorded." })).toBeVisible();
+  await expect(entries).toHaveCount(2);
+  await expect(balance).toHaveText("RM 0.00");
 
-  const search = "/admin/payments?filter=outstanding&q=" + reference;
+  const search = "/admin/payments?q=" + reference;
   await page.goto(search);
-  await deleteButton(page, reference).click();
+  const row = page.getByRole("listitem").filter({ hasText: reference });
+  await expect(row.locator('[data-amount="paid"]')).toHaveText("RM 360.00");
+  await expect(deleteButton(page, reference)).toHaveCount(0);
+  await row.getByRole("link").click();
+  const mistaken = entries.filter({ hasText: "Rental payment" }).getByRole("button", { name: paymentAction });
+  await mistaken.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(reference);
-  await expect(dialog).toContainText(/booking/i);
-  await expect(dialog).toContainText(/1 payment/i);
-  await dialog.getByLabel("Type DELETE to confirm").fill("DELETE");
-  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(dialog).toContainText("RM 329.50");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(search);
-  await expect(page.getByText("No matching bookings")).toBeVisible();
+  await expect(entries).toHaveCount(2);
+  await expect(balance).toHaveText("RM 0.00");
+
+  await mistaken.click();
+  const confirm = dialog.getByRole("button", { name: "Delete payment", exact: true });
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(entries).toHaveCount(1);
+  await expect(entries).toContainText(["Booking deposit"]);
+  await expect(paid).toHaveText("RM 30.50");
+  await expect(balance).toHaveText("RM 329.50");
+  await expect(receipt).toBeEnabled();
+  // A PDF prepared before the mistaken payment must stay stale even when the entry count returns to one.
+  const pdf = "/admin/payments/pdf?type=receipt&reference=" + reference;
+  expect((await page.request.get(pdf + "&version=" + version)).status()).toBe(409);
+  await page.reload();
+  await expect(entries).toHaveCount(1);
+  await expect(balance).toHaveText("RM 329.50");
+  await page.goto(search);
+  for (const [key, amount] of Object.entries({ bookingDeposit: "30.50", paid: "30.50", balance: "329.50" })) {
+    await expect(row.locator('[data-amount="' + key + '"]')).toHaveText("RM " + amount);
+  }
+
+  await row.getByRole("link").click();
+  await entries.getByRole("button", { name: paymentAction }).click();
+  await confirm.click();
+  await expect(entries).toHaveCount(0);
+  await expect(paid).toHaveText("RM 0.00");
+  await expect(balance).toHaveText("RM 360.00");
+  await expect(receipt).toBeDisabled();
+  expect((await page.request.get(pdf)).status()).toBe(409);
   await page.goto("/admin/bookings?reference=" + reference);
-  await expect(page.getByText("No matching request in this view")).toBeVisible();
-  await page.goto(detail);
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Booking not found");
+  const booking = page.getByRole("article").filter({ hasText: reference });
+  await expect(booking).toContainText("Payment correction test");
+  await expect(booking.getByRole("region", { name: "Payments" })).toContainText("Unpaid");
 });

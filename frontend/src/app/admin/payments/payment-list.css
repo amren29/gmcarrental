@@ -146,19 +146,3 @@
   .pay-actions a { font-size: 11.5px; padding: 0 8px; }
   .pay-actions svg { display: none; }
 }
-
-.pay-list[data-deletable=true] li { position: relative; }
-.pay-list[data-deletable=true] .pay-grid { padding-inline-end: 58px; }
-.pay-list li > .gm-delete { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); }
-@container payments (max-width: 749px) {
-  .pay-list li > .gm-delete { top: 15px; right: 7px; transform: none; }
-}
-@container payments (max-width: 529px) {
-  .pay-list[data-deletable=true] .pay-row {
-    padding-inline-end: 12px;
-    grid-template-columns: repeat(4, minmax(0,1fr)) minmax(35px, .7fr) 67px;
-  }
-  .pay-list[data-deletable=true] .pay-open { width: 25px; align-self: start; margin-top: 4px; }
-  .pay-list[data-deletable=true] .pay-customer small { overflow-wrap: anywhere; font-size: 10.5px; }
-  .pay-list[data-deletable=true] .pay-badge { padding: 4px 6px; }
-}

@@ -6,3 +6,11 @@ export const paymentColumns = `
   COALESCE((SELECT SUM(CASE WHEN kind = 'release' THEN -amount_sen ELSE amount_sen END)
     FROM booking_payments WHERE reference = r.reference AND kind IN ('security','release')), 0) AS held,
   (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS entry_count`;
+
+// With P postings and V corrections, active rows = P - V. Counting each
+// correction twice gives P + V, so removing a row also advances the revision.
+// Existing bookings retain their original receipt sequence.
+export const paymentRevision = `(
+  (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference)
+  + 2 * (SELECT COUNT(*) FROM booking_payment_voids WHERE reference = r.reference)
+)`;

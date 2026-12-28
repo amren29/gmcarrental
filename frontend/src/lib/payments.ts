@@ -41,7 +41,7 @@ export type PaymentBooking = {
   trip: Trip;
   summary: PaymentSummary;
 };
-export type PaymentDetailData = { booking: PaymentBooking; entries: PaymentEntry[]; version: string };
+export type PaymentDetailData = { booking: PaymentBooking; entries: PaymentEntry[]; version: string; revision: number };
 
 const currency = new Intl.NumberFormat("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function formatSen(amount: number) {
@@ -58,16 +58,34 @@ export function parseSen(input: string) {
 export function summarizePayments(
   status: Status, quote: { total: number; deposit: number }, paid: number, held: number,
 ): PaymentSummary {
+  return totalsInSen(status, quote.total * 100, quote.deposit * 100, paid, held);
+}
+
+function totalsInSen(status: Status, rent: number, security: number, paid: number, held: number): PaymentSummary {
   const cancelled = status === "cancelled" || status === "declined";
   const finished = cancelled || status === "returned";
-  const total = cancelled ? 0 : quote.total * 100;
-  const deposit = cancelled ? 0 : quote.deposit * 100;
+  const total = cancelled ? 0 : rent;
+  const deposit = cancelled ? 0 : security;
   const balance = Math.max(0, total - paid);
   const credit = Math.max(0, paid - total);
   const depositDue = finished ? 0 : Math.max(0, deposit - held);
   const returnDue = finished ? held : Math.max(0, held - deposit);
   const state = credit ? "Credit" : cancelled ? "Cancelled" : !balance ? "Paid" : paid ? "Part paid" : "Unpaid";
   return { total, paid, balance, credit, deposit, held, depositDue, returnDue, state };
+}
+
+// Used for both the staff preview and the locked server-side check.
+export function afterPaymentRemoval({ summary, status }: PaymentBooking, entry: PaymentEntry) {
+  let { paid, held } = summary;
+  switch (entry.kind) {
+    case "advance":
+    case "rental": paid -= entry.amount; break;
+    case "refund": paid += entry.amount; break;
+    case "security": held -= entry.amount; break;
+    case "release": held += entry.amount; break;
+  }
+  if (paid < 0 || held < 0) return null;
+  return totalsInSen(status, summary.total, summary.deposit, paid, held);
 }
 
 export function paymentLimit(summary: PaymentSummary, kind: PaymentKind) {

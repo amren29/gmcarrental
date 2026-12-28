@@ -1,6 +1,7 @@
 import type { Client, InStatement, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import { selectionIssue, type CleanupItem, type CleanupKind, type CleanupSnapshot } from "../cleanup";
+import { paymentRevision } from "./payment-sql";
 import { effectiveStatus } from "./requests";
 import { digest, sessionUser } from "./security";
 
@@ -25,6 +26,7 @@ const queries = {
     json_extract(r.details,'$.name') AS name, json_extract(r.details,'$.vehicleName') AS vehicle,
     h.out_at, h.in_at,
     (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS payments,
+    ${paymentRevision} AS payment_revision,
     (SELECT COUNT(*) FROM whatsapp_sends WHERE reference = r.reference) AS messages,
     (SELECT MAX(created_at) FROM whatsapp_sends WHERE reference = r.reference AND state='sending') AS sending
    FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference=r.reference`,
@@ -127,9 +129,9 @@ function deleteStatements(selected: CleanupItem[]) {
       for (const query of sql) statements.push({ sql: query + " IN (SELECT value FROM json_each(?))", args });
     }
   }
-  // Only a whole booking can be removed. Retained bookings keep their
-  // complete ledger, so the payment revision and receipt numbers stay valid.
+  // Whole-booking cleanup also removes the private correction history.
   group(ids("booking"), [
+    "DELETE FROM booking_payment_voids WHERE reference",
     "DELETE FROM booking_payments WHERE reference",
     "DELETE FROM rental_handovers WHERE reference",
     "DELETE FROM whatsapp_sends WHERE reference",

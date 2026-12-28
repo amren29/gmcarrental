@@ -1,4 +1,3 @@
-import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Banknote, ChevronRight, Clock3, Plus, ReceiptText, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { dayLabel } from "@/lib/format-trip";
@@ -68,7 +67,7 @@ function PaymentColumns() {
   );
 }
 
-function BookingRow({ booking, canDelete }: { booking: Result["items"][number]; canDelete: boolean }) {
+function BookingRow({ booking }: { booking: Result["items"][number] }) {
   const { name, vehicleName, trip, reference, summary, status, bookingDeposit } = booking;
   const { total, held, paid, balance, credit, returnDue, state, deposit } = summary;
   const refund = credit + returnDue;
@@ -108,12 +107,11 @@ function BookingRow({ booking, canDelete }: { booking: Result["items"][number]; 
         </span>
         <span className="pay-open"><span className="sr-only">Manage payments</span><ChevronRight size={16} aria-hidden="true" /></span>
       </Link>
-      {canDelete && <DeleteRecord kind="booking" id={reference} label={reference} compact />}
     </li>
   );
 }
 
-async function Overview({ params, canManageSetup, canDelete }: { params: Query; canManageSetup: boolean; canDelete: boolean }) {
+async function Overview({ params, canManageSetup }: { params: Query; canManageSetup: boolean }) {
   const filter = paymentFilters.find(item => item === params.filter) ?? "all";
   const page = typeof params.page === "string" && /^[1-9]\d{0,5}$/.test(params.page) ? Number(params.page) : 1;
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
@@ -154,10 +152,10 @@ async function Overview({ params, canManageSetup, canDelete }: { params: Query; 
           {search && <Link href={url(filter, "")}>Clear</Link>}
         </form>
       </div>
-      <section className="pay-list" data-deletable={canDelete} aria-label="Booking balances">
+      <section className="pay-list" aria-label="Booking balances">
         {result.items.length ? <>
           <PaymentColumns />
-          <ul>{result.items.map(item => <BookingRow key={item.reference} booking={item} canDelete={canDelete} />)}</ul>
+          <ul>{result.items.map(item => <BookingRow key={item.reference} booking={item} />)}</ul>
         </> : <div className="px-5 py-14 text-center">
           <ReceiptText size={30} className="mx-auto mb-3 text-[#52695f]" aria-hidden="true" />
           <p className="text-base font-bold">{filtered ? "No matching bookings" : "No confirmed bookings yet"}</p>
@@ -185,26 +183,27 @@ function LoadError({ message }: { message?: string }) {
   );
 }
 
-async function Detail({ reference }: { reference: string }) {
+async function Detail({ reference, canDelete }: { reference: string; canDelete: boolean }) {
   let initial: Awaited<ReturnType<typeof readPayments>>;
   try {
     initial = await readPayments(await database(), reference);
   } catch (error) {
     return <LoadError message={error instanceof RequestError ? error.message : undefined} />;
   }
-  return <PaymentDetail initial={initial} />;
+  return <PaymentDetail initial={initial} canDelete={canDelete} />;
 }
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const user = await requireStaff();
   const params = await searchParams;
   return (
-    <ListWorkspace>
+    <div className="staff-workspace">
       <StaffHeader active="payments" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
-        {typeof params.reference === "string" ? <Detail reference={params.reference} /> :
-          <Overview params={params} canManageSetup={user.role === "admin"} canDelete={user.role === "admin" && user.id === "superadmin"} />}
+        {typeof params.reference === "string"
+          ? <Detail reference={params.reference} canDelete={user.role === "admin" && user.id === "superadmin"} />
+          : <Overview params={params} canManageSetup={user.role === "admin"} />}
       </main>
-    </ListWorkspace>
+    </div>
   );
 }

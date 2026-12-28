@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarDays, CarFront, ReceiptText, ShieldCheck,
+  ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarDays, CarFront, ReceiptText, ShieldCheck, Trash2,
 } from "lucide-react";
 import { dayLabel } from "@/lib/format-trip";
 import {
   formatSen, paymentKinds, type PaymentDetailData, type PaymentEntry, type PaymentSummary,
 } from "@/lib/payments";
+import { DeletePaymentDialog } from "./delete-payment-dialog";
 import { PaymentForm } from "./payment-form";
 import { DocumentActions } from "./document-actions";
 import { SendWhatsApp } from "../bookings/copy-booking";
@@ -73,14 +74,21 @@ function SecuritySummary({ summary }: { summary: PaymentSummary }) {
   );
 }
 
-function PaymentHistory({ entries }: { entries: PaymentEntry[] }) {
+function PaymentHistory({ detail, notice, onDelete }: {
+  detail: PaymentDetailData;
+  notice: string;
+  onDelete?: (updated: PaymentDetailData) => void;
+}) {
+  const { entries } = detail;
+  const [selected, setSelected] = useState<PaymentEntry | null>(null);
   return (
-    <section aria-labelledby="history-heading" className="min-w-0 rounded-2xl border border-[#dce5df] bg-white">
+    <section id="payment-history" aria-labelledby="history-heading" className="min-w-0 rounded-2xl border border-[#dce5df] bg-white">
       <div className="flex items-center gap-2 px-5 py-4 sm:px-6">
         <ReceiptText size={19} aria-hidden="true" />
         <h2 id="history-heading" className="text-lg font-extrabold tracking-tight">Payment history</h2>
         <span className="rounded-full bg-[#edf2ee] px-2.5 py-1 text-xs font-bold">{entries.length}</span>
       </div>
+      {notice && <p role="status" className="mx-5 mb-4 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-950">{notice}</p>}
       {entries.length === 0 ? (
         <p className="border-t border-[#e5ece7] p-5 text-sm text-[#52695f] sm:px-6">No payments or refunds recorded yet.</p>
       ) : (
@@ -103,23 +111,34 @@ function PaymentHistory({ entries }: { entries: PaymentEntry[] }) {
                   </div>
                   <p className="mt-1 font-medium text-[#52695f]"><time dateTime={entry.paidOn}>{dayLabel(entry.paidOn)}</time> · {entry.method}</p>
                   {entry.note && <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
-                  <p className="mt-2 text-xs text-[#52695f]">Recorded <time dateTime={entry.createdAt}>{recordedAt.format(new Date(entry.createdAt))}</time> · Sabah time</p>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+                    <p className="text-xs text-[#52695f]">Recorded <time dateTime={entry.createdAt}>{recordedAt.format(new Date(entry.createdAt))}</time> · Sabah time</p>
+                    {onDelete && <button type="button" className="gm-delete ml-auto" aria-haspopup="dialog"
+                      aria-label={"Delete payment " + formatSen(entry.amount) + " · " + paymentKinds[entry.kind] + " · " + dayLabel(entry.paidOn)}
+                      onClick={() => setSelected(entry)}>
+                      <Trash2 size={15} aria-hidden="true" /> Delete
+                    </button>}
+                  </div>
                 </div>
               </li>
             );
           })}
         </ul>
       )}
+      {onDelete && selected && <DeletePaymentDialog detail={detail} entry={selected} dismiss={() => setSelected(null)} deleted={onDelete} />}
     </section>
   );
 }
 
-function BookingPayments({ initial }: { initial: PaymentDetailData }) {
+type DetailProps = { initial: PaymentDetailData; canDelete: boolean };
+
+function BookingPayments({ initial, canDelete }: DetailProps) {
   const router = useRouter();
   const [saved, setSaved] = useState<PaymentDetailData>();
   const [notice, setNotice] = useState("");
-  // Use the confirmed response immediately while the server refreshes the ledger.
-  const detail = saved && saved.entries.length > initial.entries.length ? saved : initial;
+  const [correction, setCorrection] = useState("");
+  // A removal advances the revision even though the active history gets shorter.
+  const detail = saved && saved.revision > initial.revision ? saved : initial;
   const { booking, entries, version } = detail;
   const { name, reference, trip, status, summary, vehicleName } = booking;
 
@@ -142,6 +161,9 @@ function BookingPayments({ initial }: { initial: PaymentDetailData }) {
           </div>}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#52695f]">
+          {entries.length > 0 && <a href="#payment-history" className="inline-flex min-h-9 items-center gap-1.5 font-bold text-[#155239] underline underline-offset-4">
+            <ReceiptText size={16} aria-hidden="true" /> Payment history ({entries.length})
+          </a>}
           <strong className="text-[#102e26] wrap-anywhere">{name}</strong>
           <span className="inline-flex min-w-0 items-center gap-2 wrap-anywhere"><CarFront size={16} className="shrink-0" /> {vehicleName}</span>
           <span className="inline-flex min-w-0 items-center gap-2"><CalendarDays size={16} className="shrink-0" />
@@ -158,15 +180,25 @@ function BookingPayments({ initial }: { initial: PaymentDetailData }) {
         <PaymentForm key={version} booking={booking} version={version} notice={notice}
           clearNotice={() => setNotice("")} recorded={(next, message) => {
             setSaved(next);
+            setCorrection("");
             setNotice(message);
             router.refresh();
           }} />
-        <div className="min-w-0 lg:col-span-2"><PaymentHistory entries={entries} /></div>
+        <div className="min-w-0 lg:col-span-2">
+          <PaymentHistory key={version} detail={detail} notice={correction} onDelete={canDelete ? next => {
+            setSaved(next);
+            setNotice("");
+            const { balance, credit, held } = next.booking.summary;
+            setCorrection("Payment deleted. " + (credit ? "Rental credit " + formatSen(credit) : "Rental balance " + formatSen(balance)) +
+              " · Security held " + formatSen(held));
+            router.refresh();
+          } : undefined} />
+        </div>
       </div>
     </>
   );
 }
 
-export function PaymentDetail({ initial }: { initial: PaymentDetailData }) {
-  return <BookingPayments key={initial.booking.reference} initial={initial} />;
+export function PaymentDetail(props: DetailProps) {
+  return <BookingPayments key={props.initial.booking.reference} {...props} />;
 }
