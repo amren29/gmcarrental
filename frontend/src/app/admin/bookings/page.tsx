@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Inbox, Mail, Phone, Plus, RefreshCw, Search } from "lucide-react";
+import { z } from "zod";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Inbox, Mail, MessageCircle, Phone, Plus, RefreshCw, Search } from "lucide-react";
 import { reviewTripChange, updateStatus } from "@/lib/server/actions";
-import { listRequests, type StaffRequest } from "@/lib/server/requests";
+import { listRequests, referenceSchema, type StaffRequest } from "@/lib/server/requests";
 import type { PaymentSummary } from "@/lib/payments";
 import { requireStaff } from "@/lib/server/staff";
+import { canShareChange, whatsAppNumber } from "@/lib/whatsapp";
 import { formatCurrency } from "@/lib/utils";
 import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./handover";
 import { StaffHeader } from "./staff-header";
@@ -29,9 +31,7 @@ const statusStyle = {
 
 const notices = new Map([
   ["updated", "Status updated. Please contact the customer to let them know."],
-  ["approved", "Changes approved. Send the customer the updated booking details and check their payment balance."],
   ["change-conflict", "The car, availability, rates or location settings may have changed. Review the current booking. If needed, decline the changes and ask the customer to submit a new change request."],
-  ["rejected", "Changes declined. The original reservation is unchanged. Please let the customer know."],
   ["pickup", "Pick-up recorded. The car is now out on rental."],
   ["return", "Return recorded. The car is checked in."],
   ["conflict", "This car is unavailable. Check other bookings, active rentals and fleet blocks."],
@@ -75,7 +75,42 @@ function Charges({ quote, title, agreed }: { quote: StaffRequest["quote"]; title
   );
 }
 
-function RequestCard({ item, filter, page, reference, now }: {
+function ChangeUpdate({ item, now, banner = false }: { item: StaffRequest; now: Date; banner?: boolean }) {
+  const { reference, changeDecisionId, changeOutcome } = item;
+  if (!changeDecisionId || (changeOutcome !== "approved" && changeOutcome !== "declined")) return null;
+  const share = canShareChange(item, now.getTime());
+  if (!banner && !share) return null;
+  const number = whatsAppNumber(item.phone);
+  const approved = changeOutcome === "approved";
+  return (
+    <div id={banner ? "booking-update" : undefined} role={banner ? "status" : undefined}
+      className={"flex scroll-mt-6 flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950 " +
+        (banner ? "mb-4" : "mt-4")}>
+      <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
+        <p className="font-extrabold">{approved ? "Changes approved" : "Changes declined. The original booking remains confirmed."}</p>
+        {banner && <p className="mt-1">
+          <Link href={inboxUrl("all", 1, reference)} className="font-mono font-bold underline underline-offset-2">{reference}</Link>
+          {" · "}{item.name} · {item.vehicleName} · {formatCurrency(item.quote.total)}
+        </p>}
+        <p className="mt-1 text-xs leading-relaxed">
+          {!share ? "Check the booking status before contacting the customer." : !number
+            ? "Check the customer’s mobile number and country code before using WhatsApp."
+            : "Review the message to +" + number + " in WhatsApp, then tap Send."}
+        </p>
+      </div>
+      {share && number && (
+        <a href={"/admin/bookings/whatsapp?" + new URLSearchParams({ reference, change: changeDecisionId })}
+          target="_blank" rel="noopener noreferrer"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#145436] px-4 font-extrabold text-white hover:bg-[#103f2a] sm:w-auto">
+          <MessageCircle size={17} aria-hidden="true" /> Send update via WhatsApp
+        </a>
+      )}
+    </div>
+  );
+}
+
+function RequestCard({ item, filter, page, reference, now, showingUpdate }: {
+  showingUpdate: boolean;
   item: StaffRequest & { payment: PaymentSummary | null }; filter: Filter; page: number; reference: string; now: Date;
 }) {
   const { trip, quote, status } = item;
@@ -156,7 +191,7 @@ function RequestCard({ item, filter, page, reference, now }: {
             className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-amber-200 pt-4">
             <BookingFields context={context} />
             <input type="hidden" name="proposalId" value={proposal.id} />
-            <p className="mr-auto max-w-sm text-sm text-[#52695f]">Contact the customer after your decision and confirm any balance or refund with them.</p>
+            <p className="mr-auto max-w-sm text-sm text-[#52695f]">After your decision, you can send the confirmed trip and rental total via WhatsApp.</p>
             <button name="decision" value="decline" className="min-h-11 rounded-xl border border-[#becdc6] bg-white px-4 font-bold hover:bg-rose-50">Decline changes</button>
             {canApprove && (
               <button name="decision" value="approve" className="min-h-11 rounded-xl bg-[#d3fa62] px-4 font-bold hover:bg-[#c4ed48]">Approve changes</button>
@@ -164,6 +199,7 @@ function RequestCard({ item, filter, page, reference, now }: {
           </form>
         </section>
       )}
+      {!showingUpdate && <ChangeUpdate item={item} now={now} />}
       {item.payment && <BookingBalance reference={item.reference} summary={item.payment} />}
       {item.notes && (
         <div className="mt-4 rounded-xl bg-[#f5f8f6] p-4">
@@ -223,6 +259,13 @@ export default async function AdminBookingsPage({
   const invalid = reference !== "" && !/^GM-[A-F0-9]{12}$/.test(reference);
   const notice = typeof params.notice === "string" ? notices.get(params.notice) : undefined;
   const result = invalid ? null : await listRequests(filter, page, undefined, reference || undefined).catch(() => null);
+  const reviewed = referenceSchema.safeParse(params.reviewed);
+  const change = z.uuid().safeParse(params.change);
+  const showDecision = reviewed.success && change.success;
+  // Keep the queue and its filters intact, including when the last proposal has left the list.
+  const decided = showDecision ? result?.items.find(item => item.reference === reviewed.data)
+    ?? (await listRequests("all", 1, undefined, reviewed.data).catch(() => null))?.items[0] : undefined;
+  const latest = decided && decided.changeDecisionId === change.data && decided.status === "confirmed" ? decided : null;
   const now = new Date();
 
   return (
@@ -243,7 +286,7 @@ export default async function AdminBookingsPage({
             </button>
           </form>
         </div>
-        <p className="mt-2 text-sm text-[#52695f]">Times are local to Sabah. Call or email each customer after changing a booking.</p>
+        <p className="mt-2 text-sm text-[#52695f]">Times are local to Sabah. Let customers know about changes by WhatsApp, phone or email.</p>
         <div className="my-6 flex flex-wrap items-center justify-between gap-4">
           <nav aria-label="Filter requests by status" className="flex flex-wrap gap-2">
             {filters.map((value) => (
@@ -282,8 +325,13 @@ export default async function AdminBookingsPage({
             Booking confirmed. The car is reserved. You can now share the confirmation via WhatsApp.
           </p>
         )}
+        {showDecision && (latest ? <ChangeUpdate item={latest} now={now} banner /> : (
+          <p role="status" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-950">
+            This update is no longer available. Check the latest booking before contacting the customer.
+          </p>
+        ))}
         {notice && (
-          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "approved", "rejected", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
+          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
             {notice}
           </p>
         )}
@@ -301,7 +349,7 @@ export default async function AdminBookingsPage({
           </div>
         ) : (
           <div className="space-y-4">
-            {result.items.map((item) => <RequestCard key={item.reference} item={item} filter={filter} page={page} reference={reference} now={now} />)}
+            {result.items.map((item) => <RequestCard key={item.reference} item={item} filter={filter} page={page} reference={reference} now={now} showingUpdate={item.reference === latest?.reference} />)}
           </div>
         )}
         {result && (page > 1 || result.hasMore) && (

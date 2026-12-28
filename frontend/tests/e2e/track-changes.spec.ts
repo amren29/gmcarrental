@@ -4,10 +4,11 @@ import { dayLabel } from "../../src/lib/format-trip";
 import { defaultTrip, withDuration } from "../../src/lib/rental";
 import { customerFields } from "../request-fields";
 import { signIn } from "./staff-login";
+import { inspectDraft } from "./whatsapp";
 
 test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
-test("mobile trip edits update a pending request immediately and a confirmed booking after staff approval", async ({ page, browser, baseURL }) => {
+test("mobile trip edits go to staff for confirmed bookings and WhatsApp drafts reflect each decision", async ({ page, browser, baseURL }) => {
   expect(baseURL).toBe("http://127.0.0.1:3197");
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   const trip = defaultTrip(new Date(Date.now() + 285 * 86_400_000));
@@ -69,32 +70,66 @@ test("mobile trip edits update a pending request immediately and a confirmed boo
     await card.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(card.getByText("confirmed", { exact: true })).toBeVisible();
 
-    // The same customer now proposes a fifth day. The original quote remains payable until review.
-    await page.getByRole("button", { name: "Refresh status" }).tap();
-    await expect(page.getByRole("heading", { name: "Confirmed", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Edit trip", exact: true }).tap();
-    await expect(dropOff).toHaveValue(revised.returnDate);
-    const extended = withDuration(trip, 5);
-    await dropOff.fill(extended.returnDate);
-    await page.getByRole("button", { name: "Review changes" }).tap();
-    await expect(page.getByRole("main")).toContainText("RM 675");
-    await page.getByRole("checkbox", { name: /I agree to the rental terms/ }).check();
-    await page.getByRole("button", { name: "Request changes" }).tap();
-    await expect(page.getByText(/Change request sent/)).toBeVisible();
-    await expect(ticket).toContainText("RM 540");
+    async function requestExtension(days: number, current: string, proposed: string) {
+      const original = withDuration(trip, days - 1);
+      await page.getByRole("button", { name: "Refresh status" }).tap();
+      await expect(page.getByRole("heading", { name: "Confirmed", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Edit trip", exact: true }).tap();
+      await expect(dropOff).toHaveValue(original.returnDate);
+      await dropOff.fill(withDuration(trip, days).returnDate);
+      await page.getByRole("button", { name: "Review changes" }).tap();
+      await expect(page.getByRole("main")).toContainText(proposed);
+      await page.getByRole("checkbox", { name: /I agree to the rental terms/ }).check();
+      await page.getByRole("button", { name: "Request changes" }).tap();
+      await expect(page.getByText(/Change request sent/)).toBeVisible();
+      await expect(ticket.locator(".totals .total")).toContainText(current);
 
-    await inbox.reload();
-    await inbox.getByRole("link", { name: /Change requests/i }).click();
-    await expect(card.getByText("Current total", { exact: true }).locator("..")).toContainText("RM 540");
-    await expect(card.getByText("Proposed total", { exact: true }).locator("..")).toContainText("RM 675");
-    await expect(returnAt(revised.returnDate)).toBeVisible();
+      await inbox.reload();
+      await inbox.getByRole("link", { name: /Change requests/i }).click();
+      await expect(card.getByText("Current total", { exact: true }).locator("..")).toContainText(current);
+      await expect(card.getByText("Proposed total", { exact: true }).locator("..")).toContainText(proposed);
+      await expect(returnAt(original.returnDate)).toBeVisible();
+    }
+
+    const extended = withDuration(trip, 5);
+    const update = { name: "Send update via WhatsApp", exact: true };
+    async function checkDecision(outcome: "approved" | "declined") {
+      await expect(inbox).toHaveURL(/\bstatus=changes\b/);
+      const link = inbox.getByRole("status").getByRole("link", update);
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      const path = (await link.getAttribute("href"))!;
+      const text = await inspectDraft(inbox, path, reference, "6" + phone);
+      expect(text.toLowerCase()).toContain(outcome);
+      expect(text).toContain("Perodua Myvi");
+      expect(text).toContain(dayLabel(extended.returnDate));
+      expect(text).toMatch(/RM\s*675/);
+      if (outcome === "declined") {
+        expect(text.toLowerCase()).toContain("remains confirmed");
+        expect(text).not.toMatch(/RM\s*810/);
+      }
+      await inbox.goto("/admin/bookings?reference=" + reference);
+      await expect(card.getByRole("link", update)).toHaveAttribute("href", path);
+      await expect(card).toContainText("Perodua Myvi · 5 days");
+      await expect(returnAt(extended.returnDate)).toBeVisible();
+      await expect(card.getByText("Estimate", { exact: true }).locator("..")).toContainText("RM 675");
+      return path;
+    }
+
+    await requestExtension(5, "RM 540", "RM 675");
     await card.getByRole("button", { name: "Approve changes" }).click();
-    await expect(inbox.getByText(/Changes approved/)).toBeVisible();
-    await inbox.goto("/admin/bookings?reference=" + reference);
-    await expect(card).toHaveCount(1);
-    await expect(card).toContainText("Perodua Myvi · 5 days");
-    await expect(returnAt(extended.returnDate)).toBeVisible();
-    await expect(card.getByText("Estimate", { exact: true }).locator("..")).toContainText("RM 675");
+    const approvedPath = await checkDecision("approved");
+    // The customer session cannot use a copied staff link. A draft also cannot
+    // be redirected to a different recipient by adding a phone parameter.
+    expect((await page.request.get(approvedPath, { maxRedirects: 0 })).status()).toBe(401);
+    expect((await inbox.request.get(approvedPath + "&phone=0120002000", { maxRedirects: 0 })).status()).toBe(400);
+    await requestExtension(6, "RM 675", "RM 810");
+    await card.getByRole("button", { name: "Decline changes" }).click();
+    await checkDecision("declined");
+    const stale = await inbox.request.get(approvedPath, { maxRedirects: 0 });
+    expect(stale.status()).toBe(409);
+    expect(stale.headers().location).toBeUndefined();
   } finally {
     await staff.close();
   }

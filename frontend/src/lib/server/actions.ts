@@ -96,11 +96,18 @@ export async function reviewTripChange(form: FormData) {
   }
   try {
     const result = await decideTripChange(await database(), reference, id, decision);
-    search.set("notice", result === "conflict" ? "change-conflict" : result);
+    if (result === "approved" || result === "rejected") {
+      // The decided booking is no longer in the "changes" filter. Keep that
+      // queue open and let the page retrieve the exact decision separately.
+      search.set("reviewed", reference);
+      search.set("change", id);
+    } else {
+      search.set("notice", result === "conflict" ? "change-conflict" : result);
+    }
   } catch {
     search.set("notice", "offline");
   }
-  redirect(`/admin/bookings?${search}`);
+  redirect("/admin/bookings?" + search + (search.has("reviewed") ? "#booking-update" : ""));
 }
 
 export async function saveHandover(form: FormData) {

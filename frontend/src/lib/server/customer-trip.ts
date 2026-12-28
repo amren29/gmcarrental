@@ -43,9 +43,10 @@ type Current = NonNullable<Awaited<ReturnType<typeof currentTrip>>>;
 async function applyTrip(db: Client, old: Current, proposal: ProposedTrip, submitForReview: boolean) {
   const { reference, details, raw, updated, status } = old;
   const sameCar = proposal.vehicleId === old.vehicleId;
-  const revised = submitForReview ? { ...details, proposedTrip: proposal, changeOutcome: undefined } : {
+  const revised = submitForReview ? { ...details, proposedTrip: proposal, changeOutcome: undefined, changeDecisionId: undefined } : {
     ...details, customerEditId: proposal.id, editId: proposal.id, proposedTrip: undefined,
     changeOutcome: status === "confirmed" ? "approved" : undefined,
+    changeDecisionId: status === "confirmed" ? proposal.id : undefined,
     vehicleName: proposal.vehicleName, trip: proposal.trip, quote: proposal.quote,
     agreedRental: sameCar && details.agreedRental, agreedDeposit: sameCar && details.agreedDeposit,
     pickupLocation: proposal.pickupLocation, returnLocation: proposal.returnLocation,
@@ -157,7 +158,7 @@ export async function decideTripChange(db: Client, reference: string, id: string
     sql: `UPDATE rental_requests AS target SET details = ?, updated_at = ?
           WHERE reference = ? AND status = 'confirmed' AND details = ? AND updated_at = ?
           AND NOT EXISTS (SELECT 1 FROM rental_handovers WHERE reference = target.reference)`,
-    args: [JSON.stringify({ ...current.details, proposedTrip: undefined, changeOutcome: "declined" }),
+    args: [JSON.stringify({ ...current.details, proposedTrip: undefined, changeOutcome: "declined", changeDecisionId: proposed.id }),
       new Date().toISOString(), reference, current.raw, current.updated],
   });
   return result.rowsAffected === 1 ? "rejected" : "stale";

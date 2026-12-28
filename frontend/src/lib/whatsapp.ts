@@ -1,4 +1,6 @@
-import { confirmationText } from "./booking-edit";
+import { bookingSummaryLines, confirmationText } from "./booking-edit";
+import { formatSen, type PaymentSummary } from "./payments";
+import type { StaffRequest } from "./server/requests";
 
 export type BookingDocument = "invoice" | "receipt";
 
@@ -31,4 +33,34 @@ export function whatsAppMessage(
   if (!open && item.status !== "returned" && !(document === "receipt" && item.status === "cancelled")) return null;
   if (!hasPayments) return null;
   return "Here is your GM Car Rental " + document + " for booking " + item.reference + ".";
+}
+
+// A link belongs to one staff decision. A new proposal, a calendar correction
+// or a later decision invalidates it, even if the same car is still booked.
+export function canShareChange(item: StaffRequest, now = Date.now()) {
+  return item.status === "confirmed" && !item.proposedTrip && !!item.changeDecisionId &&
+    (item.changeOutcome === "approved" || item.changeOutcome === "declined") &&
+    Date.parse(item.trip.returnDate + "T" + item.trip.returnTime + ":00+08:00") > now;
+}
+
+export function tripChangeMessage(
+  item: StaffRequest & { payment: PaymentSummary | null }, decisionId: string, now = Date.now(),
+): string | null {
+  if (item.changeDecisionId !== decisionId || !canShareChange(item, now)) return null;
+  const { payment } = item;
+  // Always use the confirmed itinerary, including after a declined request.
+  return [
+    item.changeOutcome === "approved"
+      ? "GM Car Rental has approved your change request. Your updated booking is confirmed."
+      : "GM Car Rental has declined your change request. Your original booking remains confirmed.",
+    "",
+    ...bookingSummaryLines(item),
+    ...(item.destination ? ["Destination · " + item.destination] : []),
+    ...(payment && payment.paid > 0 ? [
+      "",
+      "Rental paid · " + formatSen(payment.paid),
+      payment.credit ? "Rental credit · " + formatSen(payment.credit) : "Rental balance · " + formatSen(payment.balance),
+    ] : []),
+    ...(payment?.held ? ["Security deposit held · " + formatSen(payment.held)] : []),
+  ].join("\n");
 }

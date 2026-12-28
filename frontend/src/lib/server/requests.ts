@@ -22,6 +22,7 @@ export type StaffRequest = {
   source?: string;
   customerEditId?: string;
   proposedTrip?: ProposedTrip;
+  changeDecisionId?: string;
   changeOutcome?: "approved" | "declined" | "replaced";
   destination?: string;
   purpose?: string;

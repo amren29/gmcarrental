@@ -144,7 +144,7 @@ export async function saveEdit(db: Client, body: unknown): Promise<{ booking: Ed
   const next = {
     ...details, ...journey, editId, trip, quote, vehicleName,
     // A direct calendar correction supersedes any proposal based on the old trip.
-    proposedTrip: undefined, changeOutcome: details.proposedTrip ? "replaced" : undefined,
+    proposedTrip: undefined, changeDecisionId: undefined, changeOutcome: details.proposedTrip ? "replaced" : undefined,
     agreedRental: data.rentalOverride !== undefined || (sameCar && !!details.agreedRental),
     agreedDeposit: data.depositOverride !== undefined || (sameCar && !!details.agreedDeposit),
   };

@@ -26,12 +26,20 @@ export type EditData = { booking: EditBooking; cars: FleetCar[] };
 export type EditPreview = { unavailable: string[]; quote: EditBooking["quote"] | null };
 
 // Nothing is sent automatically. Keep internal notes and contact information out of the text.
-export function confirmationText(item: Pick<EditBooking,
+type BookingSummary = Pick<EditBooking,
   "trip" | "quote" | "reference" | "vehicleName" | "pickupLocation" | "returnLocation" | "extras"
-> & { status: string }) {
-  const { trip, quote } = item;
+>;
+
+export function confirmationText(item: BookingSummary & { status: string }) {
   return [
     item.status === "active" ? "Your GM Car Rental return time is confirmed." : "Your GM Car Rental booking is confirmed.",
+    ...bookingSummaryLines(item),
+  ].join("\n");
+}
+
+export function bookingSummaryLines(item: BookingSummary) {
+  const { trip, quote } = item;
+  return [
     item.reference + " · " + item.vehicleName,
     "Pick-up · " + dayLabel(trip.pickupDate) + " at " + timeLabel(trip.pickupTime) + " · " + item.pickupLocation,
     "Return · " + dayLabel(trip.returnDate) + " at " + timeLabel(trip.returnTime) + " · " + item.returnLocation,
@@ -42,5 +50,5 @@ export function confirmationText(item: Pick<EditBooking,
     ...(quote.outsideFee ? ["Outside Sandakan · " + formatCurrency(quote.outsideFee)] : []),
     "Rental total · " + formatCurrency(quote.total),
     "Separate deposit · " + formatCurrency(quote.deposit),
-  ].join("\n");
+  ];
 }

@@ -1,9 +1,10 @@
+import { z } from "zod";
 import { paymentDraft } from "@/lib/server/booking-messages";
 import { database } from "@/lib/server/database";
 import { readPayments } from "@/lib/server/payments";
 import { listRequests, referenceSchema, RequestError } from "@/lib/server/requests";
 import { signedIn } from "@/lib/server/staff";
-import { whatsAppMessage, whatsAppNumber } from "@/lib/whatsapp";
+import { tripChangeMessage, whatsAppMessage, whatsAppNumber } from "@/lib/whatsapp";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -39,6 +40,10 @@ export async function GET(request: Request) {
     if (!reference.success || params.getAll("reference").length !== 1 || params.getAll("document").length > 1) {
       return problem(400, "Open the booking and choose the message again.");
     }
+    const change = params.get("change");
+    if (change !== null && (params.size !== 2 || !z.uuid().safeParse(change).success)) {
+      return problem(400, "Open the booking and choose the latest update.");
+    }
     if (document === "request") {
       const media = params.get("media");
       if ((media !== null && media !== "qr") || params.size !== (media ? 5 : 4) ||
@@ -59,8 +64,10 @@ export async function GET(request: Request) {
     if (!item) return problem(404, "We couldn’t find this booking. Check the reference and try again.");
     const hasPayments = document !== null && !!item.payment &&
       (await readPayments(await database(), reference.data)).entries.length > 0;
-    const text = whatsAppMessage(item, document, hasPayments);
+    // Resolve both recipient and current confirmed details at click time.
+    const text = change !== null ? tripChangeMessage(item, change) : whatsAppMessage(item, document, hasPayments);
     if (!text) {
+      if (change !== null) return problem(409, "This update is out of date. Reopen the booking to check the latest decision.");
       if (document === "receipt") return problem(409, "A receipt is available after a payment has been recorded.");
       return problem(409, document ? "This booking doesn’t have an invoice." :
         "This booking can’t be confirmed. Check its latest status and return time.");
