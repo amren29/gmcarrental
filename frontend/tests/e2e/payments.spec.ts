@@ -489,8 +489,20 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await page.getByRole("button", { name: "Search payments" }).click();
   const row = page.getByRole("listitem").filter({ hasText: reference });
   await expect(row).toContainText("Payment Test Renter");
-  await expect(row).toContainText(/RM\s*79\.50/);
-  await expect(row).toContainText(/RM\s*100\.00/);
+  async function expectRowAmounts(paid: string, balance: string, held: string) {
+    const amounts = { total: "120.00", bookingDeposit: "40.50", paid, balance, held };
+    for (const [key, amount] of Object.entries(amounts)) {
+      const field = row.locator(`[data-amount="${key}"]`);
+      await expect(field).toBeVisible();
+      await expect(field).toHaveText("RM " + amount);
+    }
+  }
+  await expectRowAmounts("40.50", "79.50", "100.00");
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expectRowAmounts("40.50", "79.50", "100.00");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(desktop);
   await filters.getByRole("link", { name: "Paid", exact: true }).click();
   await expect(page.getByText("No matching bookings")).toBeVisible();
   await filters.getByRole("link", { name: "Balance due" }).click();
@@ -509,6 +521,10 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await expect(held).toHaveText(/^RM\s*0(?:\.00)?$/);
   await expect(charges.getByText(/^Paid$/i)).toBeVisible();
 
+  await page.getByRole("link", { name: "All payments" }).click();
+  await filters.getByRole("link", { name: "Paid", exact: true }).click();
+  await expectRowAmounts("120.00", "0.00", "0.00");
+  await row.getByRole("link").click();
   await page.getByRole("link", { name: "View booking" }).click();
   const summary = card.getByRole("region", { name: "Payments" });
   await expect(summary.getByText(/^Paid$/i)).toBeVisible();

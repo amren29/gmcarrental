@@ -165,3 +165,30 @@ html:has(.gm-chrome dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .gm-sidebar, .staff-workspace { transition: none; }
 }
+
+/* Shared status filters and search on the booking and payment lists. */
+.staff-list-tools, .staff-list-tools nav, .staff-list-tools form, .staff-list-tools form div {
+  display: flex;
+  align-items: center;
+}
+.staff-list-tools { flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 22px 0 16px; }
+.staff-list-tools nav { flex-wrap: wrap; gap: 4px; }
+.staff-list-tools nav a {
+  display: inline-flex; align-items: center; min-height: 37px;
+  padding: 0 12px; font-size: 13px; font-weight: 675; color: #405b50; border-radius: 9px;
+}
+.staff-list-tools nav a:hover { background: #e6eee9; color: var(--ink); }
+.staff-list-tools nav a[aria-current] { color: white; background: var(--ink); }
+.staff-list-tools form { gap: 12px; font-size: 13px; }
+.staff-list-tools form div { min-width: 0; flex: 1; background: white; border-radius: 10px; border: 1px solid #d3ded7; }
+.staff-list-tools form div:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px #21634f12; }
+.staff-list-tools input[type=search] { width: 190px; min-width: 0; flex: 1; padding: 0 0 0 13px; height: 40px; outline: 0; }
+.staff-list-tools button { display: grid; place-items: center; width: 41px; height: 40px; color: var(--dim); }
+.staff-list-tools form a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 700px) {
+  .staff-list-tools { margin: 15px 0 13px; gap: 10px; }
+  .staff-list-tools form { width: 100%; order: -1; }
+  .staff-list-tools input[type=search] { font-size: 16px; }
+  .staff-list-tools nav { gap: 3px; }
+  .staff-list-tools nav a { font-size: 12px; padding: 0 8px; min-height: 35px; }
+}

@@ -145,7 +145,11 @@ export async function listPayments(db: Client, filter: PaymentFilter, search: st
     { sql: `${overview} SELECT SUM(paid) AS paid, SUM(held) AS held,
           SUM(MAX(0, total - paid)) AS balance,
           SUM(MAX(0, paid - total) + MAX(0, held - target)) AS refunds FROM amounts`, args: [] },
-    { sql: `${overview} SELECT * FROM amounts WHERE (${where})
+    // Refunds apply to the rental as a whole. Show gross booking deposits alongside net paid.
+    { sql: `${overview} SELECT amounts.*,
+          COALESCE((SELECT SUM(amount_sen) FROM booking_payments
+            WHERE reference = amounts.reference AND kind = 'advance'), 0) AS booking_deposit
+          FROM amounts WHERE (${where})
           AND (? = '' OR instr(lower(reference || ' ' || json_extract(details,'$.name') || ' ' ||
               json_extract(details,'$.vehicleName')), lower(?)) > 0)
           ORDER BY created_at DESC, reference DESC LIMIT ? OFFSET ?`,
@@ -154,6 +158,7 @@ export async function listPayments(db: Client, filter: PaymentFilter, search: st
   const row = summary.rows[0];
   return {
     totals: { paid: Number(row.paid), held: Number(row.held), balance: Number(row.balance), refunds: Number(row.refunds) },
-    items: results.rows.slice(0, size).map(toBooking), hasMore: results.rows.length > size,
+    items: results.rows.slice(0, size).map(item => ({ ...toBooking(item), bookingDeposit: Number(item.booking_deposit) })),
+    hasMore: results.rows.length > size,
   };
 }

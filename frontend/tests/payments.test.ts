@@ -72,19 +72,38 @@ test("extensions and price changes recompute balances and credit against payment
   assert.deepEqual([settled.deposit, settled.held, settled.returnDue], [10000, 12000, 2000]);
 });
 
+test("payment rows show gross booking deposits separately from net rental paid and security held", async t => {
+  const { db, reference, request, pay } = await fixture(t);
+  const other = await addManualBooking(db, { ...request, requestId: randomUUID(), vehicleId: "v1", source: "Walk-in" });
+  const row = async (id: string) => (await listPayments(db, "all", id, 1)).items[0];
+  assert.equal((await row(reference)).bookingDeposit, 0);
+  await pay("advance", "50.25");
+  await pay("advance", "20.15");
+  await pay("rental", "100");
+  await pay("security", "60");
+  await pay("release", "15");
+  await pay("refund", "110.30");
+  const { bookingDeposit, summary } = await row(reference);
+  assert.equal(bookingDeposit, 7040);
+  assert.equal(summary.paid, 6010);
+  assert.equal(summary.balance, 23990);
+  assert.equal(summary.held, 4500);
+  assert.equal((await row(other.reference)).bookingDeposit, 0);
+});
+
 test("payment lists separate rental credit and deposit returns from another booking’s balance", async t => {
   const { db, reference, request, read, pay } = await fixture(t);
   const other = await addManualBooking(db, { ...request, requestId: randomUUID(), vehicleId: "v1", source: "Walk-in" });
   await pay("rental", "300");
   await pay("security", "150");
-  assert.deepEqual((await listPayments(db, "paid", "", 1)).items, [(await read()).booking]);
+  assert.deepEqual((await listPayments(db, "paid", "", 1)).items, [{ ...(await read()).booking, bookingDeposit: 0 }]);
   const { booking } = await readEdit(db, reference);
   await saveEdit(db, { reference, version: booking.version, vehicleId: booking.vehicleId, revision: 0,
     trip: booking.trip, rentalOverride: 200, depositOverride: 100 });
   const refunds = await listPayments(db, "refunds", "", 1);
   // Rental credit RM 55 and excess security RM 50. The Vios still owes 3 × RM 135.
   assert.deepEqual(refunds.totals, { paid: 30000, held: 15000, balance: 40500, refunds: 10500 });
-  assert.deepEqual(refunds.items, [(await read()).booking]);
+  assert.deepEqual(refunds.items, [{ ...(await read()).booking, bookingDeposit: 0 }]);
   assert.deepEqual((await listPayments(db, "held", reference.toLowerCase(), 1)).items, refunds.items);
   assert.deepEqual((await listPayments(db, "paid", "", 1)).items, []);
   assert.deepEqual((await listPayments(db, "outstanding", "", 1)).items.map(item => item.reference), [other.reference]);

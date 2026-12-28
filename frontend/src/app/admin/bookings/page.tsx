@@ -323,7 +323,7 @@ export default async function AdminBookingsPage({
           </form>
           <Link href="/admin/calendar/new"><Plus size={17} aria-hidden="true" /> Add booking</Link>
         </div>
-        <div className="rq-tools">
+        <div className="staff-list-tools">
           <nav aria-label="Filter requests by status">
             {filters.map((value) => (
               <Link key={value} href={inboxUrl(value, 1, invalid ? "" : search)}
