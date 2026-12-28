@@ -24,38 +24,38 @@ export function DayDetails({ car, day, dismiss }: { car: FleetCar; day: DailySta
   return (
     <dialog ref={ref} aria-labelledby={editing ? "editor-title" : "day-title"} onClose={dismiss}
       onCancel={event => { if (saving) event.preventDefault(); }}
-      className={"fixed inset-0 m-auto max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 text-sm text-[#102e26] shadow-xl backdrop:bg-[#09211b]/55 sm:p-6 " +
+      className={"fixed inset-0 m-auto max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 text-sm text-[#202d46] shadow-xl backdrop:bg-[#111b31]/55 sm:p-6 " +
         (editing ? "w-[min(94vw,660px)]" : "w-[min(94vw,490px)]")}>
       {editing ? <BookingEditor reference={editing} back={() => setEditing(null)} close={() => ref.current?.close()}
         saving={saving} onSaving={setSaving} /> : <>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="font-bold text-[#52695f]">{dayLabel(day.date)} · Sabah time</p>
+              <p className="font-bold text-[#60708a]">{dayLabel(day.date)} · Sabah time</p>
               <h2 id="day-title" className="mt-1 text-2xl font-extrabold tracking-tight [overflow-wrap:anywhere]">{car.brand} {car.model}</h2>
               <p className="mt-1 text-xs font-semibold">{car.year} · {car.id.toUpperCase()}{car.status !== "available" && " · Hidden"}</p>
             </div>
-            <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f4f7f5] hover:bg-[#e8f0eb]"
+            <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f5f7fc] hover:bg-[#eef3ff]"
               aria-label="Close details" onClick={() => ref.current?.close()}><X size={20} /></button>
           </div>
           {day.openings.length > 0 && (
-            <section className="mt-5 rounded-xl bg-[#f2f8e9] p-4">
+            <section className="mt-5 rounded-xl bg-[#eef3ff] p-4">
               <h3 className="font-extrabold">Free times</h3>
               <p className="mt-1 font-semibold tabular-nums">{day.openings.join(" · ")}</p>
-              <p className="mt-1 text-xs text-[#52695f]">Pickup and return must be within location opening hours.</p>
-              <Link href={bookingLink(car.id, day.date)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#102e26] px-4 font-bold text-white hover:bg-[#244b40]">
+              <p className="mt-1 text-xs text-[#60708a]">Pickup and return must be within location opening hours.</p>
+              <Link href={bookingLink(car.id, day.date)} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#202d46] px-4 font-bold text-white hover:bg-[#334463]">
                 <CalendarSearch size={16} /> Check exact times
               </Link>
             </section>
           )}
-          <ul className="mt-5 divide-y divide-[#dce5df] border-t border-[#dce5df]">
+          <ul className="mt-5 divide-y divide-[#e4eaf2] border-t border-[#e4eaf2]">
             {day.entries.map((item, index) => (
               <li key={item.reference ?? "block-" + index} className="py-4 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${kinds[item.kind].tone}`}>{kinds[item.kind].label}</span>
-                  <span className="text-xs font-bold text-[#52695f]">{item.source}</span>
+                  <span className="text-xs font-bold text-[#60708a]">{item.source}</span>
                 </div>
                 <h3 className="mt-2 font-extrabold [overflow-wrap:anywhere]">{item.label}</h3>
-                <p className="mt-1 text-xs font-medium leading-5 text-[#52695f]">{stamp(item.starts)} → {item.ends ? stamp(item.ends) : "Until returned"}</p>
+                <p className="mt-1 text-xs font-medium leading-5 text-[#60708a]">{stamp(item.starts)} → {item.ends ? stamp(item.ends) : "Until returned"}</p>
                 {item.kind === "pending" && <p className="mt-1 text-xs text-[#613c96]">This request does not reserve the car.</p>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <Link className="inline-flex min-h-9 items-center gap-1.5 font-bold hover:underline"
@@ -64,12 +64,12 @@ export function DayDetails({ car, day, dismiss }: { car: FleetCar; day: DailySta
                   </Link>
                   {item.reference && item.kind !== "pending" && (
                     <Link href={"/admin/payments?reference=" + encodeURIComponent(item.reference)}
-                      className="inline-flex min-h-10 items-center rounded-xl border border-[#cedccf] px-3 font-bold hover:bg-[#edf4ef]">
+                      className="inline-flex min-h-10 items-center rounded-xl border border-[#ced8e6] px-3 font-bold hover:bg-[#eef3ff]">
                       Payments
                     </Link>
                   )}
                   {item.reference && item.kind !== "returned" && item.kind !== "blocked" &&
-                    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#d3fa62] px-4 font-extrabold hover:bg-[#c4ed48]"
+                    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#465fe9] text-white px-4 font-extrabold hover:bg-[#354ccd]"
                       onClick={() => setEditing(item.reference)}>
                       {item.kind === "active" || item.kind === "overdue" ?
                         <><CalendarPlus aria-hidden="true" size={16} /> Extend rental</> : <><Pencil aria-hidden="true" size={16} /> Edit booking</>}

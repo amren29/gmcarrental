@@ -29,16 +29,16 @@ export default async function CleanupPage({ searchParams }: { searchParams: Prom
   const success = notice === "deleted";
 
   return (
-    <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
+    <div className="staff-workspace">
       <StaffHeader active="cleanup" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Delete data</h1>
-          <span className="flex items-center gap-2 text-sm font-bold text-[#446458]">
+          <span className="flex items-center gap-2 text-sm font-bold text-[#415069]">
             <ShieldCheck size={18} aria-hidden="true" /> Super Admin only
           </span>
         </div>
-        <p className="mt-3 mb-6 max-w-3xl text-sm leading-6 text-[#52695f] sm:text-base">
+        <p className="mt-3 mb-6 max-w-3xl text-sm leading-6 text-[#60708a] sm:text-base">
           Test and real records appear together. Select only the records you want to remove.
           Your Super Admin account, bank details and payment QR will stay in place.
         </p>
@@ -55,10 +55,10 @@ export default async function CleanupPage({ searchParams }: { searchParams: Prom
             </a>
           </div>
         ) : data.items.length ? <CleanupForm key={data.version + notice} data={data} /> : (
-          <div className="rounded-2xl border border-[#dce5df] bg-white px-5 py-12 text-center">
+          <div className="rounded-2xl border border-[#e4eaf2] bg-white px-5 py-12 text-center">
             <CheckCircle2 size={32} className="mx-auto mb-3 text-emerald-800" />
             <h2 className="text-xl font-extrabold">No records left to delete</h2>
-            <p className="mt-2 text-sm text-[#52695f]">You can now add cars in Fleet and create accounts in Users.</p>
+            <p className="mt-2 text-sm text-[#60708a]">You can now add cars in Fleet and create accounts in Users.</p>
           </div>
         )}
       </main>

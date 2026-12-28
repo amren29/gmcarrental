@@ -39,7 +39,7 @@ export async function login(form: FormData) {
   } catch {
     error = "offline";
   }
-  redirect(error ? `/admin/login?error=${error}` : "/admin/bookings");
+  redirect(error ? `/admin/login?error=${error}` : "/admin/dashboard");
 }
 
 export async function logout() {

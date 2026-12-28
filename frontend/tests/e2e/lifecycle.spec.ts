@@ -1,6 +1,6 @@
 import { fillTrip, reviewRequest, showTrip } from "./customer-request";
 import { confirmationDraft, draftPath } from "./whatsapp";
-import { signIn } from "./staff-login";
+import { openStaffPage, signIn } from "./staff-login";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
 import { dayLabel } from "../../src/lib/format-trip";
@@ -128,9 +128,11 @@ test("staff schedule, handovers, customer status and availability agree across a
   await refreshStatus(page, "Confirmed");
   await available(false);
 
-  const schedule = staff.getByRole("link", { name: "Schedule", exact: true });
-  await schedule.tap();
-  await expect(staff).toHaveURL(/\/admin\/dashboard/);
+  async function openSchedule() {
+    await openStaffPage(staff, "Schedule");
+    await expect(staff).toHaveURL("/admin/dashboard/schedule");
+  }
+  await openSchedule();
   const events = staff.getByRole("link").filter({ hasText: reference });
   await expect(events).toHaveCount(2);
   await expect(events.first()).toContainText("Pick-up");
@@ -182,7 +184,7 @@ test("staff schedule, handovers, customer status and availability agree across a
   await expect(page.getByRole("article").filter({ hasText: reference })).toContainText(dayLabel(extension.returnDate));
   await checkFleet(fleet, tripQuery({ ...extension, pickupDate: trip.returnDate }), "Toyota Hilux", false);
 
-  await schedule.tap();
+  await openSchedule();
   await expect(events).toHaveCount(1);
   await expect(events).toContainText("Return");
   await events.tap();
@@ -201,8 +203,7 @@ test("staff schedule, handovers, customer status and availability agree across a
   await fitsViewport(staff);
   await refreshStatus(page, "Returned");
   await available(true);
-  await schedule.tap();
-  await expect(staff).toHaveURL(/\/admin\/dashboard/);
+  await openSchedule();
   await expect(staff.getByRole("heading", { name: /Next seven days/ })).toBeVisible();
   await expect(events).toHaveCount(0);
   await fitsViewport(staff);

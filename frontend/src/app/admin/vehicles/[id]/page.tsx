@@ -22,14 +22,14 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
 
   return (
     <SettingsProvider settings={settings}>
-      <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
+      <div className="staff-workspace">
         <StaffHeader active="fleet" />
         <main className="mx-auto max-w-6xl px-4 pt-6 pb-12 sm:px-8 sm:pt-9">
           <Link href="/admin/vehicles" className="inline-flex min-h-10 items-center gap-2 text-sm font-bold hover:underline">
             <ArrowLeft size={16} /> Back to fleet
           </Link>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{adding ? "Add car" : "Edit car"}</h1>
-          <p className="mt-2 mb-7 text-sm text-[#52695f]">
+          <p className="mt-2 mb-7 text-sm text-[#60708a]">
             {adding ? "Each listing represents one car with its own rental calendar." : "Changes apply to new searches. Existing rental requests keep their original estimates."}
           </p>
           {!adding && !car ? <p role="alert">Couldn’t load this car. Refresh the page to try again.</p> :

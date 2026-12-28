@@ -23,7 +23,7 @@ const messages = new Map([
   ["offline", "The update could not be verified. Check the list before trying again."],
 ]);
 
-const field = "block mt-2 h-12 w-full min-w-0 max-w-full rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
+const field = "block mt-2 h-12 w-full min-w-0 max-w-full rounded-xl border border-[#ced8e6] bg-white px-3 text-base font-medium";
 
 function localDate(value: string) {
   const [date, time] = value.split("T");
@@ -44,12 +44,12 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
   const now = new Date(serverTime.getTime() + 8 * 3_600_000).toISOString().slice(0, 16);
 
   return (
-    <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
+    <div className="staff-workspace">
       <StaffHeader active="fleet" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Fleet</h1>
-          <Link href="/admin/vehicles/new" className="flex min-h-12 items-center gap-2 rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">
+          <Link href="/admin/vehicles/new" className="flex min-h-12 items-center gap-2 rounded-xl bg-[#465fe9] text-white px-5 text-sm font-bold hover:bg-[#354ccd]">
             <Plus size={18} aria-hidden="true" /> Add car
           </Link>
         </div>
@@ -57,7 +57,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
           <a href="#maintenance" className="flex min-h-11 items-center gap-2 hover:underline">
             <CalendarOff size={17} aria-hidden="true" /> Manage blocks
           </a>
-          <Link href="/admin/dashboard" className="flex min-h-11 items-center gap-2 hover:underline">
+          <Link href="/admin/dashboard/schedule" className="flex min-h-11 items-center gap-2 hover:underline">
             <CalendarDays size={17} aria-hidden="true" /> View schedule
           </Link>
         </div>
@@ -69,11 +69,11 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
         ) : (
           <p role="alert" className="mb-8 rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load the fleet. Refresh this page to try again.</p>
         )}
-        <p id="maintenance" className="mb-5 max-w-2xl scroll-mt-5 text-sm leading-6 text-[#52695f]">
+        <p id="maintenance" className="mb-5 max-w-2xl scroll-mt-5 text-sm leading-6 text-[#60708a]">
           Block a car for servicing or an offline booking. All times are local to Sabah.
         </p>
         <div className="grid items-start gap-7 lg:grid-cols-[2fr_3fr]">
-          <form action={updateBlock} className="min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6">
+          <form action={updateBlock} className="min-w-0 rounded-2xl border border-[#e4eaf2] bg-white p-5 sm:p-6">
             <h2 className="text-xl font-extrabold tracking-tight">Block a vehicle</h2>
             <input type="hidden" name="action" value="block" />
             <fieldset disabled={!blocks || !cars?.length} className="mt-5 grid min-w-0 gap-4 text-sm font-semibold disabled:opacity-60">
@@ -92,7 +92,7 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
               <label className="min-w-0">Reason
                 <input className={field} name="reason" placeholder="Service or offline booking" required maxLength={160} />
               </label>
-              <button className="mt-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-4 font-bold hover:bg-[#c4ed48]">
+              <button className="mt-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#465fe9] text-white px-4 font-bold hover:bg-[#354ccd]">
                 <CalendarOff size={17} /> Block vehicle
               </button>
             </fieldset>
@@ -100,30 +100,30 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
           <section className="min-w-0">
             <h2 className="mb-4 text-xl font-extrabold tracking-tight">Current and upcoming blocks</h2>
             {!blocks ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load vehicle blocks. Refresh this page to try again.</p>
-              : !blocks.length ? <p className="rounded-2xl border border-[#dce5df] bg-white p-6 text-sm text-[#52695f]">No active or upcoming blocks. Confirmed rentals appear on the schedule.</p>
+              : !blocks.length ? <p className="rounded-2xl border border-[#e4eaf2] bg-white p-6 text-sm text-[#60708a]">No active or upcoming blocks. Confirmed rentals appear on the schedule.</p>
               : blocks.map(block => {
                 const car = cars?.find(vehicle => vehicle.id === block.vehicleId);
                 return (
-                  <article key={block.id} className="mb-4 rounded-2xl border border-[#dce5df] bg-white p-5 text-sm sm:p-6">
+                  <article key={block.id} className="mb-4 rounded-2xl border border-[#e4eaf2] bg-white p-5 text-sm sm:p-6">
                     <div className="flex flex-wrap items-center gap-3">
                       {car && <div className="w-20"><VehiclePhoto vehicle={car} /></div>}
                       <h3 className="text-base font-extrabold">{car && car.brand + " " + car.model + " · "}{block.vehicleId.toUpperCase()}</h3>
-                      <span className={`rounded-full px-3 py-1 text-xs font-bold sm:ml-auto ${block.ongoing ? "bg-amber-100 text-amber-950" : "bg-[#edf2ee]"}`}>
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold sm:ml-auto ${block.ongoing ? "bg-amber-100 text-amber-950" : "bg-[#eef3ff]"}`}>
                         {block.ongoing ? "In progress" : "Upcoming"}
                       </span>
                     </div>
                     <p className="mt-4 font-bold [overflow-wrap:anywhere]">{block.reason}</p>
                     <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <div><dt className="text-xs text-[#52695f]">Start</dt><dd>{localDate(block.starts)}</dd></div>
-                      <div><dt className="text-xs text-[#52695f]">End</dt><dd>{localDate(block.ends)}</dd></div>
+                      <div><dt className="text-xs text-[#60708a]">Start</dt><dd>{localDate(block.starts)}</dd></div>
+                      <div><dt className="text-xs text-[#60708a]">End</dt><dd>{localDate(block.ends)}</dd></div>
                     </dl>
-                    <details className="mt-4 border-t border-[#e5ece7] pt-1">
+                    <details className="mt-4 border-t border-[#e4eaf2] pt-1">
                       <summary className="cursor-pointer py-3 font-semibold">Release block</summary>
                       <form action={updateBlock}>
                         <input type="hidden" name="action" value="release" />
                         <input type="hidden" name="id" value={block.id} />
-                        <p className="mb-3 text-[#52695f]">Release these dates for new rental requests?</p>
-                        <button className="min-h-11 rounded-xl bg-[#102e26] px-5 font-semibold text-white hover:bg-[#244b40]">Confirm release</button>
+                        <p className="mb-3 text-[#60708a]">Release these dates for new rental requests?</p>
+                        <button className="min-h-11 rounded-xl bg-[#202d46] px-5 font-semibold text-white hover:bg-[#334463]">Confirm release</button>
                       </form>
                     </details>
                   </article>

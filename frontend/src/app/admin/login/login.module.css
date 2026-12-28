@@ -1,0 +1,129 @@
+.page {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: 54% 46%;
+  color: #202d46;
+  background: #fff;
+  font-family: 'Manrope Variable', sans-serif;
+}
+
+.page :focus-visible {
+  outline-color: #465fe9;
+}
+
+.brand {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  padding: clamp(2rem, 4vw, 4.5rem);
+  background: radial-gradient(ellipse at 8% 96%, #d9f5ef, transparent 48%),
+    linear-gradient(145deg, #f5f7fc, #e7eeff 67%, #eef3ff);
+}
+
+.logo svg {
+  color: #465fe9;
+}
+
+.art {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 660px);
+  aspect-ratio: 660 / 470;
+  margin: 2rem 0;
+}
+
+.route {
+  width: 100%;
+  height: 100%;
+}
+
+.car {
+  position: absolute;
+  inset: auto 0 8%;
+  margin: auto;
+  width: 96%;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: #486074;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.field {
+  position: relative;
+  margin: .5rem 0 1.5rem;
+}
+
+.field svg {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #687991;
+  pointer-events: none;
+}
+
+.field input {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  padding: .7rem 1rem .7rem 2.9rem;
+  border: 1px solid #cbd4e4;
+  border-radius: .75rem;
+  font-size: 1rem;
+}
+
+.field input:focus {
+  outline: 2px solid #465fe9;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 4px #eef3ff;
+}
+
+.field:focus-within svg {
+  color: #465fe9;
+}
+
+@media (max-width: 880px) {
+  .page {
+    grid-template-columns: 100%;
+    grid-template-rows: auto 1fr;
+  }
+
+  .brand {
+    grid-template-rows: auto auto;
+    grid-template-columns: 1fr auto;
+    padding: 1.5rem clamp(1.5rem, 7vw, 4rem);
+  }
+
+  .art {
+    width: clamp(100px, 32vw, 180px);
+    grid-area: 1 / 2 / 3 / 3;
+    margin: 0;
+  }
+
+  .route {
+    display: none;
+  }
+
+  .car {
+    bottom: 12%;
+    width: 100%;
+  }
+
+  .location {
+    align-self: start;
+    font-size: .75rem;
+  }
+}
+
+@media (max-width: 355px) {
+  .art {
+    display: none;
+  }
+}

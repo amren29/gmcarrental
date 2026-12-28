@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { signIn } from "./staff-login";
+import { signIn, submitLogin } from "./staff-login";
 
 const users = "/admin/users";
 const login = /\/admin\/login(?:\?|$)/;
@@ -18,7 +18,7 @@ async function expectSignedOut(page: Page) {
 }
 
 async function expectRejected(page: Page, username: string, value: string) {
-  await signIn(page, username, value);
+  await submitLogin(page, username, value);
   await expect(page).toHaveURL(/\/admin\/login\?error=invalid/);
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
 }

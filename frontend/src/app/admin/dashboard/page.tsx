@@ -1,89 +1,141 @@
 import Link from "next/link";
-import { ArrowRight, RefreshCw } from "lucide-react";
-import { dayLabel } from "@/lib/format-trip";
-import { getSchedule, type ScheduleEvent } from "@/lib/server/schedule";
+import {
+  ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarCheck2, CalendarDays, CalendarSync,
+  CarFront, CheckCheck, ChevronRight, Clock3, Inbox, Plus, RefreshCw,
+} from "lucide-react";
+import { dayLabel, timeLabel } from "@/lib/format-trip";
+import { formatCurrency } from "@/lib/utils";
 import { requireStaff } from "@/lib/server/staff";
+import { getSchedule, type ScheduleEvent } from "@/lib/server/schedule";
+import { getOverview, type Overview } from "@/lib/server/overview";
 import { StaffHeader } from "../bookings/staff-header";
+import { Collections } from "./collections";
+import "./dashboard.css";
 
-export const metadata = {
-  title: "Rental schedule",
-  robots: { index: false, follow: false },
-};
+export const metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
-function EventList({ title, events, empty }: { title: string; events: ScheduleEvent[]; empty: string }) {
-  return (
-    <section className="mt-8">
-      <h2 className="mb-3 text-xl font-bold tracking-tight">{title} · {events.length}</h2>
-      {!events.length ? (
-        <p className="rounded-2xl border border-[#dce5df] bg-white p-5 text-sm text-[#52695f]">{empty}</p>
-      ) : (
-        <ul className="divide-y divide-[#dce5df] overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
-          {events.map(event => (
-            <li key={event.reference + event.kind}>
-              <Link
-                href={`/admin/bookings?reference=${event.reference}`}
-                className="grid gap-3 p-5 text-sm hover:bg-[#f7faee] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${event.overdue
-                    ? "bg-red-100 text-red-900" : event.kind === "Pick-up" ? "bg-[#d3fa62]" : "bg-sky-100 text-sky-900"}`}>
-                    {event.kind}
-                  </span>
-                  <time className="font-semibold tabular-nums" dateTime={event.at + ":00+08:00"}>
-                    {dayLabel(event.at.slice(0, 10))} · {event.at.slice(11)}
-                  </time>
-                </div>
-                <div className="[overflow-wrap:anywhere]">
-                  <p className="font-bold">{event.vehicle}</p>
-                  <p className="mt-1 text-[#52695f]">{event.name}</p>
-                </div>
-                <p>{event.location}</p>
-                <div className="flex items-center justify-between gap-2 font-mono font-semibold md:justify-end">
-                  <span>{event.reference}</span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
+const metrics = [
+  { key: "pending", label: "Pending requests", tone: "blue", Icon: Inbox },
+  { key: "changes", label: "Change requests", tone: "amber", Icon: CalendarSync },
+  { key: "confirmed", label: "Confirmed bookings", tone: "mint", Icon: CalendarCheck2 },
+  { key: "active", label: "On rent", tone: "violet", Icon: CarFront },
+] as const;
+
+function FleetStatus({ fleet }: { fleet: Overview["fleet"] }) {
+  const sections = [
+    { label: "Available", count: fleet.available, color: "#465fe9" },
+    { label: "On rent", count: fleet.rented, color: "#21c4ab" },
+    { label: "Unavailable", count: fleet.unavailable, color: "#ffb75e" },
+  ];
+  const circumference = 2 * Math.PI * 69;
+  return <section className="dash-panel dash-fleet">
+    <div className="dash-title">
+      <h2>Fleet status</h2>
+      <Link href="/admin/vehicles" aria-label="View fleet"><ArrowUpRight size={19} /></Link>
+    </div>
+    <div className="dash-fleet-body">
+      <div className="dash-ring">
+        <svg viewBox="0 0 160 160" fill="none" aria-hidden="true" strokeWidth="17">
+          <circle cx="80" cy="80" r="69" stroke="#eff3fb" />
+          {sections.map(({ label, count, color }, i) => {
+            if (!count) return null;
+            const length = circumference * count / fleet.total;
+            const offset = sections.slice(0, i).reduce((sum, s) => sum + s.count, 0) / fleet.total * circumference;
+            const gap = count === fleet.total ? 0 : Math.min(5, length * .18);
+            return <circle key={label} cx="80" cy="80" r="69" stroke={color} transform="rotate(-90 80 80)"
+              strokeDasharray={[length - gap, circumference].join(" ")} strokeDashoffset={-offset - gap / 2} />;
+          })}
+        </svg>
+        <div><strong>{fleet.total}</strong><span>Total cars</span></div>
+      </div>
+      <dl>
+        {sections.map(s => <div key={s.label}><dt><i style={{ background: s.color }} />{s.label}</dt><dd>{s.count}</dd></div>)}
+      </dl>
+    </div>
+  </section>;
 }
 
-export default async function AdminDashboardPage() {
-  await requireStaff();
-  const schedule = await getSchedule().catch(() => null);
-  return (
-    <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
-      <StaffHeader active="schedule" />
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Rental schedule</h1>
-          <form action="/admin/dashboard" method="get">
-            <button className="flex min-h-11 items-center gap-2 text-sm font-semibold hover:underline">
-              <RefreshCw size={15} aria-hidden="true" /> Refresh
-            </button>
-          </form>
-        </div>
-        {!schedule ? (
-          <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-900">Couldn’t load the schedule. Please refresh.</p>
-        ) : (
-          <>
-            <p className="mt-2 text-sm text-[#52695f]">{dayLabel(schedule.today)} · Sabah time. Open a booking to record the handover.</p>
-            <Link href="/admin/bookings?status=pending" className="mt-6 flex items-center justify-between gap-4 rounded-2xl bg-[#102e26] p-5 text-white hover:bg-[#244b40]">
-              <span className="font-semibold">
-                <span className="mr-2 text-xl font-bold text-[#d3fa62]">{schedule.pending}</span>
-                {schedule.pending === 1 ? "request awaiting review" : "requests awaiting review"}
-              </span>
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
-            {schedule.overdue.length > 0 && <EventList title="Overdue" events={schedule.overdue} empty="" />}
-            <EventList title="Later today" events={schedule.remaining} empty="No more pick-ups or returns scheduled today." />
-            <EventList title="Next seven days" events={schedule.upcoming} empty="No pick-ups or returns scheduled for the next seven days." />
-          </>
-        )}
-      </main>
+function RecentBookings({ recent }: { recent: Overview["recent"] }) {
+  return <section className="dash-panel dash-recent">
+    <div className="dash-title"><h2>Recent bookings</h2>
+      <Link href="/admin/bookings">View all <ArrowRight size={15} /></Link>
     </div>
-  );
+    {!recent.length ? <div className="dash-empty"><Inbox /><p>No bookings yet</p>
+      <Link href="/admin/calendar/new">Create a booking</Link></div> :
+      <div className="dash-rows">
+        <div aria-hidden="true"><span>Customer</span><span>Car</span><span>Status</span><span>Rental</span></div>
+        {recent.map(item => <Link key={item.reference} href={"/admin/bookings?reference=" + item.reference} prefetch={false}>
+          <span><strong>{item.name}</strong><small>{item.reference}</small></span>
+          <span>{item.vehicleName}</span>
+          <span><b data-status={item.status}>{item.status === "active" ? "On rent" : item.status}</b></span>
+          <span>{formatCurrency(item.total)}</span>
+        </Link>)}
+      </div>}
+  </section>;
+}
+
+function Handovers({ events, today }: { events: ScheduleEvent[] | null; today: string }) {
+  return <section className="dash-panel">
+    <div className="dash-title">
+      <h2>Handovers</h2>
+      <Link href="/admin/dashboard/schedule">Schedule <ArrowRight size={15} /></Link>
+    </div>
+    {events?.length ? <ul className="dash-events">
+      {events.slice(0, 4).map(event => {
+        const pickup = event.kind === "Pick-up";
+        const Icon = event.overdue ? Clock3 : pickup ? ArrowUpRight : ArrowDownLeft;
+        return <li key={event.reference + event.kind}>
+          <Link href={"/admin/bookings?reference=" + event.reference} prefetch={false}>
+            <i className={event.overdue ? "late" : pickup ? "out" : "in"}><Icon size={17} /></i>
+            <div><strong>{event.kind} · {event.vehicle}</strong>
+              <small>{event.overdue && <b>Overdue · </b>}{event.at.startsWith(today) ? "Today" : dayLabel(event.at.slice(0, 10)).slice(0, -5)} · {timeLabel(event.at.slice(11))}</small>
+              <small>{event.location}</small>
+            </div>
+            <ChevronRight size={16} />
+          </Link>
+        </li>;
+      })}
+    </ul> : <div className="dash-empty"><CheckCheck /><p>{events ? "No handovers in the next seven days" : "Schedule unavailable"}</p>
+      <Link href="/admin/calendar">Open calendar</Link></div>}
+  </section>;
+}
+
+export default async function Dashboard() {
+  await requireStaff();
+  const now = new Date();
+  const [data, schedule] = await Promise.all([
+    getOverview(now).catch(() => null), getSchedule(now).catch(() => null),
+  ]);
+  const events = schedule ? [...schedule.overdue, ...schedule.remaining, ...schedule.upcoming] : null;
+  const date = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kuching" });
+  return <div className="staff-workspace">
+    <StaffHeader active="dashboard" />
+    <main className="gm-overview">
+      <div className="dash-heading">
+        <div><h1>Dashboard</h1><p>{date} · Sabah time</p></div>
+        <div>
+          <form method="get" action="/admin/dashboard">
+            <button type="submit" title="Refresh dashboard" aria-label="Refresh dashboard"><RefreshCw size={17} /></button>
+          </form>
+          <Link href="/admin/calendar"><CalendarDays size={17} /> Calendar</Link>
+          <Link href="/admin/calendar/new"><Plus size={18} strokeWidth={2.3} /> Add booking</Link>
+        </div>
+      </div>
+      {data ? <>
+        <div className="dash-metrics">
+          {metrics.map(({ key, label, tone, Icon }) => <Link key={key} href={"/admin/bookings?status=" + key}
+            className={tone} prefetch={false}>
+            <div><span>{label}</span><strong>{data[key]}</strong></div>
+            <i><Icon size={26} strokeWidth={1.9} /></i>
+          </Link>)}
+        </div>
+        <div className="dash-grid">
+          <Collections days={data.collections} />
+          <FleetStatus fleet={data.fleet} />
+          <RecentBookings recent={data.recent} />
+          <Handovers events={events} today={data.today} />
+        </div>
+      </> : <p role="alert" className="dash-panel">Couldn’t load the dashboard. Try refreshing or <Link className="underline" href="/admin/bookings">open rental requests</Link>.</p>}
+    </main>
+  </div>;
 }

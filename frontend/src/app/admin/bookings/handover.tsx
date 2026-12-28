@@ -28,19 +28,19 @@ const km = (value: number) => value.toLocaleString("en-GB") + " km";
 export function HandoverHistory({ item }: { item: StaffRequest }) {
   if (!item.pickup) return null;
   return (
-    <div className="mt-4 rounded-xl border border-[#dce5df] p-4">
+    <div className="mt-4 rounded-xl border border-[#e4eaf2] p-4">
       <div className="grid gap-4 sm:grid-cols-2">
         {[item.pickup, item.dropoff].map((record, index) => record && (
           <section key={index}>
             <h3 className="font-bold">{index === 0 ? "Picked up" : "Returned"}</h3>
-            <time dateTime={record.at} className="text-[#52695f]">{localTime.format(new Date(record.at))}</time>
+            <time dateTime={record.at} className="text-[#60708a]">{localTime.format(new Date(record.at))}</time>
             <p className="mt-1 tabular-nums">{km(record.odometer)} · {record.fuel}% fuel</p>
-            {record.notes && <p className="mt-1 whitespace-pre-wrap text-[#52695f]">{record.notes}</p>}
+            {record.notes && <p className="mt-1 whitespace-pre-wrap text-[#60708a]">{record.notes}</p>}
           </section>
         ))}
       </div>
       {item.dropoff && (
-        <p className="mt-3 border-t border-[#dce5df] pt-3 font-semibold">
+        <p className="mt-3 border-t border-[#e4eaf2] pt-3 font-semibold">
           Distance travelled · {km(item.dropoff.odometer - item.pickup.odometer)}
         </p>
       )}
@@ -48,15 +48,15 @@ export function HandoverHistory({ item }: { item: StaffRequest }) {
   );
 }
 
-const field = "mt-1 block min-h-11 w-full rounded-xl border border-[#becdc6] bg-white px-3 py-2 text-base font-medium";
+const field = "mt-1 block min-h-11 w-full rounded-xl border border-[#ced8e6] bg-white px-3 py-2 text-base font-medium";
 
 export function HandoverForm({ item, context, early }: {
   item: StaffRequest; context: BookingContext; early: boolean;
 }) {
   const pickup = item.status === "confirmed";
   return (
-    <details className="group mt-4 rounded-xl bg-[#f4f7f5]">
-      <summary className="cursor-pointer rounded-xl bg-[#d3fa62] px-4 py-3 font-bold hover:bg-[#c4ed48] group-open:rounded-b-none">
+    <details className="group mt-4 rounded-xl bg-[#f5f7fc]">
+      <summary className="cursor-pointer rounded-xl bg-[#465fe9] text-white px-4 py-3 font-bold hover:bg-[#354ccd] group-open:rounded-b-none">
         {pickup ? "Check out" : "Check in"}
       </summary>
       <form action={saveHandover} className="space-y-4 p-4" aria-label={`Handover for ${item.reference}`}>
@@ -66,7 +66,7 @@ export function HandoverForm({ item, context, early }: {
           <div className="rounded-xl bg-amber-100 p-3 text-amber-950">
             <p>This handover is before the scheduled pick-up time. Recording it marks the car as out now.</p>
             <label className="mt-3 flex items-start gap-2 font-bold">
-              <input type="checkbox" name="early" value="yes" required className="size-5 shrink-0 accent-[#102e26]" />
+              <input type="checkbox" name="early" value="yes" required className="size-5 shrink-0 accent-[#465fe9]" />
               I confirm this early pick-up
             </label>
           </div>
@@ -87,8 +87,8 @@ export function HandoverForm({ item, context, early }: {
           <textarea name="notes" maxLength={1000} rows={2} placeholder="Optional. Note any damage or missing items." className={field} />
         </label>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[#52695f]">The handover time is recorded when you save.</p>
-          <button className="min-h-11 w-full rounded-xl bg-[#102e26] px-5 font-bold text-white hover:bg-[#244b40] sm:w-auto">
+          <p className="text-[#60708a]">The handover time is recorded when you save.</p>
+          <button className="min-h-11 w-full rounded-xl bg-[#202d46] px-5 font-bold text-white hover:bg-[#334463] sm:w-auto">
             {pickup ? "Record pick-up" : "Record return"}
           </button>
         </div>

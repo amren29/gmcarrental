@@ -22,7 +22,7 @@ const description: Record<PaymentKind, string> = {
   release: "Refundable security money returned to the customer.",
 };
 
-const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium disabled:bg-[#f4f7f5]";
+const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#ced8e6] bg-white px-3 text-base font-medium disabled:bg-[#f5f7fc]";
 const types = Object.keys(paymentKinds) as PaymentKind[];
 const uncertain = "We couldn’t verify this entry. Retry the same entry or refresh the history before recording anything else.";
 
@@ -103,13 +103,13 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
   }
 
   return (
-    <section aria-labelledby="entry-heading" className="min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 text-sm sm:p-6">
+    <section aria-labelledby="entry-heading" className="min-w-0 rounded-2xl border border-[#e4eaf2] bg-white p-5 text-sm sm:p-6">
       <h2 id="entry-heading" className="text-xl font-extrabold tracking-tight">Record a transaction</h2>
       {allowed.length === 0 ? (
-        <p className="mt-3 text-[#52695f]">There is no outstanding balance or money to return for this booking.</p>
+        <p className="mt-3 text-[#60708a]">There is no outstanding balance or money to return for this booking.</p>
       ) : (
         <form onSubmit={submit} method="post" autoComplete="off">
-          <p className="mt-1 leading-relaxed text-[#52695f]">Log money already received or returned. This form never moves funds.</p>
+          <p className="mt-1 leading-relaxed text-[#60708a]">Log money already received or returned. This form never moves funds.</p>
           <fieldset disabled={phase !== "idle"} className="mt-5 grid min-w-0 gap-4 font-bold">
             <div>
               <label>Payment type
@@ -118,7 +118,7 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
                   {allowed.map(value => <option key={value} value={value}>{paymentKinds[value]}</option>)}
                 </select>
               </label>
-              <p id="kind-description" className="mt-2 text-xs leading-5 font-medium text-[#52695f]">{description[kind]}</p>
+              <p id="kind-description" className="mt-2 text-xs leading-5 font-medium text-[#60708a]">{description[kind]}</p>
             </div>
             <div>
               <label>Amount (RM)
@@ -127,7 +127,7 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
                   onChange={event => { changed(); setAmount(event.target.value); }} />
               </label>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 text-xs">
-                <p id="amount-limit" className={exceeds ? "text-red-800" : "font-medium text-[#52695f]"}>Maximum {formatSen(limit)}</p>
+                <p id="amount-limit" className={exceeds ? "text-red-800" : "font-medium text-[#60708a]"}>Maximum {formatSen(limit)}</p>
                 <button type="button" className="min-h-9 font-extrabold underline underline-offset-2"
                   onClick={() => { changed(); setAmount((suggested / 100).toFixed(2)); }}>
                   {suggested === limit ? "Use full amount" : "Use " + formatSen(suggested) + " due"}
@@ -151,12 +151,12 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
                   aria-describedby="note-help" value={note} maxLength={250} placeholder="Optional receipt reference"
                   onChange={event => { changed(); setNote(event.target.value); }} />
               </label>
-              <p id="note-help" className="mt-1.5 text-xs leading-5 font-medium text-[#52695f]">Never enter card details, PINs or banking passwords.</p>
+              <p id="note-help" className="mt-1.5 text-xs leading-5 font-medium text-[#60708a]">Never enter card details, PINs or banking passwords.</p>
             </div>
           </fieldset>
           {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 font-semibold text-red-900">{error}</p>}
           {phase !== "stale" && (
-            <button type="submit" disabled={phase === "saving"} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-4 font-extrabold hover:bg-[#c4ed48]">
+            <button type="submit" disabled={phase === "saving"} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#465fe9] text-white px-4 font-extrabold hover:bg-[#354ccd]">
               {outgoing ? <RotateCcw size={17} aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}
               {phase === "saving" ? "Recording…" : phase === "retry" ? "Retry same entry" : outgoing ? "Record refund" : "Record payment"}
             </button>
@@ -166,7 +166,7 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
       {(phase === "retry" || phase === "stale") && (
         <form action="/admin/payments" method="get" className="mt-3">
           <input type="hidden" name="reference" value={reference} />
-          <button className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#becdc6] font-bold hover:bg-[#f4f7f5]">
+          <button className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#ced8e6] font-bold hover:bg-[#f5f7fc]">
             <RefreshCw size={15} /> Refresh payments
           </button>
         </form>

@@ -31,14 +31,14 @@ function RecordDetails({ item }: { item: CleanupItem }) {
   return (
     <span className="min-w-0 text-sm leading-5 wrap-anywhere">
       <span className="block font-extrabold">{item.title}</span>
-      <span className="mt-1 block text-[#52695f]">{item.detail}</span>
+      <span className="mt-1 block text-[#60708a]">{item.detail}</span>
       {extra && <span className="mt-1 block font-semibold text-amber-900">{extra}</span>}
     </span>
   );
 }
 
-const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed disabled:bg-[#e6eee9] disabled:text-[#5d746a]";
-const panel = "min-w-0 overflow-hidden rounded-2xl border border-[#dce5df] bg-white";
+const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed disabled:bg-[#e4eaf2] disabled:text-[#60708a]";
+const panel = "min-w-0 overflow-hidden rounded-2xl border border-[#e4eaf2] bg-white";
 
 function Confirm({ cancel }: { cancel: () => void }) {
   const { pending } = useFormStatus();
@@ -48,7 +48,7 @@ function Confirm({ cancel }: { cancel: () => void }) {
       <label className="block text-sm font-bold">Type DELETE to confirm
         <input required name="confirmation" pattern="DELETE" autoComplete="off" spellCheck={false}
           value={value} disabled={pending} onChange={e => setValue(e.target.value)}
-          className="mt-2 block h-12 w-full rounded-xl border border-[#b7c9bf] px-3 text-base tracking-widest" />
+          className="mt-2 block h-12 w-full rounded-xl border border-[#ced8e6] px-3 text-base tracking-widest" />
       </label>
       <div className="mt-4 flex flex-wrap gap-3">
         <button className={button + " flex-1 bg-red-800 text-white hover:bg-red-900"}
@@ -56,7 +56,7 @@ function Confirm({ cancel }: { cancel: () => void }) {
           <Trash2 size={17} aria-hidden="true" /> {pending ? "Deleting…" : "Delete permanently"}
         </button>
         <button type="button" onClick={cancel} disabled={pending}
-          className={button + " border border-[#dce5df] hover:bg-[#f4f7f5]"}>Cancel</button>
+          className={button + " border border-[#e4eaf2] hover:bg-[#f5f7fc]"}>Cancel</button>
       </div>
     </div>
   );
@@ -80,9 +80,9 @@ function Review({ selected, version, cancel }: { selected: CleanupItem[]; versio
       {groups.map(({ kind, label }) => {
         const rows = selected.filter(item => item.kind === kind);
         return rows.length > 0 && (
-          <section key={kind} className="border-b border-[#dce5df] px-4 py-4 sm:px-6">
+          <section key={kind} className="border-b border-[#e4eaf2] px-4 py-4 sm:px-6">
             <h3 className="font-extrabold">{label} ({rows.length})</h3>
-            <ul className="mt-2 max-h-72 divide-y divide-[#e7ede9] overflow-y-auto">
+            <ul className="mt-2 max-h-72 divide-y divide-[#e4eaf2] overflow-y-auto">
               {rows.map(item => (
                 <li key={item.key} className="py-2">
                   <input type="hidden" name="key" value={item.key} />
@@ -128,10 +128,10 @@ export function CleanupForm({ data }: { data: CleanupSnapshot }) {
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="grid min-w-0 gap-5">
         <div className="relative">
-          <Search size={18} className="absolute top-4 left-4 text-[#52695f]" aria-hidden="true" />
+          <Search size={18} className="absolute top-4 left-4 text-[#60708a]" aria-hidden="true" />
           <input type="search" value={query} aria-label="Search records"
             placeholder="Search by name, reference or car ID" onChange={event => { setQuery(event.target.value); setShown({}); }}
-            className="h-12 w-full min-w-0 rounded-xl border border-[#becdc6] bg-white pr-3 pl-11 text-base" />
+            className="h-12 w-full min-w-0 rounded-xl border border-[#ced8e6] bg-white pr-3 pl-11 text-base" />
         </div>
         {!visible.length && <p role="status" className={panel + " p-6"}>No matching records. Try a different search.</p>}
         {groups.map(({ kind, label, icon: Icon, help }) => {
@@ -141,30 +141,30 @@ export function CleanupForm({ data }: { data: CleanupSnapshot }) {
           const all = current.every(item => keys.has(item.key));
           return (
             <section className={panel} key={kind} aria-label={label}>
-              <div className="border-b border-[#dce5df] px-4 py-4 sm:px-5">
+              <div className="border-b border-[#e4eaf2] px-4 py-4 sm:px-5">
                 <div className="flex flex-wrap items-center justify-between gap-x-3">
                   <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
                     <Icon size={19} aria-hidden="true" /> {label} ({rows.length})
                   </h2>
                   <button type="button" onClick={() => toggle(current, !all)}
-                    className="min-h-11 text-sm font-extrabold text-[#146544] hover:underline">
+                    className="min-h-11 text-sm font-extrabold text-[#354ccd] hover:underline">
                     {all ? "Deselect" : "Select"} {current.length < rows.length ? "shown (" + current.length + ")" : filter ? "matches" : "all"}
                   </button>
                 </div>
-                <p className="text-sm leading-5 text-[#52695f]">{help}</p>
+                <p className="text-sm leading-5 text-[#60708a]">{help}</p>
               </div>
-              <div className="max-h-96 divide-y divide-[#e6eee9] overflow-y-auto">
+              <div className="max-h-96 divide-y divide-[#e4eaf2] overflow-y-auto">
                 {current.map(item => (
                   <label key={item.key} className={"flex cursor-pointer items-start gap-3 px-4 py-4 sm:px-5 " +
-                    (keys.has(item.key) ? "bg-[#eef6f0]" : "hover:bg-[#f7faf8]")}>
+                    (keys.has(item.key) ? "bg-[#eef3ff]" : "hover:bg-[#f5f7fc]")}>
                     <input type="checkbox" checked={keys.has(item.key)}
-                      className="mt-0.5 size-5 shrink-0 cursor-pointer accent-[#146544]"
+                      className="mt-0.5 size-5 shrink-0 cursor-pointer accent-[#465fe9]"
                       onChange={event => toggle([item], event.target.checked)} />
                     <RecordDetails item={item} />
                   </label>
                 ))}
                 {current.length < rows.length && (
-                  <button type="button" className="min-h-12 w-full text-sm font-bold text-[#146544] hover:bg-[#f4f7f5]"
+                  <button type="button" className="min-h-12 w-full text-sm font-bold text-[#354ccd] hover:bg-[#f5f7fc]"
                     onClick={() => setShown({ ...shown, [kind]: current.length + 100 })}>
                     Show more ({rows.length - current.length} remaining)
                   </button>
@@ -178,9 +178,9 @@ export function CleanupForm({ data }: { data: CleanupSnapshot }) {
         <div className="flex items-center justify-between gap-2">
           <h2 aria-live="polite" className="text-lg font-extrabold">{selected.length} selected</h2>
           <button type="button" disabled={!keys.size} onClick={() => setKeys(new Set())}
-            className="min-h-10 text-sm font-bold text-[#146544] hover:underline disabled:opacity-50">Clear selection</button>
+            className="min-h-10 text-sm font-bold text-[#354ccd] hover:underline disabled:opacity-50">Clear selection</button>
         </div>
-        <dl className="mt-2 mb-4 hidden divide-y divide-[#e6eee9] text-sm lg:block">
+        <dl className="mt-2 mb-4 hidden divide-y divide-[#e4eaf2] text-sm lg:block">
           {groups.map(group => (
             <div key={group.kind} className="flex justify-between py-3">
               <dt>{group.label}</dt><dd className="font-bold">{selected.filter(item => item.kind === group.kind).length}</dd>
@@ -193,7 +193,7 @@ export function CleanupForm({ data }: { data: CleanupSnapshot }) {
             : "A WhatsApp send is in progress. Deselect that booking or refresh in two minutes."}
         </p>}
         <button type="button" disabled={!keys.size || keys.size > 2000 || !!issue} onClick={() => changeStep(true)}
-          className={button + " w-full bg-[#102e26] text-white hover:bg-[#20493d]"}>
+          className={button + " w-full bg-[#202d46] text-white hover:bg-[#334463]"}>
           <Check size={18} aria-hidden="true" /> Review deletion
         </button>
       </aside>

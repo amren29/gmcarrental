@@ -26,7 +26,7 @@ function FleetRow({ car, blocked }: { car: FleetCar; blocked: boolean }) {
         </div>
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <h3 className="text-base font-extrabold tracking-tight">{name}</h3>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#52695f]">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#60708a]">
             <span>{car.year} · {car.id.toUpperCase()}</span>
             <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 capitalize ${tone}`}>
               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{status}
@@ -34,16 +34,16 @@ function FleetRow({ car, blocked }: { car: FleetCar; blocked: boolean }) {
           </div>
         </div>
       </div>
-      <dl className="col-span-2 col-start-1 row-start-2 grid grid-cols-3 gap-2 rounded-xl bg-[#f4f7f5] px-3 py-2 md:col-span-1 md:col-start-2 md:row-start-1 md:bg-transparent md:p-0">
+      <dl className="col-span-2 col-start-1 row-start-2 grid grid-cols-3 gap-2 rounded-xl bg-[#f5f7fc] px-3 py-2 md:col-span-1 md:col-start-2 md:row-start-1 md:bg-transparent md:p-0">
         {rates.map(([label, price]) => (
           <div key={label} className="min-w-0">
-            <dt className="text-xs font-medium text-[#52695f]">{label}</dt>
+            <dt className="text-xs font-medium text-[#60708a]">{label}</dt>
             <dd className="mt-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere]">{formatCurrency(price)}</dd>
           </div>
         ))}
       </dl>
       <Link href={`/admin/vehicles/${encodeURIComponent(car.id)}`} aria-label={`Edit ${name}`}
-        className="col-start-2 row-start-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#cedcd4] px-3 text-sm font-bold hover:border-[#102e26] hover:bg-[#f4f7f5] sm:px-4 md:col-start-3">
+        className="col-start-2 row-start-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#ced8e6] px-3 text-sm font-bold hover:border-[#202d46] hover:bg-[#f5f7fc] sm:px-4 md:col-start-3">
         <Pencil size={15} aria-hidden="true" /> Edit
       </Link>
     </li>
@@ -58,37 +58,37 @@ export function Inventory({ cars, blockedIds }: { cars: FleetCar[]; blockedIds: 
   const blocked = new Set(blockedIds);
 
   return (
-    <section aria-labelledby="inventory-heading" className="mb-10 overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dce5df] p-4 sm:px-6">
+    <section aria-labelledby="inventory-heading" className="mb-10 overflow-hidden rounded-2xl border border-[#e4eaf2] bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e4eaf2] p-4 sm:px-6">
         <div className="flex items-center gap-2.5">
           <h2 id="inventory-heading" className="text-xl font-extrabold tracking-tight">Inventory</h2>
-          <span aria-live="polite" className="rounded-full bg-[#edf2ee] px-2.5 py-1 text-xs font-bold tabular-nums">
+          <span aria-live="polite" className="rounded-full bg-[#eef3ff] px-2.5 py-1 text-xs font-bold tabular-nums">
             {search ? `${matches.length} of ${cars.length}` : cars.length}
           </span>
         </div>
-        <div className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[#becdc6] px-3 focus-within:border-[#102e26] sm:w-80">
-          <Search size={17} aria-hidden="true" className="shrink-0 text-[#52695f]" />
+        <div className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[#ced8e6] px-3 focus-within:border-[#202d46] sm:w-80">
+          <Search size={17} aria-hidden="true" className="shrink-0 text-[#60708a]" />
           <input type="search" value={query} onChange={event => setQuery(event.target.value)}
             aria-label="Search fleet" placeholder="Search by car, year or ID"
             className="h-11 min-w-0 flex-1 text-base sm:text-sm [&::-webkit-search-cancel-button]:hidden" />
           {query && (
-            <button aria-label="Clear search" className="grid size-9 place-items-center rounded-lg hover:bg-[#edf2ee]" onClick={() => setQuery("")}>
+            <button aria-label="Clear search" className="grid size-9 place-items-center rounded-lg hover:bg-[#eef3ff]" onClick={() => setQuery("")}>
               <X size={17} aria-hidden="true" />
             </button>
           )}
         </div>
       </div>
       {matches.length > 0 ? (
-        <ul className="divide-y divide-[#e5ece7]">
+        <ul className="divide-y divide-[#e4eaf2]">
           {matches.map(car => <FleetRow key={car.id} car={car} blocked={blocked.has(car.id)} />)}
         </ul>
       ) : (
         <div className="px-4 py-12 text-center">
-          <CarFront size={30} className="mx-auto mb-3 text-[#52695f]" aria-hidden="true" />
+          <CarFront size={30} className="mx-auto mb-3 text-[#60708a]" aria-hidden="true" />
           <p className="font-bold">{cars.length ? "No cars match your search." : "Your fleet is empty."}</p>
           {cars.length ? (
             <button onClick={() => setQuery("")} className="mt-2 min-h-11 text-sm font-semibold underline">Show all cars</button>
-          ) : <p className="mt-2 text-sm text-[#52695f]">Add your first car to set its rates and listing details.</p>}
+          ) : <p className="mt-2 text-sm text-[#60708a]">Add your first car to set its rates and listing details.</p>}
         </div>
       )}
     </section>

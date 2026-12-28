@@ -20,24 +20,24 @@ export default async function CalendarPage({ searchParams }: { searchParams: Par
   const calendar = await getCalendar(period.dates[0], period.until).catch(() => null);
 
   return (
-    <div className="min-h-dvh bg-[#f4f7f5] text-[#102e26]">
+    <div className="staff-workspace">
       <StaffHeader active="calendar" />
       <main className="mx-auto max-w-7xl px-3 py-7 sm:px-8 sm:py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Booking calendar</h1>
-            <p className="mt-2 text-sm text-[#52695f]">Choose a free day to start a booking, or open an occupied day for times and details.</p>
+            <p className="mt-2 text-sm text-[#60708a]">Choose a free day to start a booking, or open an occupied day for times and details.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
-            <Link href="/admin/calendar/new?check=1" className="flex min-h-12 items-center gap-2 rounded-xl border border-[#becdc6] bg-white px-3 hover:border-[#102e26] sm:px-5">
+            <Link href="/admin/calendar/new?check=1" className="flex min-h-12 items-center gap-2 rounded-xl border border-[#ced8e6] bg-white px-3 hover:border-[#202d46] sm:px-5">
               <CalendarSearch size={18} aria-hidden="true" /> Check availability
             </Link>
-            <Link href="/admin/calendar/new" className="flex min-h-12 items-center gap-2 rounded-xl bg-[#d3fa62] px-3 hover:bg-[#c4ed48] sm:px-5">
+            <Link href="/admin/calendar/new" className="flex min-h-12 items-center gap-2 rounded-xl bg-[#465fe9] text-white px-3 hover:bg-[#354ccd] sm:px-5">
               <Plus size={18} aria-hidden="true" /> Add booking
             </Link>
           </div>
         </div>
-        <section className="overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
+        <section className="overflow-hidden rounded-2xl border border-[#e4eaf2] bg-white">
           <div className="p-4 sm:p-6"><PeriodControls period={period} today={today} /></div>
           {calendar ? <CalendarGrid period={period} cars={calendar.cars} events={calendar.events} now={calendar.now}
             vehicleId={typeof vehicleId === "string" ? vehicleId : undefined} /> :

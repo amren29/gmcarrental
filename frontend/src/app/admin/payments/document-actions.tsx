@@ -89,16 +89,16 @@ function DocumentGroup({ type, reference, version, unavailable, hint }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <div>
           <h3 className="inline-flex items-center gap-1.5 text-sm font-extrabold"><Icon size={16} aria-hidden="true" /> {title}</h3>
-          {(unavailable || hint) && <p className="text-xs text-[#52695f]">{unavailable || hint}</p>}
+          {(unavailable || hint) && <p className="text-xs text-[#60708a]">{unavailable || hint}</p>}
         </div>
         <button type="button" disabled={disabled} aria-busy={busy} onClick={downloadPdf}
-          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#cedcd4] px-3 text-xs font-extrabold enabled:hover:bg-[#edf4ef] disabled:cursor-not-allowed disabled:opacity-60">
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#ced8e6] px-3 text-xs font-extrabold enabled:hover:bg-[#eef3ff] disabled:cursor-not-allowed disabled:opacity-60">
           {busy ? <LoaderCircle size={14} aria-hidden="true" className="animate-spin" /> : <Download size={14} aria-hidden="true" />}
           Download PDF
         </button>
       </div>
       {result && (
-        <div className={`mt-2 rounded-xl px-3 py-2 text-xs leading-5 ${result.error ? "bg-amber-50 text-amber-950" : "bg-[#f4f7f5]"}`}>
+        <div className={`mt-2 rounded-xl px-3 py-2 text-xs leading-5 ${result.error ? "bg-amber-50 text-amber-950" : "bg-[#f5f7fc]"}`}>
           <p role={result.error ? "alert" : "status"}>{result.message}</p>
           {result.stale && <button type="button" onClick={() => router.refresh()} className="min-h-10 font-bold underline">Refresh payments</button>}
         </div>
@@ -112,13 +112,13 @@ export function DocumentActions({ detail }: { detail: PaymentDetailData }) {
   const invoice = status === "confirmed" || status === "active" || status === "returned";
   return (
     <section id="documents" aria-labelledby="documents-heading"
-      className="mb-5 grid scroll-mt-4 items-start gap-3 rounded-2xl border border-[#dce5df] bg-white p-4 sm:gap-4 md:grid-cols-2 xl:grid-cols-[150px_1fr_1.1fr]">
+      className="mb-5 grid scroll-mt-4 items-start gap-3 rounded-2xl border border-[#e4eaf2] bg-white p-4 sm:gap-4 md:grid-cols-2 xl:grid-cols-[150px_1fr_1.1fr]">
       <h2 id="documents-heading" className="text-base font-extrabold leading-tight tracking-tight md:col-span-2 xl:col-span-1">
         Customer documents
       </h2>
       <DocumentGroup type="invoice" reference={reference} version={version} hint={!entries.length ? "Staff download only." : undefined}
         unavailable={invoice ? undefined : status === "cancelled" ? "Booking cancelled." : "Confirm the booking first."} />
-      <div className="border-t border-[#e5ece7] pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
+      <div className="border-t border-[#e4eaf2] pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
         <DocumentGroup type="receipt" reference={reference} version={version}
           unavailable={entries.length ? undefined : "Record a payment first."} />
       </div>

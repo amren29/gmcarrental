@@ -57,6 +57,7 @@ test("only Super Admin can review, cancel and permanently delete a selected acco
     await expectNoAccess(employee, target);
 
     await owner.setViewportSize({ width: 360, height: 800 });
+    await owner.getByRole("button", { name: "Open navigation" }).click();
     await deleteLink(owner).click();
     await expect(owner).toHaveURL(cleanup);
     const row = (username: string) => owner.getByRole("checkbox", { name: new RegExp(username) });
