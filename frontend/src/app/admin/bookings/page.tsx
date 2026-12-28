@@ -14,6 +14,7 @@ import { BookingFields, HandoverForm, HandoverHistory, localTime } from "./hando
 import { StaffHeader } from "./staff-header";
 import { SendWhatsApp } from "./copy-booking";
 import { BookingBalance } from "./booking-balance";
+import { PaymentChanges } from "../payments/payment-changes";
 
 export const metadata = {
   title: "Rental requests",
@@ -235,6 +236,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           )}
           {!showingUpdate && <ChangeUpdate item={item} now={now} />}
           {item.payment && <BookingBalance reference={item.reference} summary={item.payment} />}
+          {canDelete && <PaymentChanges reference={item.reference} />}
           {item.notes && (
             <div className="mt-4 rounded-xl bg-[#f5f8f6] p-4">
               <h3 className="mb-1 font-semibold">{item.source ? "Staff notes" : "Customer notes"}</h3>

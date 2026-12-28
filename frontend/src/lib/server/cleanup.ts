@@ -131,6 +131,7 @@ function deleteStatements(selected: CleanupItem[]) {
   }
   // Whole-booking cleanup also removes the private correction history.
   group(ids("booking"), [
+    "DELETE FROM booking_payment_change_details WHERE reference",
     "DELETE FROM booking_payment_edits WHERE reference",
     "DELETE FROM booking_payment_voids WHERE reference",
     "DELETE FROM booking_payments WHERE reference",

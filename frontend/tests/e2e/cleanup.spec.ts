@@ -1,6 +1,7 @@
 import { customerFields } from "../request-fields";
 import { randomBytes, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { dayLabel } from "../../src/lib/format-trip";
 import { defaultTrip, malaysiaToday } from "../../src/lib/rental";
 import { signIn } from "./staff-login";
 
@@ -13,6 +14,7 @@ const deletePayment = "/admin/payments/delete";
 const editPayment = "/admin/payments/edit";
 const paymentAction = /^Delete payment /;
 const editAction = /^Edit payment /;
+const changesToggle = (page: Page) => page.getByRole("button", { name: "Payment change history", exact: true });
 type RecordedPayment = { reference: string; entryId: string; version: string };
 
 async function bookingWithDeposit(owner: Page, baseURL: string, daysAhead: number): Promise<RecordedPayment> {
@@ -61,6 +63,8 @@ async function expectCorrectionsDenied(page: Page, origin: string, payment: Reco
     ...options, data: { ...payment, amount: "35.25", method: "Bank transfer", paidOn: malaysiaToday() },
   });
   expect(change.status()).toBe(status);
+  const history = await page.request.get("/admin/payments/history?reference=" + payment.reference, options);
+  expect(history.status()).toBe(status);
 }
 
 async function expectNoAccess(
@@ -81,7 +85,11 @@ async function expectNoAccess(
   await expect(page.getByRole("region", { name: "Payment history" })).toContainText("Booking deposit");
   await expect(page.getByRole("button", { name: paymentAction })).toHaveCount(0);
   await expect(page.getByRole("button", { name: editAction })).toHaveCount(0);
+  await expect(changesToggle(page)).toHaveCount(0);
   await expectCorrectionsDenied(page, new URL(page.url()).origin, payment, 403);
+  await page.goto("/admin/bookings?reference=" + payment.reference);
+  await expect(page.getByRole("region", { name: "Payments", exact: true })).toBeVisible();
+  await expect(changesToggle(page)).toHaveCount(0);
   await page.goto(cleanup);
   await expect(page).toHaveURL("/admin/bookings");
   await expect(page.getByRole("button", { name: "Review deletion" })).toHaveCount(0);
@@ -353,4 +361,60 @@ test("Super Admin can edit a payment in place and the balance persists across vi
   for (const [key, value] of Object.entries({ bookingDeposit: "55.25", paid: "155.25", balance: "204.75" })) {
     await expect(row.locator('[data-amount="' + key + '"]')).toHaveText("RM " + value);
   }
+});
+
+test("Super Admin can see edits and deletions even after the last payment is removed", async ({ page, baseURL }) => {
+  expect(baseURL).toBe("http://127.0.0.1:3197");
+  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+  await page.goto("/admin/login");
+  await signIn(page);
+  const { reference } = await bookingWithDeposit(page, baseURL!, 330);
+  const active = page.getByRole("region", { name: "Payment history", exact: true });
+  const history = page.getByRole("region", { name: "Payment changes", exact: true });
+  const changes = history.getByRole("listitem");
+  const dialog = page.getByRole("dialog");
+  await changesToggle(page).click();
+  await expect(history).toBeVisible();
+  await expect(changes).toHaveCount(0);
+  await active.getByRole("button", { name: editAction }).click();
+  const date = dialog.getByLabel("Payment date", { exact: true });
+  const originalDate = await date.inputValue();
+  const paidOn = malaysiaToday(new Date(Date.now() - 3 * 86_400_000));
+  await dialog.getByLabel("Amount (RM)", { exact: true }).fill("72.25");
+  await date.fill(paidOn);
+  await dialog.getByRole("combobox", { name: "Payment method" }).selectOption("DuitNow QR");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+
+  const checkEdit = async () => {
+    const edit = changes.last();
+    for (const value of ["Edited", "@superadmin", "Booking deposit", "RM 30.50", "Cash", dayLabel(originalDate),
+      "RM 72.25", "DuitNow QR", dayLabel(paidOn)]) {
+      await expect(edit).toContainText(value);
+    }
+    await expect(edit).toContainText(/\d{1,2}:\d{2}/);
+  };
+  await expect(changes).toHaveCount(1);
+  await checkEdit();
+
+  await active.getByRole("button", { name: paymentAction }).click();
+  await dialog.getByRole("button", { name: "Delete payment", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(active.getByRole("listitem")).toHaveCount(0);
+  const checkHistory = async () => {
+    await expect(changes).toHaveCount(2);
+    await expect(history).toContainText(/Sabah time/i);
+    const removal = changes.first();
+    for (const value of ["Deleted", "@superadmin", "Booking deposit", "RM 72.25", "DuitNow QR", dayLabel(paidOn)]) {
+      await expect(removal).toContainText(value);
+    }
+    await expect(removal).toContainText(/\d{1,2}:\d{2}/);
+    await checkEdit();
+  };
+  await checkHistory();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/admin/bookings?reference=" + reference);
+  await changesToggle(page).click();
+  await checkHistory();
+  await expect.poll(() => history.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });

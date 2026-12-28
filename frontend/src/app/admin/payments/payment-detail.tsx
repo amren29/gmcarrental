@@ -14,6 +14,7 @@ import { DeletePaymentDialog } from "./delete-payment-dialog";
 import { EditPaymentDialog } from "./edit-payment-dialog";
 import type { CorrectionProps } from "./payment-correction-dialog";
 import { PaymentForm } from "./payment-form";
+import { PaymentChanges } from "./payment-changes";
 import { DocumentActions } from "./document-actions";
 import { SendWhatsApp } from "../bookings/copy-booking";
 
@@ -116,7 +117,9 @@ function PaymentHistory({ detail, notice, onCorrect }: {
                   <p className="mt-1 font-medium text-[#52695f]"><time dateTime={entry.paidOn}>{dayLabel(entry.paidOn)}</time> · {entry.method}</p>
                   {entry.note && <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    <p className="text-xs text-[#52695f]">Recorded <time dateTime={entry.createdAt}>{recordedAt.format(new Date(entry.createdAt))}</time> · Sabah time</p>
+                    <p className="text-xs text-[#52695f]">Recorded <time dateTime={entry.createdAt}>{recordedAt.format(new Date(entry.createdAt))}</time> · Sabah time
+                      {onCorrect && <span className="inline-block"> · Entry {entry.id.slice(0, 8).toUpperCase()}</span>}
+                    </p>
                     {onCorrect && <div className="ml-auto flex flex-wrap gap-2">
                       <button type="button" aria-label={"Edit payment " + label} aria-haspopup="dialog"
                         className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-[#c7dcd0] bg-[#f3f8f4] px-3 text-[13px] font-bold text-[#155239] hover:bg-[#e2f0e6]"
@@ -171,7 +174,7 @@ function BookingPayments({ initial, canCorrect }: DetailProps) {
           </div>}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#52695f]">
-          {entries.length > 0 && <a href="#payment-history" className="inline-flex min-h-9 items-center gap-1.5 font-bold text-[#155239] underline underline-offset-4">
+          {(entries.length > 0 || (canCorrect && detail.revision > 0)) && <a href="#payment-history" className="inline-flex min-h-9 items-center gap-1.5 font-bold text-[#155239] underline underline-offset-4">
             <ReceiptText size={16} aria-hidden="true" /> Payment history ({entries.length})
           </a>}
           <strong className="text-[#102e26] wrap-anywhere">{name}</strong>
@@ -204,6 +207,7 @@ function BookingPayments({ initial, canCorrect }: DetailProps) {
               " · Security held " + formatSen(held));
             router.refresh();
           } : undefined} />
+          {canCorrect && <PaymentChanges reference={reference} version={version} />}
         </div>
       </div>
     </>

@@ -22,6 +22,17 @@ export type PaymentEntry = {
   note: string;
   createdAt: string;
 };
+export type PaymentChangeValues = Pick<PaymentEntry, "amount" | "paidOn"> & { method: PaymentMethod | null };
+export type PaymentChange = {
+  action: "edit" | "delete";
+  entryId: string;
+  kind: PaymentKind;
+  changedAt: string;
+  actor: { name: string; username: string | null };
+  before: PaymentChangeValues;
+  after: PaymentChangeValues | null;
+};
+
 export type PaymentSummary = {
   total: number;
   paid: number;

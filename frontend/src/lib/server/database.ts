@@ -117,6 +117,29 @@ export async function initialize(db: Client, initialHash = "") {
       active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), revision INTEGER NOT NULL DEFAULT 0,
       CHECK(id <> 'superadmin' OR (active = 1 AND role = 'admin'))
     )`,
+    // Snapshot attribution alongside each correction, including writes from
+    // older previews. Renaming a staff account must not rewrite its history.
+    `CREATE TABLE IF NOT EXISTS booking_payment_change_details (
+      id INTEGER PRIMARY KEY, reference TEXT NOT NULL REFERENCES rental_requests(reference) ON DELETE CASCADE,
+      edit_id INTEGER UNIQUE REFERENCES booking_payment_edits(id) ON DELETE CASCADE,
+      void_id TEXT UNIQUE REFERENCES booking_payment_voids(id) ON DELETE CASCADE,
+      actor_name TEXT NOT NULL, actor_username TEXT NOT NULL, deleted_method TEXT,
+      CHECK ((edit_id IS NULL) <> (void_id IS NULL))
+    )`,
+    "CREATE INDEX IF NOT EXISTS payment_changes_by_booking ON booking_payment_change_details(reference)",
+    `CREATE TRIGGER IF NOT EXISTS capture_payment_edit AFTER INSERT ON booking_payment_edits
+      BEGIN
+        INSERT INTO booking_payment_change_details(reference, edit_id, actor_name, actor_username)
+          SELECT NEW.reference, NEW.id, name, username FROM staff_users WHERE id = NEW.edited_by;
+      END`,
+    // The deletion record is written before removing the active payment in the same transaction.
+    `CREATE TRIGGER IF NOT EXISTS capture_payment_deletion AFTER INSERT ON booking_payment_voids
+      BEGIN
+        INSERT INTO booking_payment_change_details(reference, void_id, actor_name, actor_username, deleted_method)
+          SELECT NEW.reference, NEW.id, name, username,
+            (SELECT method FROM booking_payments WHERE reference = NEW.reference AND id = NEW.id)
+          FROM staff_users WHERE id = NEW.voided_by;
+      END`,
     `CREATE TABLE IF NOT EXISTS staff_user_sessions (
       digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, user_id TEXT NOT NULL REFERENCES staff_users(id)
     )`,
