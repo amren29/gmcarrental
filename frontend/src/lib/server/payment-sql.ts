@@ -7,10 +7,10 @@ export const paymentColumns = `
     FROM booking_payments WHERE reference = r.reference AND kind IN ('security','release')), 0) AS held,
   (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS entry_count`;
 
-// With P postings and V corrections, active rows = P - V. Counting each
-// correction twice gives P + V, so removing a row also advances the revision.
-// Existing bookings retain their original receipt sequence.
+// Active rows = postings - deletions. Add back two per deletion and one
+// per edit so every change advances the receipt and stale-data checks.
 export const paymentRevision = `(
   (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference)
   + 2 * (SELECT COUNT(*) FROM booking_payment_voids WHERE reference = r.reference)
+  + (SELECT COUNT(*) FROM booking_payment_edits WHERE reference = r.reference)
 )`;

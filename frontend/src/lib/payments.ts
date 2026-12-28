@@ -75,17 +75,39 @@ function totalsInSen(status: Status, rent: number, security: number, paid: numbe
 }
 
 // Used for both the staff preview and the locked server-side check.
-export function afterPaymentRemoval({ summary, status }: PaymentBooking, entry: PaymentEntry) {
+function adjustedSummary({ summary, status }: PaymentBooking, entry: PaymentEntry, amount: number) {
   let { paid, held } = summary;
+  const delta = amount - entry.amount;
   switch (entry.kind) {
     case "advance":
-    case "rental": paid -= entry.amount; break;
-    case "refund": paid += entry.amount; break;
-    case "security": held -= entry.amount; break;
-    case "release": held += entry.amount; break;
+    case "rental": paid += delta; break;
+    case "refund": paid -= delta; break;
+    case "security": held += delta; break;
+    case "release": held -= delta; break;
   }
   if (paid < 0 || held < 0) return null;
   return totalsInSen(status, summary.total, summary.deposit, paid, held);
+}
+
+export function afterPaymentRemoval(booking: PaymentBooking, entry: PaymentEntry) {
+  return adjustedSummary(booking, entry, 0);
+}
+
+export function previewPaymentEdit(booking: PaymentBooking, entry: PaymentEntry, amount: number | null) {
+  if (amount === null || !Number.isSafeInteger(amount) || amount <= 0) {
+    return { error: "Enter a positive amount with up to two decimal places." };
+  }
+  // Only the increase uses the available balance. A price change or a subsequent
+  // refund must not prevent a correction to the method or date alone.
+  const maximum = entry.amount + paymentLimit(booking.summary, entry.kind);
+  if (amount > maximum) return { error: "This entry cannot exceed " + formatSen(maximum) + "." };
+  const summary = adjustedSummary(booking, entry, amount);
+  if (!summary) {
+    return { error: entry.kind === "security"
+      ? "The remaining deposit must cover the recorded return."
+      : "The remaining payments must cover the recorded refund." };
+  }
+  return { summary };
 }
 
 export function paymentLimit(summary: PaymentSummary, kind: PaymentKind) {

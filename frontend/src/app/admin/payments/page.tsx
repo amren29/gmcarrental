@@ -183,14 +183,14 @@ function LoadError({ message }: { message?: string }) {
   );
 }
 
-async function Detail({ reference, canDelete }: { reference: string; canDelete: boolean }) {
+async function Detail({ reference, canCorrect }: { reference: string; canCorrect: boolean }) {
   let initial: Awaited<ReturnType<typeof readPayments>>;
   try {
     initial = await readPayments(await database(), reference);
   } catch (error) {
     return <LoadError message={error instanceof RequestError ? error.message : undefined} />;
   }
-  return <PaymentDetail initial={initial} canDelete={canDelete} />;
+  return <PaymentDetail initial={initial} canCorrect={canCorrect} />;
 }
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Query> }) {
@@ -201,7 +201,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       <StaffHeader active="payments" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
         {typeof params.reference === "string"
-          ? <Detail reference={params.reference} canDelete={user.role === "admin" && user.id === "superadmin"} />
+          ? <Detail reference={params.reference} canCorrect={user.role === "admin" && user.id === "superadmin"} />
           : <Overview params={params} canManageSetup={user.role === "admin"} />}
       </main>
     </div>

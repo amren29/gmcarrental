@@ -1,22 +1,26 @@
 import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import {
-  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, summarizePayments, type PaymentBooking,
-  type PaymentDetailData, type PaymentEntry, type PaymentKind, type PaymentMethod,
+  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, previewPaymentEdit, summarizePayments,
+  type PaymentBooking, type PaymentDetailData, type PaymentEntry, type PaymentKind, type PaymentMethod,
 } from "../payments";
 import { malaysiaToday } from "../rental";
 import { paymentColumns, paymentRevision } from "./payment-sql";
 import { effectiveStatus, referenceSchema, RequestError, type StaffRequest, type Status } from "./requests";
 import { digest, sessionUser } from "./security";
 
+const paymentFields = {
+  amount: z.string().max(16),
+  method: z.enum(paymentMethods),
+  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+};
+
 const inputSchema = z.strictObject({
   reference: referenceSchema,
   version: z.string().regex(/^[a-f0-9]{64}$/),
   requestId: z.uuid(),
   kind: z.enum(["advance", "rental", "security", "refund", "release"]),
-  amount: z.string().max(16),
-  method: z.enum(paymentMethods),
-  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ...paymentFields,
   note: z.string().trim().max(250).regex(/^[^\p{Cc}]*$/u).default(""),
 });
 
@@ -68,22 +72,22 @@ export async function readPayments(db: Client, reference: string): Promise<Payme
   return (await paymentSnapshot(db, parsed.data)).detail;
 }
 
-function validatePayment(body: unknown) {
-  const parsed = inputSchema.safeParse(body);
-  if (!parsed.success) throw new RequestError(400, "Check the booking, payment details and note.");
-  const { paidOn } = parsed.data;
+function validatedAmount(input: string, paidOn: string) {
   const date = new Date(paidOn + "T00:00:00Z");
   if (!Number.isFinite(date.valueOf()) || !date.toISOString().startsWith(paidOn) || paidOn > malaysiaToday()) {
     throw new RequestError(400, "Use a valid payment date up to today in Sabah.");
   }
-  const amount = parseSen(parsed.data.amount);
+  const amount = parseSen(input);
   if (!amount) throw new RequestError(400, "Enter a positive RM amount with up to two decimal places.");
-  return { ...parsed.data, amount };
+  return amount;
 }
 
 export async function recordPayment(db: Client, body: unknown): Promise<PaymentDetailData> {
-  const data = validatePayment(body);
-  const { reference, kind, requestId, amount, paidOn, method, note } = data;
+  const parsed = inputSchema.safeParse(body);
+  if (!parsed.success) throw new RequestError(400, "Check the booking, payment details and note.");
+  const data = parsed.data;
+  const { reference, kind, requestId, paidOn, method, note } = data;
+  const amount = validatedAmount(data.amount, paidOn);
   const { row, detail } = await paymentSnapshot(db, reference);
   const stale = new RequestError(409, "This booking or its payments changed. Reload and review the latest balance.");
   // A retry after a lost response must not record the same money a second time.
@@ -127,22 +131,45 @@ const correction = z.strictObject({
   version: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
+const editSchema = z.strictObject({ ...correction.shape, ...paymentFields });
+type Change = { action: "delete" } | { action: "edit"; amount: number; method: PaymentMethod; paidOn: string };
+
+export async function editPayment(db: Client, token: string, input: unknown): Promise<PaymentDetailData> {
+  const parsed = editSchema.safeParse(input);
+  if (!parsed.success) throw new RequestError(400, "Check the amount, date and payment method.");
+  const { amount, method, paidOn } = parsed.data;
+  return correctPayment(db, token, parsed.data, {
+    action: "edit", amount: validatedAmount(amount, paidOn), paidOn, method,
+  });
+}
+
 export async function deletePayment(db: Client, token: string, input: unknown): Promise<PaymentDetailData> {
   const parsed = correction.safeParse(input);
   if (!parsed.success) throw new RequestError(400, "Choose a payment from this booking’s history.");
-  const { reference, entryId, version } = parsed.data;
+  return correctPayment(db, token, parsed.data, { action: "delete" });
+}
+
+async function correctPayment(
+  db: Client, token: string, { reference, entryId, version }: z.infer<typeof correction>, change: Change,
+) {
   const tx = await db.transaction("write");
   try {
     const actor = await sessionUser(tx, token);
     if (actor?.id !== "superadmin" || actor.role !== "admin") {
-      throw new RequestError(403, "Only the Super Admin can delete a payment.");
+      throw new RequestError(403, "Only the Super Admin can correct a payment.");
     }
     const { detail } = await paymentSnapshot(tx, reference);
     const entry = detail.entries.find(item => item.id === entryId);
     if (!entry || version !== detail.version) {
       throw new RequestError(409, "The payment history changed. Refresh and review the entry again.");
     }
-    if (!afterPaymentRemoval(detail.booking, entry)) {
+    if (change.action === "edit") {
+      if (entry.amount === change.amount && entry.method === change.method && entry.paidOn === change.paidOn) {
+        throw new RequestError(400, "Change the amount, payment date or method before saving.");
+      }
+      const preview = previewPaymentEdit(detail.booking, entry, change.amount);
+      if (preview.error) throw new RequestError(400, preview.error);
+    } else if (!afterPaymentRemoval(detail.booking, entry)) {
       throw new RequestError(409, "This entry covers a refund or deposit return. Check the outgoing entries first.");
     }
     const sending = await tx.execute({
@@ -153,17 +180,31 @@ export async function deletePayment(db: Client, token: string, input: unknown): 
       throw new RequestError(409, "A WhatsApp message is being sent. Try again in two minutes.");
     }
 
-    // Move only the selected entry out of the active ledger. A failure rolls
-    // back the correction log and the removal together.
-    const [, removed] = await tx.batch([
+    // History and the selected entry change together, under the same write lock.
+    const now = new Date().toISOString();
+    const [, changed] = change.action === "edit" ? await tx.batch([
+      {
+        sql: `INSERT INTO booking_payment_edits
+                (reference, entry_id, kind, old_amount_sen, old_paid_on, old_method,
+                 new_amount_sen, new_paid_on, new_method, edited_at, edited_by)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [reference, entry.id, entry.kind, entry.amount, entry.paidOn, entry.method,
+          change.amount, change.paidOn, change.method, now, actor.id],
+      },
+      {
+        sql: `UPDATE booking_payments SET amount_sen = ?, paid_on = ?, method = ?
+              WHERE reference = ? AND id = ?`,
+        args: [change.amount, change.paidOn, change.method, reference, entryId],
+      },
+    ]) : await tx.batch([
       {
         sql: `INSERT INTO booking_payment_voids (id, reference, kind, amount_sen, paid_on, voided_at, voided_by)
               VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        args: [entry.id, reference, entry.kind, entry.amount, entry.paidOn, new Date().toISOString(), actor.id],
+        args: [entry.id, reference, entry.kind, entry.amount, entry.paidOn, now, actor.id],
       },
       { sql: "DELETE FROM booking_payments WHERE reference = ? AND id = ?", args: [reference, entryId] },
     ]);
-    if (removed.rowsAffected !== 1) throw new RequestError(409, "Refresh the payment history before trying again.");
+    if (changed.rowsAffected !== 1) throw new RequestError(409, "Refresh the payment history before trying again.");
     const updated = await paymentSnapshot(tx, reference);
     await tx.commit();
     return updated.detail;

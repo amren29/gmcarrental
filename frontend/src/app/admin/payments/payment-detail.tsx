@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarDays, CarFront, ReceiptText, ShieldCheck, Trash2,
+  ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarDays, CarFront, Pencil, ReceiptText, ShieldCheck, Trash2,
 } from "lucide-react";
 import { dayLabel } from "@/lib/format-trip";
 import {
   formatSen, paymentKinds, type PaymentDetailData, type PaymentEntry, type PaymentSummary,
 } from "@/lib/payments";
 import { DeletePaymentDialog } from "./delete-payment-dialog";
+import { EditPaymentDialog } from "./edit-payment-dialog";
+import type { CorrectionProps } from "./payment-correction-dialog";
 import { PaymentForm } from "./payment-form";
 import { DocumentActions } from "./document-actions";
 import { SendWhatsApp } from "../bookings/copy-booking";
@@ -74,15 +76,16 @@ function SecuritySummary({ summary }: { summary: PaymentSummary }) {
   );
 }
 
-function PaymentHistory({ detail, notice, onDelete }: {
+function PaymentHistory({ detail, notice, onCorrect }: {
   detail: PaymentDetailData;
   notice: string;
-  onDelete?: (updated: PaymentDetailData) => void;
+  onCorrect?: CorrectionProps["corrected"];
 }) {
   const { entries } = detail;
-  const [selected, setSelected] = useState<PaymentEntry | null>(null);
+  const [selected, setSelected] = useState<{ entry: PaymentEntry; action: "edit" | "delete" } | null>(null);
+  const Dialog = selected?.action === "edit" ? EditPaymentDialog : DeletePaymentDialog;
   return (
-    <section id="payment-history" aria-labelledby="history-heading" className="min-w-0 rounded-2xl border border-[#dce5df] bg-white">
+    <section id="payment-history" aria-labelledby="history-heading" className="min-w-0 scroll-mt-24 rounded-2xl border border-[#dce5df] bg-white">
       <div className="flex items-center gap-2 px-5 py-4 sm:px-6">
         <ReceiptText size={19} aria-hidden="true" />
         <h2 id="history-heading" className="text-lg font-extrabold tracking-tight">Payment history</h2>
@@ -96,6 +99,7 @@ function PaymentHistory({ detail, notice, onDelete }: {
           {entries.map(entry => {
             const out = entry.kind === "refund" || entry.kind === "release";
             const Icon = out ? ArrowUpRight : ArrowDownLeft;
+            const label = formatSen(entry.amount) + " · " + paymentKinds[entry.kind] + " · " + dayLabel(entry.paidOn) + " · " + entry.method;
             return (
               <li key={entry.id} className="flex items-start gap-3 px-5 py-4 sm:px-6">
                 <span className={`hidden size-10 shrink-0 place-items-center rounded-full sm:grid ${out ? "bg-orange-50 text-orange-900" : "bg-[#eff8dc]"}`}>
@@ -111,13 +115,19 @@ function PaymentHistory({ detail, notice, onDelete }: {
                   </div>
                   <p className="mt-1 font-medium text-[#52695f]"><time dateTime={entry.paidOn}>{dayLabel(entry.paidOn)}</time> · {entry.method}</p>
                   {entry.note && <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     <p className="text-xs text-[#52695f]">Recorded <time dateTime={entry.createdAt}>{recordedAt.format(new Date(entry.createdAt))}</time> · Sabah time</p>
-                    {onDelete && <button type="button" className="gm-delete ml-auto" aria-haspopup="dialog"
-                      aria-label={"Delete payment " + formatSen(entry.amount) + " · " + paymentKinds[entry.kind] + " · " + dayLabel(entry.paidOn)}
-                      onClick={() => setSelected(entry)}>
-                      <Trash2 size={15} aria-hidden="true" /> Delete
-                    </button>}
+                    {onCorrect && <div className="ml-auto flex flex-wrap gap-2">
+                      <button type="button" aria-label={"Edit payment " + label} aria-haspopup="dialog"
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-[#c7dcd0] bg-[#f3f8f4] px-3 text-[13px] font-bold text-[#155239] hover:bg-[#e2f0e6]"
+                        onClick={() => setSelected({ entry, action: "edit" })}>
+                        <Pencil size={15} aria-hidden="true" /> Edit
+                      </button>
+                      <button type="button" className="gm-delete" aria-label={"Delete payment " + label} aria-haspopup="dialog"
+                        onClick={() => setSelected({ entry, action: "delete" })}>
+                        <Trash2 size={15} aria-hidden="true" /> Delete
+                      </button>
+                    </div>}
                   </div>
                 </div>
               </li>
@@ -125,19 +135,19 @@ function PaymentHistory({ detail, notice, onDelete }: {
           })}
         </ul>
       )}
-      {onDelete && selected && <DeletePaymentDialog detail={detail} entry={selected} dismiss={() => setSelected(null)} deleted={onDelete} />}
+      {onCorrect && selected && <Dialog detail={detail} entry={selected.entry} dismiss={() => setSelected(null)} corrected={onCorrect} />}
     </section>
   );
 }
 
-type DetailProps = { initial: PaymentDetailData; canDelete: boolean };
+type DetailProps = { initial: PaymentDetailData; canCorrect: boolean };
 
-function BookingPayments({ initial, canDelete }: DetailProps) {
+function BookingPayments({ initial, canCorrect }: DetailProps) {
   const router = useRouter();
   const [saved, setSaved] = useState<PaymentDetailData>();
   const [notice, setNotice] = useState("");
   const [correction, setCorrection] = useState("");
-  // A removal advances the revision even though the active history gets shorter.
+  // The revision advances for edits and removals as well as new entries.
   const detail = saved && saved.revision > initial.revision ? saved : initial;
   const { booking, entries, version } = detail;
   const { name, reference, trip, status, summary, vehicleName } = booking;
@@ -185,11 +195,12 @@ function BookingPayments({ initial, canDelete }: DetailProps) {
             router.refresh();
           }} />
         <div className="min-w-0 lg:col-span-2">
-          <PaymentHistory key={version} detail={detail} notice={correction} onDelete={canDelete ? next => {
+          <PaymentHistory key={version} detail={detail} notice={correction} onCorrect={canCorrect ? (next, action) => {
             setSaved(next);
             setNotice("");
             const { balance, credit, held } = next.booking.summary;
-            setCorrection("Payment deleted. " + (credit ? "Rental credit " + formatSen(credit) : "Rental balance " + formatSen(balance)) +
+            setCorrection((action === "edit" ? "Payment updated. " : "Payment deleted. ") +
+              (credit ? "Rental credit " + formatSen(credit) : "Rental balance " + formatSen(balance)) +
               " · Security held " + formatSen(held));
             router.refresh();
           } : undefined} />

@@ -1,7 +1,7 @@
 import { customerFields } from "../request-fields";
 import { randomBytes, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { defaultTrip } from "../../src/lib/rental";
+import { defaultTrip, malaysiaToday } from "../../src/lib/rental";
 import { signIn } from "./staff-login";
 
 const cleanup = "/admin/cleanup";
@@ -10,7 +10,9 @@ const deleteButton = (page: Page, reference: string) =>
   page.getByRole("button", { name: "Delete booking " + reference, exact: true });
 
 const deletePayment = "/admin/payments/delete";
+const editPayment = "/admin/payments/edit";
 const paymentAction = /^Delete payment /;
+const editAction = /^Edit payment /;
 type RecordedPayment = { reference: string; entryId: string; version: string };
 
 async function bookingWithDeposit(owner: Page, baseURL: string, daysAhead: number): Promise<RecordedPayment> {
@@ -51,6 +53,16 @@ async function createAccount(owner: Page, role: "staff" | "admin") {
   return { username, password };
 }
 
+async function expectCorrectionsDenied(page: Page, origin: string, payment: RecordedPayment, status: 401 | 403) {
+  const options = { headers: { Origin: origin }, maxRedirects: 0 };
+  const removal = await page.request.post(deletePayment, { ...options, data: payment });
+  expect(removal.status()).toBe(status);
+  const change = await page.request.post(editPayment, {
+    ...options, data: { ...payment, amount: "35.25", method: "Bank transfer", paidOn: malaysiaToday() },
+  });
+  expect(change.status()).toBe(status);
+}
+
 async function expectNoAccess(
   page: Page, account: { username: string; password: string }, payment: RecordedPayment,
 ) {
@@ -68,10 +80,8 @@ async function expectNoAccess(
   await page.goto("/admin/payments?reference=" + payment.reference);
   await expect(page.getByRole("region", { name: "Payment history" })).toContainText("Booking deposit");
   await expect(page.getByRole("button", { name: paymentAction })).toHaveCount(0);
-  const attempt = await page.request.post(deletePayment, {
-    headers: { Origin: new URL(page.url()).origin }, data: payment, maxRedirects: 0,
-  });
-  expect(attempt.status()).toBe(403);
+  await expect(page.getByRole("button", { name: editAction })).toHaveCount(0);
+  await expectCorrectionsDenied(page, new URL(page.url()).origin, payment, 403);
   await page.goto(cleanup);
   await expect(page).toHaveURL("/admin/bookings");
   await expect(page.getByRole("button", { name: "Review deletion" })).toHaveCount(0);
@@ -96,10 +106,7 @@ test("only Super Admin can review, cancel and permanently delete a selected acco
     const target = await createAccount(owner, "staff");
 
     const employee = await other.newPage();
-    const guest = await employee.request.post(deletePayment, {
-      headers: { Origin: baseURL! }, data: payment, maxRedirects: 0,
-    });
-    expect(guest.status()).toBe(401);
+    await expectCorrectionsDenied(employee, baseURL!, payment, 401);
     await expectNoAccess(employee, retained, payment);
     await employee.getByRole("button", { name: "Sign out" }).click();
     await expect(employee).toHaveURL("/admin/login");
@@ -273,4 +280,77 @@ test("Super Admin can correct a payment without deleting the booking or other pa
   const booking = page.getByRole("article").filter({ hasText: reference });
   await expect(booking).toContainText("Payment correction test");
   await expect(booking.getByRole("region", { name: "Payments" })).toContainText("Unpaid");
+});
+
+test("Super Admin can edit a payment in place and the balance persists across views", async ({ page, baseURL }) => {
+  expect(baseURL).toBe("http://127.0.0.1:3197");
+  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+  await page.goto("/admin/login");
+  await signIn(page);
+  const { reference, entryId } = await bookingWithDeposit(page, baseURL!, 320);
+  await page.getByLabel("Payment type").selectOption("rental");
+  await page.getByLabel("Amount (RM)").fill("100.00");
+  const [recorded] = await Promise.all([
+    page.waitForResponse("**/admin/payments/record"),
+    page.getByRole("button", { name: "Record payment" }).click(),
+  ]);
+  const { detail: before } = await recorded.json();
+  const history = page.getByRole("region", { name: "Payment history" });
+  const entries = history.getByRole("listitem");
+  const deposit = entries.filter({ hasText: "Booking deposit" });
+  const rental = entries.filter({ hasText: "Rental payment" });
+  const charges = page.getByRole("region", { name: "Rental charges" });
+  const balance = charges.getByText("Rental balance", { exact: true }).locator("..").locator("dd");
+  const paid = charges.getByText("Paid towards rental").locator("..").locator("dd");
+  await expect(entries).toHaveCount(2);
+  await page.getByRole("link", { name: /Payment history/ }).click();
+  const edit = deposit.getByRole("button", { name: editAction });
+  const dialog = page.getByRole("dialog", { name: "Edit payment", exact: true });
+  const amount = dialog.getByLabel("Amount (RM)", { exact: true });
+  const method = dialog.getByRole("combobox", { name: "Payment method", exact: true });
+  const date = dialog.getByLabel("Payment date", { exact: true });
+
+  await edit.click();
+  await expect(amount).toHaveValue("30.50");
+  await expect(method).toHaveValue("Cash");
+  await amount.fill("80.00");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(deposit).toContainText("RM 30.50");
+  await expect(balance).toHaveText("RM 229.50");
+
+  await edit.click();
+  await expect(amount).toHaveValue("30.50");
+  const paidOn = malaysiaToday(new Date(Date.now() - 2 * 86_400_000));
+  await amount.fill("55.25");
+  await date.fill(paidOn);
+  await method.selectOption("Bank transfer");
+  const [updated] = await Promise.all([
+    page.waitForResponse("**" + editPayment),
+    dialog.getByRole("button", { name: "Save changes", exact: true }).click(),
+  ]);
+  expect(updated.ok()).toBe(true);
+  const { detail: after } = await updated.json();
+  expect(after.entries).toContainEqual(expect.objectContaining({ id: entryId, amount: 5525, paidOn, method: "Bank transfer" }));
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: /^Payment updated[.]/ })).toBeVisible();
+  const checkTotals = async () => {
+    await expect(entries).toHaveCount(2);
+    await expect(rental).toContainText("RM 100.00");
+    await expect(deposit).toContainText("RM 55.25");
+    await expect(deposit).toContainText("Bank transfer");
+    await expect(deposit.locator("time").first()).toHaveAttribute("datetime", paidOn);
+    await expect(paid).toHaveText("RM 155.25");
+    await expect(balance).toHaveText("RM 204.75");
+  };
+  await checkTotals();
+  const pdf = "/admin/payments/pdf?type=receipt&reference=" + reference;
+  expect((await page.request.get(pdf + "&version=" + before.version)).status()).toBe(409);
+  await page.reload();
+  await checkTotals();
+  await page.goto("/admin/payments?q=" + reference);
+  const row = page.getByRole("listitem").filter({ hasText: reference });
+  for (const [key, value] of Object.entries({ bookingDeposit: "55.25", paid: "155.25", balance: "204.75" })) {
+    await expect(row.locator('[data-amount="' + key + '"]')).toHaveText("RM " + value);
+  }
 });

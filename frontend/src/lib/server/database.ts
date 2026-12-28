@@ -63,6 +63,15 @@ export async function initialize(db: Client, initialHash = "") {
       voided_at TEXT NOT NULL, voided_by TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS voids_by_booking ON booking_payment_voids(reference)`,
+    // Edits keep the same payment ID. Preserve both values even if the entry is later deleted.
+    `CREATE TABLE IF NOT EXISTS booking_payment_edits (
+      id INTEGER PRIMARY KEY, reference TEXT NOT NULL REFERENCES rental_requests(reference) ON DELETE CASCADE,
+      entry_id TEXT NOT NULL, kind TEXT NOT NULL,
+      old_amount_sen INTEGER NOT NULL, old_paid_on TEXT NOT NULL, old_method TEXT NOT NULL,
+      new_amount_sen INTEGER NOT NULL, new_paid_on TEXT NOT NULL, new_method TEXT NOT NULL,
+      edited_at TEXT NOT NULL, edited_by TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS edits_by_booking ON booking_payment_edits(reference)`,
     `CREATE TABLE IF NOT EXISTS site_settings (
       id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, details TEXT NOT NULL
     )`,
