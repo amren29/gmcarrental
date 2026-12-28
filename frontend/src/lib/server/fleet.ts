@@ -1,10 +1,10 @@
-import { existsSync } from "node:fs";
+import { getSettings } from "./locations";
 import { randomUUID } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
-import { LOCATIONS, VEHICLES } from "../catalogue";
+import { VEHICLES } from "../catalogue";
 import type { FleetCar, FleetInput } from "../fleet-fields";
-import { database } from "./database";
+import { database, isSampleCatalogue } from "./database";
 import { FleetError, prepareImages } from "./fleet-photos";
 
 const label = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\p{Cc}]+$/u);
@@ -22,12 +22,17 @@ const fleetSchema = z.strictObject({
   dailyPrice: price, weeklyPrice: price, monthlyPrice: price, deposit: count(0, 999999),
   description: z.string().trim().max(1000), features: z.array(label(60)).max(20),
   images: z.array(label(160)).max(4), status: z.enum(["available", "inactive"]),
-  pickupLocations: z.array(z.string().refine(id => LOCATIONS.some(l => l.id === id)))
-    .min(1).max(LOCATIONS.length).refine(ids => new Set(ids).size === ids.length),
+  pickupLocations: z.array(z.string().regex(/^[a-zA-Z0-9]{1,32}$/))
+    .min(1).max(500).refine(ids => new Set(ids).size === ids.length),
 });
 
 function decode(row: Row): FleetCar {
-  return { ...JSON.parse(String(row.details)), id: String(row.id), revision: Number(row.revision) };
+  const car: FleetCar = { ...JSON.parse(String(row.details)), id: String(row.id), revision: Number(row.revision) };
+  // Only adjust the old, unedited sample copy. Never rewrite staff descriptions.
+  if (car.id === "v3" && car.revision === 0 && car.description === VEHICLES[2].description.replace("Sandakan", "Kota Kinabalu")) {
+    car.description = VEHICLES[2].description;
+  }
+  return car;
 }
 
 export async function getCar(db: Client, id: string) {
@@ -48,8 +53,7 @@ export async function listFleet(db: Client, visibleOnly = false) {
 }
 
 export async function publicFleet(): Promise<FleetCar[]> {
-  if (!process.env.GM_LOCAL_DB && !process.env.GM_LOCAL_ADMIN_PASSWORD && !process.env.GM_INITIAL_ADMIN_HASH &&
-      !process.env.VERCEL && !process.env.TURSO_DATABASE_URL && !process.env.TURSO_AUTH_TOKEN && !existsSync("./data/gm.db")) {
+  if (isSampleCatalogue()) {
     // Read-only sample catalogue for unconfigured development builds.
     return VEHICLES.filter(car => car.status === "available").map(car => ({ ...car, revision: 0 }));
   }
@@ -65,6 +69,10 @@ export async function saveCar(db: Client, value: unknown, files: File[]) {
     throw new FleetError(400, "Check the " + name + " and try again.");
   }
   const { createKey, ...input } = parsed.data;
+  const { locations } = await getSettings(db);
+  if (input.pickupLocations.some(id => !locations.some(point => point.active !== false && point.id === id))) {
+    throw new FleetError(400, "Check the pickup locations. Refresh to see available locations.");
+  }
   if (!input.unlimitedMileage && !/^[1-9]\d{0,4}km\/day$/.test(input.mileage)) {
     throw new FleetError(400, "Enter a valid daily mileage limit.");
   }

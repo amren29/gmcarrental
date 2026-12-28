@@ -10,6 +10,7 @@ export type Trip = {
   returnTime: string;
 };
 
+export const OUTSIDE_DAILY_FEE = 50;
 const DAY = 86_400_000;
 const MALAYSIA_OFFSET = 8 * 3_600_000;
 
@@ -47,29 +48,32 @@ export function movePickup(trip: Trip, pickupDate: string): Trip {
   return { ...next, returnDate: plusDays(pickupDate, gap) };
 }
 
-export function defaultTrip(now = new Date()): Trip {
+export function defaultTrip(now = new Date(), locations = LOCATIONS): Trip {
   const today = malaysiaToday(now);
+  const first = locations.find(place => place.active !== false);
+  const pickup = first?.id ?? "";
+  const time = first && !isOpen(first, "10:00") ? TIME_SLOTS.find(slot => isOpen(first, slot)) ?? "10:00" : "10:00";
   return {
-    pickup: "5", return: "5",
-    pickupDate: plusDays(today, 1), pickupTime: "10:00",
-    returnDate: plusDays(today, 4), returnTime: "10:00",
+    pickup, return: pickup,
+    pickupDate: plusDays(today, 1), pickupTime: time,
+    returnDate: plusDays(today, 4), returnTime: time,
   };
 }
 
 // Original links used the branch name instead of its ID.
-function locationId(value: string): string {
+function locationId(value: string, locations: Location[]): string {
   const name = value.trim().toLowerCase();
-  return LOCATIONS.find(l => l.name.toLowerCase() === name ||
-    l.name.replace(/ \(KKIA\)$/, "").toLowerCase() === name)?.id ?? value;
+  return locations.find(l => l.name.toLowerCase() === name ||
+    l.name.replace(/ \(SDK\)$/, "").toLowerCase() === name)?.id ?? value;
 }
 
-export function readTrip(params: URLSearchParams, now = new Date()): Trip {
-  const defaults = defaultTrip(now);
-  const pickup = locationId(params.get("pickup") ?? defaults.pickup);
+export function readTrip(params: URLSearchParams, now = new Date(), locations = LOCATIONS): Trip {
+  const defaults = defaultTrip(now, locations);
+  const pickup = locationId(params.get("pickup") ?? defaults.pickup, locations);
   const pickupDate = params.get("pickupDate") ?? defaults.pickupDate;
   return {
     pickup,
-    return: locationId(params.get("return") ?? pickup),
+    return: locationId(params.get("return") ?? pickup, locations),
     pickupDate,
     pickupTime: params.get("pickupTime") ?? defaults.pickupTime,
     returnDate: params.get("returnDate") ?? (validDate(pickupDate) ? plusDays(pickupDate, 3) : defaults.returnDate),
@@ -87,6 +91,9 @@ function timestamp(date: string, time: string): number {
   return Date.parse(`${date}T${time}:00+08:00`);
 }
 
+export const TIME_SLOTS = Array.from({ length: 48 }, (_, index) =>
+  String(Math.floor(index / 2)).padStart(2, "0") + (index % 2 ? ":30" : ":00"));
+
 export function isOpen(location: Location, time: string): boolean {
   if (location.operatingHours === "24 hours") return true;
   const [start, end] = location.operatingHours.split(/\s*[-–]\s*/).map(value => {
@@ -100,9 +107,9 @@ export function isOpen(location: Location, time: string): boolean {
   return start <= minute && minute <= (end === 0 ? 1440 : end);
 }
 
-export function validateTrip(trip: Trip, now = new Date(), inProgress = false): string | null {
-  const pickup = LOCATIONS.find(l => l.id === trip.pickup);
-  const dropOff = LOCATIONS.find(l => l.id === trip.return);
+export function validateTrip(trip: Trip, now = new Date(), inProgress = false, locations = LOCATIONS): string | null {
+  const pickup = locations.find(l => l.active !== false && l.id === trip.pickup);
+  const dropOff = locations.find(l => l.active !== false && l.id === trip.return);
   if (!pickup) return "Choose a pickup location from the list.";
   if (!dropOff) return "Choose a return location from the list.";
   const start = timestamp(trip.pickupDate, trip.pickupTime);
@@ -141,11 +148,23 @@ export function rentalCost(vehicle: Pick<Vehicle, "dailyPrice" | "weeklyPrice" |
   return rental;
 }
 
-export function estimate(vehicle: Vehicle, trip: Trip, addOnIds: string[] = []) {
+export function locationFees(trip: Trip, locations: Location[]) {
+  const pickupFee = locations.find(place => place.id === trip.pickup)?.pickupFee ?? 0;
+  const returnFee = locations.find(place => place.id === trip.return)?.returnFee ?? 0;
+  return { pickupFee, returnFee };
+}
+
+export function estimate(vehicle: Vehicle, trip: Trip, addOnIds: string[] = [], locations = LOCATIONS, outsideSandakan = false) {
   const days = rentalDays(trip);
   const rental = rentalCost(vehicle, days);
   const { deposit } = vehicle;
   const extras = ADD_ONS.filter(item => addOnIds.includes(item.id))
     .reduce((total, item) => total + item.pricePerDay * days, 0);
-  return { days, rental, extras, total: rental + extras, deposit };
+  const { pickupFee, returnFee } = locationFees(trip, locations);
+  const outsideFee = outsideSandakan ? OUTSIDE_DAILY_FEE * days : 0;
+  return {
+    days, rental, extras, total: rental + extras + pickupFee + returnFee + outsideFee, deposit,
+    ...(pickupFee > 0 && { pickupFee }), ...(returnFee > 0 && { returnFee }),
+    ...(outsideFee > 0 && { outsideFee }),
+  };
 }

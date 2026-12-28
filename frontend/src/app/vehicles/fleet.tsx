@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettings } from "@/components/site-settings";
+
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpDown, SlidersHorizontal } from "lucide-react";
@@ -13,6 +15,7 @@ import type { Vehicle } from "@/types";
 export function Fleet({ vehicles, trip, savedOnly, category, emptyFleet }: {
   vehicles: Vehicle[]; trip: Trip; savedOnly: boolean; category: string; emptyFleet: boolean;
 }) {
+  const { locations } = useSettings();
   const { saved } = useSaved();
   const [group, setGroup] = useState(category);
   const [sort, setSort] = useState("default");
@@ -37,7 +40,7 @@ export function Fleet({ vehicles, trip, savedOnly, category, emptyFleet }: {
     (!group || v.category === group) && (!transmission || v.transmission === transmission) &&
     (!fuel || v.fuelType === fuel) && v.seats >= seats && (!budget || v.dailyPrice <= budget) &&
     (!unlimited || v.unlimitedMileage) && (!aircon || v.airConditioning));
-  const byPrice = (a: Vehicle, b: Vehicle) => estimate(a, trip).total - estimate(b, trip).total;
+  const byPrice = (a: Vehicle, b: Vehicle) => estimate(a, trip, [], locations).total - estimate(b, trip, [], locations).total;
   if (sort === "asc") filtered.sort(byPrice);
   if (sort === "desc") filtered.sort((a, b) => byPrice(b, a));
   if (sort === "seats") filtered.sort((a, b) => b.seats - a.seats);

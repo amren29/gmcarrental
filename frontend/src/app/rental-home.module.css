@@ -1,0 +1,24 @@
+/* The remaining catalogue shots have white studio backdrops. The photo
+   component blends those cutouts into the light part of this backdrop. */
+.studio {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 43% 82% at 72% 44%, #fff 0%, #e4eddf 43%, #82a795 67%, transparent),
+    linear-gradient(120deg, #092a1e 20%, #28483b 72%, #0c261e 100%);
+}
+
+.car {
+  position: absolute;
+  inset: 10% max(6%, (100% - 1240px) / 2) 16% 50%;
+}
+
+@media (max-width: 760px) {
+  .studio {
+    background: radial-gradient(ellipse 76% 69% at 50% 48%, white, #d7e6d8 52%, #10251f);
+  }
+
+  .car {
+    inset: 16% 5% 15%;
+  }
+}

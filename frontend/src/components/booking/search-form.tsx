@@ -3,22 +3,20 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, Clock3, MapPin, Plane, Search, Timer } from "lucide-react";
-import { LOCATIONS } from "@/lib/catalogue";
+import { useSettings } from "@/components/site-settings";
 import { dayLabel, timeLabel, locationName } from "@/lib/format-trip";
-import { tripQuery, validateTrip, rentalDays, malaysiaToday, isOpen, movePickup, type Trip } from "@/lib/rental";
-
-const slots = Array.from({ length: 35 }, (_, index) =>
-  String(6 + Math.floor(index / 2)).padStart(2, "0") + (index % 2 ? ":30" : ":00"));
+import { TIME_SLOTS as slots, locationFees, tripQuery, validateTrip, rentalDays, malaysiaToday, isOpen, movePickup, type Trip } from "@/lib/rental";
 
 function PlaceField({ label, value, change }: { label: string; value: string; change: (id: string) => void }) {
-  const Icon = LOCATIONS.find(p => p.id === value)?.type === "airport" ? Plane : MapPin;
+  const { locations } = useSettings();
+  const Icon = locations.find(p => p.id === value)?.type === "airport" ? Plane : MapPin;
   return (
     <label className="rental-field">
       <span>{label}</span>
-      <span className="rental-value"><Icon /><b>{locationName(value)}</b><ChevronDown /></span>
+      <span className="rental-value"><Icon /><b>{locationName(value, locations)}</b><ChevronDown /></span>
       <select aria-label={label} className="overlay-input" value={value} onChange={event => change(event.target.value)}>
         <option value="" disabled>Select a location</option>
-        {LOCATIONS.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+        {locations.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
       </select>
     </label>
   );
@@ -28,7 +26,8 @@ function DateField({ label, place, min, date, time, onDate, onTime, earliest }: 
   label: string; place: string; min: string; date: string; time: string; earliest?: string;
   onDate: (v: string) => void; onTime: (v: string) => void;
 }) {
-  const location = LOCATIONS.find(item => item.id === place);
+  const { locations } = useSettings();
+  const location = locations.find(item => item.id === place);
   return (
     <div className="date-pair">
       <label className="rental-field">
@@ -59,6 +58,8 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
   const [message, setMessage] = useState("");
   const [loading, start] = useTransition();
   const router = useRouter();
+  const { locations } = useSettings();
+  const { pickupFee, returnFee } = locationFees(trip, locations);
   const days = rentalDays(trip);
   const min = today ?? malaysiaToday();
 
@@ -72,7 +73,7 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
   return (
     <form className={layout === "hero" ? "search-box" : "search-box trip-bar"} aria-label="Find a rental car" noValidate onSubmit={event => {
       event.preventDefault();
-      const error = validateTrip(trip);
+      const error = validateTrip(trip, new Date(), false, locations);
       if (error) { setMessage(error); return; }
       start(() => router.push(target + (target.includes("?") ? "&" : "?") + tripQuery(trip)));
     }}>
@@ -99,7 +100,14 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
       <button type="submit" disabled={loading} className="action lime search-cta">
         <Search size={19} strokeWidth={2.4} />{loading ? "Checking…" : action}
       </button>
-      {message && <p className="field-error" role="alert">{message}</p>}
+      {(pickupFee > 0 || returnFee > 0 || different || message) && (
+        <div style={{ gridArea: "error" }} aria-live="polite">
+          {trip.return && (pickupFee || returnFee || different) ? <p className="mt-3 text-sm font-semibold text-[#435f54]">
+            {pickupFee || returnFee ? "Pickup RM " + pickupFee + " · Return RM " + returnFee + " · Included in the estimate" : "No extra fee for these locations."}
+          </p> : different && <p className="mt-3 text-sm font-semibold text-[#435f54]">Choose a return point to check any location fees.</p>}
+          {message && <p className="field-error" role="alert">{message}</p>}
+        </div>
+      )}
     </form>
   );
 }

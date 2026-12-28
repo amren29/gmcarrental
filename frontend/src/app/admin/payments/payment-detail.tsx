@@ -24,7 +24,7 @@ function RentalSummary({ summary }: { summary: PaymentSummary }) {
   return (
     <section aria-label="Rental charges" className="rounded-2xl bg-[#102e26] p-5 text-white sm:p-6">
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
-        <p>Rental and extras</p>
+        <p>Rental and fees</p>
         <span className="rounded-full bg-[#d3fa62] px-3 py-1 text-xs font-extrabold text-[#102e26]">{state}</span>
       </div>
       <dl className="tabular-nums">

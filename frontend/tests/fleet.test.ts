@@ -1,3 +1,4 @@
+import { customerFields } from "./request-fields";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -48,7 +49,7 @@ test("staff changes affect new quotes and blocks, not earlier requests; hidden c
   await assert.rejects(saveCar(db, draft, []), /already been saved/);
   assert.equal((await listFleet(db)).length, VEHICLES.length + 1);
   const request = { vehicleId: id, revision: 1, trip: defaultTrip(), requestId: randomUUID(),
-    name: "Sample driver", phone: "0000000000", addOnIds: [] };
+    name: "Sample driver", phone: "0000000000", ...customerFields };
   const receipt = await addRequest(db, request);
   const update = { ...draft, id, revision: 1, dailyPrice: 140 };
   await saveCar(db, update, []);

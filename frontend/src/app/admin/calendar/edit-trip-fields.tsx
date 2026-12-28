@@ -25,6 +25,7 @@ export function EditTripFields({ trip, booking, change }: {
       {(["pickup", "return"] as const).map(stop => {
         const pickup = stop === "pickup";
         const locked = pickup && active;
+        const hours = pickup ? booking.pickupHours : booking.returnHours;
         const label = pickup ? "Pick-up" : "Return";
         const date = pickup ? "pickupDate" : "returnDate";
         const time = pickup ? "pickupTime" : "returnTime";
@@ -43,7 +44,10 @@ export function EditTripFields({ trip, booking, change }: {
             </div>
             <p className="mt-2 flex items-start gap-1.5 text-xs font-medium leading-5 text-[#52695f]">
               <MapPin size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <span className="wrap-anywhere">{pickup ? booking.pickupLocation : booking.returnLocation}</span>
+              <span className="wrap-anywhere">
+                {pickup ? booking.pickupLocation : booking.returnLocation}
+                {hours && <span className="block">{hours}</span>}
+              </span>
             </p>
             {locked && (
               <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#52695f]">

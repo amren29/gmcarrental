@@ -15,7 +15,7 @@ type Props = {
 };
 
 const description: Record<PaymentKind, string> = {
-  rental: "Payment towards the rental and extras.",
+  rental: "Payment towards the rental and any additional charges.",
   advance: "An advance payment that reduces the rental balance.",
   security: "Refundable money held separately from the rental.",
   refund: "Money repaid to the customer from rental payments.",

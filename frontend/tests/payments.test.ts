@@ -1,3 +1,4 @@
+import { customerFields } from "./request-fields";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
@@ -123,7 +124,7 @@ test("cancellation retains rental credit and security until staff record each re
 
 test("pending and declined requests cannot receive payments", async t => {
   const { db, request, payment } = await fixture(t);
-  const { reference } = await addRequest(db, { ...request, vehicleId: "v1", requestId: randomUUID() });
+  const { reference } = await addRequest(db, { ...request, ...customerFields, vehicleId: "v1", requestId: randomUUID() });
   const body = { ...await payment("advance", "10"), reference };
   await assert.rejects(readPayments(db, reference), { status: 409 });
   await assert.rejects(recordPayment(db, body), { status: 409 });

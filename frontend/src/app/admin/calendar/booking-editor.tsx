@@ -8,6 +8,7 @@ import { rentalDays, type Trip } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
 import { SendWhatsApp } from "../bookings/copy-booking";
 import { EditTripFields } from "./edit-trip-fields";
+import { JourneyFields } from "./journey";
 import { EditCars, EditQuote } from "./edit-review";
 import { editRequest, failure, useEditPreview } from "./edit-request";
 
@@ -41,6 +42,9 @@ function SavedDetails({ booking, close }: { booking: EditBooking; close: () => v
           <div><dt className="text-xs text-[#52695f]">Return</dt>
             <dd className="font-bold">{dayLabel(trip.returnDate)} · {trip.returnTime}</dd><dd>{booking.returnLocation}</dd></div>
         </dl>
+        {booking.destination && <p className="mt-3 text-sm wrap-anywhere">Destination · {booking.destination}</p>}
+        {booking.purpose && <p className="mt-1 text-sm wrap-anywhere">Rental purpose · {booking.purpose}</p>}
+        {booking.outsideSandakan && <p className="mt-1 text-sm">Travel outside Sandakan</p>}
         {booking.extras.length > 0 && <p className="mt-3 text-sm">Extras · {booking.extras.join(", ")}</p>}
         <p className="mt-4 border-t border-[#cedccf] pt-3 text-lg font-extrabold">New total · {formatCurrency(quote.total)}</p>
         <p className="mt-1">Separate deposit · {formatCurrency(quote.deposit)}</p>
@@ -68,18 +72,31 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
   const { booking, cars } = data;
   const [trip, setTrip] = useState(booking.trip);
   const [vehicleId, setVehicleId] = useState(booking.vehicleId);
+  const [journey, setJourney] = useState({
+    destination: booking.destination ?? "",
+    purpose: booking.purpose ?? "",
+    outsideSandakan: !!booking.outsideSandakan,
+  });
   const [rental, setRental] = useState("");
   const [deposit, setDeposit] = useState("");
   const [message, setMessage] = useState("");
   const car = cars.find(item => item.id === vehicleId);
+  const changes = {
+    ...(journey.destination.trim() !== (booking.destination ?? "") && { destination: journey.destination.trim() }),
+    ...(journey.purpose.trim() !== (booking.purpose ?? "") && { purpose: journey.purpose.trim() }),
+    ...(journey.outsideSandakan !== !!booking.outsideSandakan && { outsideSandakan: journey.outsideSandakan }),
+  };
   const request = { reference: booking.reference, version: booking.version, vehicleId, revision: car?.revision, trip };
   const days = rentalDays(trip);
   const active = booking.status === "active";
   const needsExtension = active && trip.returnDate + trip.returnTime <= booking.trip.returnDate + booking.trip.returnTime;
   const invalid = !days ? "Set the return after the pick-up." : needsExtension ? "Choose a later return to extend this rental." : "";
-  const { preview, error, retry } = useEditPreview(invalid || !car ? null : JSON.stringify({ ...request, action: "preview" }));
+  const tooShort = journey.outsideSandakan && days < 2;
+  const { preview, error, retry } = useEditPreview(invalid || tooShort || !car ? null :
+    JSON.stringify({ ...request, action: "preview", outsideSandakan: changes.outsideSandakan }));
   const quote = preview?.quote;
-  const changed = vehicleId !== booking.vehicleId || JSON.stringify(trip) !== JSON.stringify(booking.trip) ||
+  const changed = Object.keys(changes).length > 0 || vehicleId !== booking.vehicleId ||
+    JSON.stringify(trip) !== JSON.stringify(booking.trip) ||
     (rental !== "" && Number(rental) !== booking.quote.rental) ||
     (deposit !== "" && Number(deposit) !== booking.quote.deposit);
   const canSave = !!quote && !!car && !preview.unavailable.includes(car.id) && !saving && changed;
@@ -100,7 +117,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
     setMessage("");
     try {
       const result = await editRequest<{ booking: EditBooking }>({ body: JSON.stringify({
-        ...request, action: "save",
+        ...request, ...changes, action: "save",
         rentalOverride: rental === "" ? undefined : Number(rental),
         depositOverride: deposit === "" ? undefined : Number(deposit),
       }) });
@@ -119,6 +136,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
       <p className="mb-4 font-bold wrap-anywhere">{booking.name} · {booking.reference} <span className="font-medium text-[#52695f]">· Sabah time</span></p>
       <fieldset disabled={saving} className="grid min-w-0 gap-5">
         <EditTripFields booking={booking} trip={trip} change={next => revise(next, vehicleId)} />
+        <JourneyFields value={journey} change={next => { setJourney(next); setMessage(""); }} days={days} locked={active} />
         <EditCars data={data} days={days} vehicleId={vehicleId} choose={id => revise(trip, id)} preview={preview} />
         {invalid && <p role="status" className="font-semibold text-[#80511b]">{invalid}</p>}
         {error && <div role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-950">
@@ -128,7 +146,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
             <button type="button" className="min-h-10 font-bold underline" onClick={reload}>Reload booking</button>
           </div>
         </div>}
-        {!error && !invalid && !preview && <p role="status" className="font-bold text-[#52695f]">Checking availability and rates…</p>}
+        {!error && !invalid && !tooShort && !preview && <p role="status" className="font-bold text-[#52695f]">Checking availability and rates…</p>}
         {preview && !quote && <p className="rounded-xl bg-amber-50 p-3 font-bold text-amber-950" role="alert">
           This car is unavailable for those times. {active ? "Choose another return time." : "Try another car or change the dates."}
         </p>}

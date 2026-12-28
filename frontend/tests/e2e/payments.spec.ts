@@ -1,3 +1,4 @@
+import { showTrip } from "./customer-request";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import sharp from "sharp";
@@ -312,7 +313,7 @@ async function checkQrRequest(page: Page, reference: string, qr: Awaited<ReturnT
   return version;
 }
 
-test("payments, setup, recording and customer PDFs require a staff session", async ({ page, baseURL }) => {
+test("payments, setup, recording and admin PDF routes require a staff session", async ({ page, baseURL }) => {
   await page.goto("/admin/payments");
   await expect(page).toHaveURL(/\/admin\/login/);
   await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
@@ -346,7 +347,7 @@ test("payments, setup, recording and customer PDFs require a staff session", asy
   expect(send.status()).toBe(401);
 });
 
-test("a booking deposit reduces rent while a separate security deposit can be held and returned", async ({ page }) => {
+test("a booking deposit reduces rent while a separate security deposit can be held and returned", async ({ page, browser, baseURL }) => {
   await page.goto("/admin/login");
   await signIn(page);
   await expect(page).toHaveURL(/\/admin\/bookings/);
@@ -517,4 +518,36 @@ test("a booking deposit reduces rent while a separate security deposit can be he
   await page.getByRole("dialog").getByRole("link", { name: "Payments" }).click();
   await expect(page).toHaveURL("/admin/payments?reference=" + reference);
   await expect(entries).toHaveCount(4);
+
+  // Verify both files from a fresh customer browser without the staff login.
+  const guest = await browser.newContext({ baseURL, serviceWorkers: "block" });
+  try {
+    await guest.route("**/*", route =>
+      new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+    const customer = await guest.newPage();
+    await customer.goto("/request-status");
+    await customer.getByLabel("Request reference").fill(reference);
+    await customer.getByRole("button", { name: "Check status" }).click();
+    await expect(customer.getByRole("heading", { name: "Confirmed" })).toBeVisible();
+    await expect(customer.getByRole("button", { name: /Download (invoice|receipt)/i })).toHaveCount(0);
+    const denied = await customer.request.post("/api/requests/document", {
+      headers: { Origin: baseURL! }, data: { reference, type: "receipt", phone: "0120000001" },
+    });
+    expect(denied.status()).toBe(404);
+    expect(denied.headers()["cache-control"]).toContain("no-store");
+    await showTrip(customer, "0120009999");
+    for (const kind of ["invoice", "receipt"]) {
+      const [download] = await Promise.all([
+        customer.waitForEvent("download"),
+        customer.getByRole("button", { name: "Download " + kind }).click(),
+      ]);
+      expect(download.suggestedFilename()).toBe(reference + "-" + kind + ".pdf");
+      expect((await readFile(await download.path())).subarray(0, 5).toString()).toBe("%PDF-");
+    }
+    await customer.getByRole("button", { name: "Hide trip details" }).click();
+    await expect(customer.getByRole("button", { name: /Download (invoice|receipt)/i })).toHaveCount(0);
+    await expect(customer.getByText("Private booking instruction")).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
 });

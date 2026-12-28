@@ -1,3 +1,4 @@
+import { customerFields } from "./request-fields";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
@@ -79,7 +80,7 @@ test("closed bookings retain a cumulative payment receipt with refunds, but no p
 test("unknown and unconfirmed requests do not produce documents", async t => {
   const { db } = await setup(t);
   const { reference } = await addRequest(db, { name: "Pending renter", trip: defaultTrip(), vehicleId: "v3",
-    requestId: randomUUID(), revision: 0, phone: "0000000000", addOnIds: [] });
+    requestId: randomUUID(), revision: 0, phone: "0000000000", ...customerFields });
   await assert.rejects(documentData(db, "broken", "invoice"), { status: 400 });
   await assert.rejects(documentData(db, "GM-000000000000", "receipt"), { status: 404 });
   await assert.rejects(documentData(db, reference, "invoice"), { status: 409 });

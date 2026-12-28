@@ -2,6 +2,7 @@ import { readTrip, validateTrip } from "../rental";
 import { getUnavailableVehicleIds } from "./availability";
 import { previewEdit, readEdit, saveEdit } from "./booking-edit";
 import { database } from "./database";
+import { activeSettings, getSettings } from "./locations";
 import { readJson } from "./public-api";
 import { addManualBooking, RequestError } from "./requests";
 import { signedIn } from "./staff";
@@ -38,10 +39,13 @@ export async function calendarAction(request: Request, action: "save" | "availab
     if (required.some(key => params.getAll(key).length !== 1)) {
       throw new RequestError(400, "Enter pickup and return details.");
     }
-    const trip = readTrip(params);
-    const problem = validateTrip(trip);
+    const db = await database();
+    const { locations } = activeSettings(await getSettings(db));
+    const now = new Date();
+    const trip = readTrip(params, now, locations);
+    const problem = validateTrip(trip, now, false, locations);
     if (problem) throw new RequestError(400, problem);
-    const unavailable = await getUnavailableVehicleIds(trip);
+    const unavailable = await getUnavailableVehicleIds(trip, db);
     return Response.json({ unavailable }, { headers });
   } catch (error) {
     if (error instanceof RequestError) {

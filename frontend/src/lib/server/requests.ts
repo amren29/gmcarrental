@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
-import { ADD_ONS, LOCATIONS } from "../catalogue";
+import { ADD_ONS } from "../catalogue";
+import { activeSettings, getSettings } from "./locations";
 import { getCar } from "./fleet";
-import { estimate, supportsTrip, validateTrip, type Trip } from "../rental";
+import { estimate, rentalDays, supportsTrip, validateTrip, type Trip } from "../rental";
 import { busyPeriods, malaysiaNow, tripRange } from "./availability";
 import { database } from "./database";
 import { digest } from "./security";
@@ -18,6 +19,13 @@ export type Status = "pending" | "confirmed" | "declined" | "cancelled" | "activ
 export type Handover = { at: string; odometer: number; fuel: number; notes: string };
 export type StaffRequest = {
   source?: string;
+  destination?: string;
+  purpose?: string;
+  outsideSandakan?: boolean;
+  pickupHours?: string;
+  returnHours?: string;
+  termsAcceptedAt?: string;
+  termsVersion?: string;
   agreedRental?: boolean;
   agreedDeposit?: boolean;
   reference: string;
@@ -64,7 +72,8 @@ export function toStaffRequest(row: Row): StaffRequest {
 const phoneSchema = z.string().trim().max(32).regex(/^\+?[\d ()-]+$/)
   .refine(value => /^\d{7,15}$/.test(value.replace(/\D/g, "")));
 export const referenceSchema = z.string().trim().toUpperCase().regex(/^GM-[A-F0-9]{12}$/);
-const requestSchema = z.strictObject({
+const journeyText = z.string().trim().min(2).max(120).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u);
+const commonSchema = z.strictObject({
   requestId: z.uuid(),
   name: z.string().trim().min(2).max(100).regex(/^[^\p{Cc}]+$/u),
   phone: phoneSchema,
@@ -80,8 +89,23 @@ const requestSchema = z.strictObject({
   }),
 });
 
+const requestSchema = z.strictObject({
+  ...commonSchema.shape,
+  email: z.string().trim().max(254).pipe(z.email()),
+  addOnIds: z.array(z.string()).max(0).default([]),
+  destination: journeyText,
+  purpose: journeyText,
+  outsideSandakan: z.boolean(),
+  termsAccepted: z.literal(true),
+  settingsRevision: z.number().int().nonnegative(),
+});
+
 export const manualSchema = z.strictObject({
-  ...requestSchema.shape,
+  ...commonSchema.shape,
+  destination: journeyText.optional(),
+  purpose: journeyText.optional(),
+  outsideSandakan: z.boolean().optional(),
+  settingsRevision: z.number().int().nonnegative().optional(),
   revision: z.number().int().nonnegative(),
   source: z.enum(["WhatsApp", "Phone", "Walk-in", "Other"]),
   rentalOverride: z.number().int().min(0).max(9_999_999).optional(),
@@ -91,7 +115,7 @@ export const manualSchema = z.strictObject({
 export async function addRequest(db: Client, body: unknown) {
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
-    throw new RequestError(400, "Check your name, phone number, email and trip details.");
+    throw new RequestError(400, "Check your name, phone number, email and trip details. Accept the rental terms before sending.");
   }
   return saveRequest(db, parsed.data);
 }
@@ -109,9 +133,9 @@ export async function addManualBooking(db: Client, body: unknown) {
 async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.infer<typeof manualSchema>) {
   const manual = "source" in data ? data : null;
   const { requestId, name, phone, email, notes, trip, vehicleId, addOnIds } = data;
-  const invalid = validateTrip(trip);
-  if (invalid) throw new RequestError(400, invalid);
-  const vehicle = await getCar(db, vehicleId);
+  const [vehicle, settings] = await Promise.all([getCar(db, vehicleId), getSettings(db)]);
+  const { locations } = activeSettings(settings);
+  const outdated = new RequestError(409, "Pickup locations or charges changed. Refresh the page and review your trip again.");
   const fingerprint = digest(JSON.stringify(data)).toString("hex");
   const changed = new RequestError(409, manual
     ? "This listing changed. Refresh the page and review the rates before confirming."
@@ -122,12 +146,18 @@ async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.i
     args: [requestId],
   };
   // A retry after a lost response must return the original receipt, even after a rate edit.
-  if (vehicle && vehicle.revision !== (data.revision ?? 0)) {
+  const settingsChanged = settings.revision !== (data.settingsRevision ?? 0);
+  if (settingsChanged || (vehicle && vehicle.revision !== (data.revision ?? 0))) {
     const { rows } = await db.execute(findRequest);
     if (rows[0]?.fingerprint === fingerprint) {
       return { reference: String(rows[0].reference), status: rows[0].status as Status };
     }
-    throw changed;
+    throw settingsChanged ? outdated : changed;
+  }
+  const invalid = validateTrip(trip, new Date(), false, locations);
+  if (invalid) throw new RequestError(400, invalid);
+  if (data.outsideSandakan && rentalDays(trip) < 2) {
+    throw new RequestError(400, "Trips outside Sandakan require at least two rental days.");
   }
   if (!vehicle || !supportsTrip(vehicle, trip)) {
     throw new RequestError(400, "Choose a car offered at both locations.");
@@ -136,44 +166,50 @@ async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.i
   if (extras.length !== addOnIds.length) throw new RequestError(400, "Check your selected extras.");
 
   // Keep a snapshot of the submitted quote even when the catalogue changes.
-  const quote = estimate(vehicle, trip, addOnIds);
+  const quote = estimate(vehicle, trip, addOnIds, locations, data.outsideSandakan);
   if (manual) {
+    quote.total += (manual.rentalOverride ?? quote.rental) - quote.rental;
     quote.rental = manual.rentalOverride ?? quote.rental;
     quote.deposit = manual.depositOverride ?? quote.deposit;
-    quote.total = quote.rental + quote.extras;
   }
+  const pickup = locations.find(item => item.id === trip.pickup)!;
+  const dropOff = locations.find(item => item.id === trip.return)!;
+  const now = new Date().toISOString();
   const details = {
     name, phone, email, notes, trip, extras,
+    destination: data.destination, purpose: data.purpose, outsideSandakan: data.outsideSandakan,
+    ...(!manual && { termsAcceptedAt: now, termsVersion: "sandakan-1" }),
     ...(manual && {
       source: manual.source,
       agreedRental: manual.rentalOverride !== undefined,
       agreedDeposit: manual.depositOverride !== undefined,
     }),
     vehicleName: `${vehicle.brand} ${vehicle.model}`,
-    pickupLocation: LOCATIONS.find(item => item.id === trip.pickup)!.name,
-    returnLocation: LOCATIONS.find(item => item.id === trip.return)!.name,
+    pickupLocation: pickup.name, pickupHours: pickup.operatingHours,
+    returnLocation: dropOff.name, returnHours: dropOff.operatingHours,
     quote,
   };
   const reference = "GM-" + randomBytes(6).toString("hex").toUpperCase();
   const [start, end] = tripRange(trip);
-  const now = new Date().toISOString();
   const [, result] = await db.batch([
     {
       sql: `INSERT INTO rental_requests
               (reference, request_id, fingerprint, vehicle_id, starts, ends, details, created_at, updated_at, status)
             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE EXISTS (SELECT 1 FROM fleet_cars WHERE id = ? AND revision = ?)
+              AND EXISTS (SELECT 1 FROM site_settings WHERE id = 1 AND revision = ?)
               AND ? > ${malaysiaNow}
               AND NOT EXISTS (
               SELECT 1 FROM (${busyPeriods}) WHERE vehicle_id = ?
               AND starts < ? AND (ends IS NULL OR ends > ?)
             ) ON CONFLICT(request_id) DO NOTHING`,
       args: [reference, requestId, fingerprint, vehicleId, start, end, JSON.stringify(details),
-        now, now, manual ? "confirmed" : "pending", vehicleId, vehicle.revision, start, vehicleId, end, start],
+        now, now, manual ? "confirmed" : "pending", vehicleId, vehicle.revision, settings.revision, start, vehicleId, end, start],
     },
     findRequest,
   ], "write");
   const saved = result.rows[0];
+  if (!saved && (await getSettings(db)).revision !== settings.revision) throw outdated;
   if (!saved && (await getCar(db, vehicleId))?.revision !== vehicle.revision) throw changed;
   if (!saved) throw new RequestError(409, "This car is already reserved. Choose another car or different dates.");
   if (saved.fingerprint !== fingerprint) {
@@ -187,28 +223,55 @@ function normalizedPhone(value: string) {
   return digits.startsWith("0") ? "6" + digits : digits;
 }
 
-const statusSchema = z.strictObject({ reference: referenceSchema, phone: phoneSchema });
+const trackingSchema = z.strictObject({ reference: referenceSchema });
+export const statusSchema = z.strictObject({ reference: referenceSchema, phone: phoneSchema });
+
+export function verifyBookingPhone(details: Pick<StaffRequest, "phone">, phone: string) {
+  if (normalizedPhone(details.phone) !== normalizedPhone(phone)) {
+    throw new RequestError(404, "We could not match that reference and phone number.");
+  }
+}
+
 async function matchingRequest(db: Client, body: unknown) {
   const parsed = statusSchema.safeParse(body);
   const missing = new RequestError(404, "We could not match that reference and phone number.");
   if (!parsed.success) throw missing;
   const { reference, phone } = parsed.data;
   const { rows } = await db.execute({
-    sql: `SELECT r.details, ${effectiveStatus} AS status FROM ${requestJoin} WHERE r.reference = ?`,
+    sql: `SELECT r.details, ${effectiveStatus} AS status,
+          EXISTS(SELECT 1 FROM booking_payments WHERE reference = r.reference) AS has_receipt
+          FROM ${requestJoin} WHERE r.reference = ?`,
     args: [reference],
   });
   if (!rows.length) throw missing;
   const details: StaffRequest = JSON.parse(String(rows[0].details));
-  if (normalizedPhone(details.phone) !== normalizedPhone(phone)) throw missing;
+  verifyBookingPhone(details, phone);
   // Explicitly select the fields customers may retrieve. No contact or staff notes.
   const { vehicleName, trip, pickupLocation, returnLocation, quote, extras } = details;
   const summary = { reference, status: rows[0].status as Status, vehicleName,
     trip, pickupLocation, returnLocation, quote, extras };
-  return { summary, storedPhone: details.phone };
+  return { summary, storedPhone: details.phone, receiptAvailable: Boolean(rows[0].has_receipt) };
 }
 
 export async function lookupStatus(db: Client, body: unknown) {
   return (await matchingRequest(db, body)).summary;
+}
+
+// A reference alone reveals only progress. A supplied phone must always match,
+// even if the customer could have requested basic tracking without it.
+export async function trackRequest(db: Client, body: unknown) {
+  const parsed = trackingSchema.safeParse(body);
+  if (!parsed.success) {
+    const { summary, receiptAvailable } = await matchingRequest(db, body);
+    return { ...summary, receiptAvailable };
+  }
+  const { reference } = parsed.data;
+  const { rows } = await db.execute({
+    sql: `SELECT ${effectiveStatus} AS status FROM ${requestJoin} WHERE r.reference = ?`,
+    args: [reference],
+  });
+  if (!rows.length) throw new RequestError(404, "We could not match that request reference.");
+  return { reference, status: rows[0].status as Status };
 }
 
 export async function withdrawRequest(db: Client, body: unknown) {
@@ -219,7 +282,7 @@ export async function withdrawRequest(db: Client, body: unknown) {
           WHERE reference = ? AND status = 'pending' AND json_extract(details, '$.phone') = ?`,
     args: [new Date().toISOString(), summary.reference, storedPhone],
   });
-  if (!result.rowsAffected) throw new RequestError(409, "Only pending requests can be withdrawn. Check the latest status.");
+  if (!result.rowsAffected) throw new RequestError(409, "Only pending requests can be cancelled here. Check the latest status.");
   return { ...summary, status: "cancelled" as const };
 }
 

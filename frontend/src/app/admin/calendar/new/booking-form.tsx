@@ -6,6 +6,8 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { CalendarCheck, CarFront } from "lucide-react";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { ADD_ONS } from "@/lib/catalogue";
+import { useSettings } from "@/components/site-settings";
+import { JourneyFields, TripFees } from "../journey";
 import type { FleetCar } from "@/lib/fleet-fields";
 import { tripLines } from "@/lib/format-trip";
 import { estimate, malaysiaToday, rentalDays, supportsTrip, validateTrip, type Trip } from "@/lib/rental";
@@ -62,7 +64,10 @@ type Props = { initial: Trip; fleet: FleetCar[]; preselected: string; now: numbe
 export function BookingForm({ initial, fleet, preselected, now, missingCar, checking }: Props) {
   const router = useRouter();
   const [reloading, startTransition] = useTransition();
+  const { locations, revision } = useSettings();
   const [trip, setTrip] = useState(initial);
+  const [journey, setJourney] = useState({ destination: "", purpose: "", outsideSandakan: false });
+  const shortTrip = journey.outsideSandakan && rentalDays(trip) < 2;
   const [selectedId, setSelectedId] = useState(preselected);
   // Keep the customer fields mounted while an edited trip is being rechecked.
   const showBooking = !checking || !!selectedId;
@@ -76,7 +81,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
   const ready = availability.ready && !reloading;
   const cars = ready ? fleet.filter(car => supportsTrip(car, trip) && !availability.unavailable.includes(car.id)) : [];
   const car = cars.find(item => item.id === selectedId);
-  const quote = car && estimate(car, trip, extras);
+  const quote = car && estimate(car, trip, extras, locations, journey.outsideSandakan);
   const amount = rental === "" ? quote?.rental : Number(rental);
   const securityDeposit = deposit === "" ? quote?.deposit : Number(deposit);
 
@@ -93,8 +98,8 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || !car) return;
-    const invalid = validateTrip(trip);
+    if (saving || !car || shortTrip) return;
+    const invalid = validateTrip(trip, new Date(), false, locations);
     if (invalid) return setMessage(invalid);
     const data = new FormData(event.currentTarget);
     const text = (key: string) => String(data.get(key) ?? "").trim();
@@ -115,6 +120,8 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
         body: JSON.stringify({
           requestId: requestId.current, vehicleId: car.id, revision: car.revision,
           name, phone, email: text("email"), notes: text("notes"), source: text("source"), trip, addOnIds: extras,
+          destination: journey.destination.trim() || undefined, purpose: journey.purpose.trim() || undefined,
+          outsideSandakan: journey.outsideSandakan, settingsRevision: revision,
           rentalOverride: rental === "" ? undefined : Number(rental),
           depositOverride: deposit === "" ? undefined : Number(deposit),
         }),
@@ -148,6 +155,10 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
           refresh={refresh} error={availability.error} missingCar={missingCar} />
         {showBooking && <>
           {checking && <p role="status" className="sr-only">Continue with customer details and booking summary below.</p>}
+          <section className={panel}>
+            <h2 className="mb-4 text-xl font-extrabold tracking-tight">Travel plans</h2>
+            <JourneyFields value={journey} change={setJourney} days={rentalDays(trip)} />
+          </section>
           <CustomerFields />
           <Extras selected={extras} change={setExtras} days={rentalDays(trip)} />
         </>}
@@ -163,7 +174,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
                 <p className="mt-1 text-xs font-semibold text-[#52695f]">{car.id.toUpperCase()} · {quote.days} {quote.days === 1 ? "day" : "days"}</p>
               </div>
             </div>
-            <dl>{tripLines(trip).map(stop => <div className="stop" key={stop.label}>
+            <dl>{tripLines(trip, locations).map(stop => <div className="stop" key={stop.label}>
               <dt>{stop.label}</dt><dd>{stop.date} · {stop.time}<br />{stop.place}</dd>
             </div>)}</dl>
             <fieldset disabled={saving} className="border-t border-[#e5ece7] pt-4 text-sm font-bold">
@@ -178,13 +189,14 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
                 </label>
               </div>
               <p className="mt-2 text-xs font-medium leading-5 text-[#52695f]">
-                Enter the trip price before extras. Leave blank for listed rates.
+                Enter the rental price before fees and extras. Leave blank for listed rates.
               </p>
             </fieldset>
             <dl aria-live="polite" className="totals tabular-nums">
               <div><dt>Rental</dt><dd>{formatCurrency(amount)}</dd></div>
               <div><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>
-              <div className="total"><dt>Total</dt><dd>{formatCurrency(amount + quote.extras)}</dd></div>
+              <TripFees quote={quote} />
+              <div className="total"><dt>Total</dt><dd>{formatCurrency(amount + quote.total - quote.rental)}</dd></div>
               <div><dt>Separate deposit</dt><dd>{formatCurrency(securityDeposit)}</dd></div>
             </dl>
           </>
@@ -198,7 +210,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
           Confirming reserves the car now. No message or payment is sent.
         </p>
         {message && <p role="alert" className="field-error">{message}</p>}
-        <button type="submit" className="action lime mt-5 w-full" disabled={!car || saving}>
+        <button type="submit" className="action lime mt-5 w-full" disabled={!car || saving || shortTrip}>
           <CalendarCheck size={17} aria-hidden="true" />{saving ? "Confirming…" : "Confirm booking"}
         </button>
         <Link href="/admin/calendar" className="mt-2 block py-3 text-center text-sm font-bold hover:underline">Cancel</Link>

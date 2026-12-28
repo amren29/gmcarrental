@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
-import { LOCATIONS } from "@/lib/catalogue";
+import { useSettings } from "@/components/site-settings";
 import type { FleetCar } from "@/lib/fleet-fields";
-import { locationName } from "@/lib/format-trip";
 import { estimate, movePickup, rentalDays, type Trip } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
 
@@ -14,6 +13,7 @@ export const grid = "grid min-w-0 gap-4 text-sm font-bold sm:grid-cols-2 [&>labe
 export function TripFields({ trip, today, change }: {
   trip: Trip; today: string; change: (trip: Trip) => void;
 }) {
+  const { locations } = useSettings();
   return (
     <section className={panel}>
       <h2 className="mb-5 text-xl font-extrabold tracking-tight">Trip details</h2>
@@ -23,18 +23,22 @@ export function TripFields({ trip, today, change }: {
           const label = pickup ? "Pick-up" : "Drop-off";
           const date = pickup ? "pickupDate" : "returnDate";
           const time = pickup ? "pickupTime" : "returnTime";
-          const location = LOCATIONS.find(item => item.id === trip[key]);
+          const location = locations.find(item => item.id === trip[key]);
+          const fee = (pickup ? location?.pickupFee : location?.returnFee) ?? 0;
           return (
             <div key={key} className="min-w-0">
               <label className="block">{label} location
-                <select className={field} value={trip[key]} onChange={e => {
+                <select required className={field} value={location?.id ?? ""} onChange={e => {
                   const samePlace = pickup && trip.pickup === trip.return;
                   change({ ...trip, [key]: e.target.value, ...(samePlace && { return: e.target.value }) });
                 }}>
-                  {LOCATIONS.map(place => <option key={place.id} value={place.id}>{locationName(place.id)}</option>)}
+                  {!location && <option value="">Select a location</option>}
+                  {locations.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
                 </select>
               </label>
-              <p className="mt-1.5 text-xs font-medium text-[#52695f]">{location?.operatingHours}</p>
+              {location && <p className="mt-1.5 text-xs font-medium text-[#52695f]">
+                {location.operatingHours} · {fee > 0 ? formatCurrency(fee) + " fee" : "No fee"}
+              </p>}
               <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-2 max-[375px]:grid-cols-1">
                 <label className="min-w-0">{label} date
                   <input required type="date" className={field + " !px-2"} value={trip[date]}

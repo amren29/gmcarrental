@@ -1,3 +1,4 @@
+import { customerFields } from "../request-fields";
 import { randomBytes, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip } from "../../src/lib/rental";
@@ -108,7 +109,7 @@ test("a filtered bulk selection deletes only the reviewed requests and protects 
       headers: { Origin: baseURL! },
       data: {
         requestId: randomUUID(), name: prefix + suffix, phone: "0120001111", vehicleId: "v1",
-        trip, revision: 0, addOnIds: [],
+        trip, revision: 0, ...customerFields,
       },
     });
     expect(result.status()).toBe(201);

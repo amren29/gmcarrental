@@ -1,3 +1,4 @@
+import { fillTrip, reviewRequest, showTrip } from "./customer-request";
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./staff-login";
 
@@ -11,7 +12,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 async function checkStatus(page: Page, reference: string, expected: string) {
   await page.goto("/request-status");
   await page.getByLabel("Request reference").fill(reference);
-  await page.getByLabel("Phone number").fill(phone);
+  await expect(page.getByLabel("Phone number")).toHaveCount(0);
   await page.getByRole("button", { name: "Check status" }).click();
   await expect(page.getByRole("heading", { name: expected, exact: true })).toBeVisible();
 }
@@ -54,18 +55,23 @@ test("a staff confirmation reserves the requested car and updates the customer t
 
   await page.getByLabel("Full name").fill("Sample Renter");
   await page.getByLabel("Phone number").fill(phone);
-  await page.getByRole("checkbox", { name: /Child Seat/i }).check();
+  await expect(page.getByRole("checkbox", { name: /Child Seat/i })).toHaveCount(0);
+  await fillTrip(page, true);
+  await expect(page.locator(".totals .total")).toContainText("RM 405");
+  await reviewRequest(page);
   await page.getByRole("button", { name: "Send request" }).click();
   const referenceText = page.getByText(/^GM-[A-F0-9]{12}$/);
   await expect(referenceText).toBeVisible();
   await expect(page.getByText("No payment has been taken.")).toBeVisible();
-  await expect(page.getByText("Child Seat", { exact: true })).toBeVisible();
+  await expect(page.locator(".totals .total")).toContainText("RM 405");
+  await expect(page.locator(".totals")).toContainText("RM 150");
   const reference = await referenceText.innerText();
   await checkStatus(page, reference, "Pending");
-  await page.getByLabel("Phone number").fill("+60 12 000 2222");
-  await page.getByRole("button", { name: "Check status" }).click();
+  await expect(page.getByText("Perodua Myvi", { exact: true })).toHaveCount(0);
+  await showTrip(page, "+60 12 000 2222");
   await expect(page.getByRole("alert").filter({ hasText: /could not match/i })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Pending" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Pending" })).toBeVisible();
+  await expect(page.getByText("Perodua Myvi", { exact: true })).toHaveCount(0);
 
   await page.goto("/admin/bookings");
   await expect(page).toHaveURL(/\/admin\/login/);
@@ -73,8 +79,11 @@ test("a staff confirmation reserves the requested car and updates the customer t
   const card = page.getByRole("article").filter({ hasText: reference });
   await expect(card).toContainText("Sample Renter");
   await expect(card).toContainText("Perodua Myvi");
-  await expect(card).toContainText("Child Seat");
-  await expect(card).toContainText("Kota Kinabalu City Centre");
+  await expect(card).toContainText("Lahad Datu");
+  await expect(card).toContainText("Family visit");
+  await expect(card).toContainText("Terms accepted");
+  await expect(card).toContainText("RM 405");
+  await expect(card).toContainText("Sandakan City Centre");
   await card.getByRole("button", { name: "Confirm" }).click();
   await expect(card).toContainText("confirmed");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -82,13 +91,19 @@ test("a staff confirmation reserves the requested car and updates the customer t
   await page.goto("/admin/bookings");
   await expect(page).toHaveURL(/\/admin\/login/);
   await checkStatus(page, reference, "Confirmed");
+  await expect(page.getByText("Perodua Myvi", { exact: true })).toHaveCount(0);
+  await showTrip(page, phone);
+  await expect(page.locator(".totals .total")).toContainText("RM 405");
+  await expect(page.locator(".totals")).toContainText("RM 150");
+  await expect(page.getByRole("button", { name: /Download invoice/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Download receipt/i })).toHaveCount(0);
 
   await page.goto(results.href);
   await expect(page.getByRole("link", { name: "Toyota Vios" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Perodua Myvi" })).toHaveCount(0);
   await page.goto(booking.href);
   await expect(page.getByText(/booked for those dates/i)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send request" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Review request" })).toHaveCount(0);
 });
 
 test.describe("phone layout", () => {
@@ -112,7 +127,7 @@ test("unknown vehicles and legacy checkout links cannot create false bookings", 
   for (const url of ["/vehicles/missing", "/booking/missing"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { name: /couldn.t find that page/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Send request" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Review request" })).toHaveCount(0);
   }
   for (const url of ["/checkout/v3?total=1", "/confirmation?ref=GM-FAKE"]) {
     await page.goto(url);

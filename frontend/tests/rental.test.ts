@@ -53,13 +53,15 @@ test("trip links include just the itinerary and preserve different drop-offs", (
   assert.equal(validateTrip(oneWay, now), null);
 });
 
-test("legacy names resolve to IDs and missing return fields follow pickup", () => {
+test("active names resolve to IDs, retired names are rejected and missing return fields follow pickup", () => {
   const params = new URLSearchParams({ pickup: LOCATIONS.find(l => l.id === "9")!.name, pickupDate: "2028-02-27" });
   assert.deepEqual(readTrip(params, now), {
     ...trip, pickup: "9", return: "9", pickupDate: "2028-02-27", returnDate: "2028-03-01",
   });
-  params.set("pickup", "Kota Kinabalu International Airport");
+  params.set("pickup", "Sandakan Airport (SDK)");
   assert.equal(readTrip(params, now).pickup, "5");
+  params.set("pickup", "Kota Kinabalu International Airport");
+  assert.ok(validateTrip(readTrip(params, now), now));
 });
 
 test("explicitly bad or empty fields stay invalid rather than switching to defaults", () => {
@@ -89,7 +91,7 @@ test("both pickup and drop-off must be within their respective operating hours",
   const oneWay = { ...trip, pickupTime: "06:00", return: "10", returnTime: "18:00" };
   assert.equal(validateTrip(oneWay, now), null);
   assert.match(validateTrip({ ...oneWay, pickupTime: "05:59" }, now)!, /airport/i);
-  assert.match(validateTrip({ ...oneWay, returnTime: "18:01" }, now)!, /Tanjung Aru/i);
+  assert.match(validateTrip({ ...oneWay, returnTime: "18:01" }, now)!, /Bandar Indah/i);
   assert.ok(validateTrip({ ...trip, returnTime: "23:01" }, now));
   assert.equal(validateTrip({ ...trip, returnTime: "23:00" }, now), null);
 });
@@ -108,6 +110,20 @@ test("each started 24-hour period counts, even on the same day", () => {
   assert.equal(rentalDays({ ...trip, returnDate: "2028-01-03", returnTime: "10:01" }), 2);
   assert.equal(rentalDays({ ...trip, returnDate: trip.pickupDate }), 0);
   assert.equal(rentalDays({ ...trip, pickupDate: "" }), 0);
+});
+
+test("one-way fees apply once at the selected endpoints and add to the daily destination charge", () => {
+  const locations = LOCATIONS.map(loc => ({
+    ...loc, pickupFee: loc.id === "5" ? 15 : 50, returnFee: loc.id === "9" ? 20 : 60,
+  }));
+  const oneWay = { ...trip, return: "9" };
+  const quote = estimate(car, oneWay, [], locations, true);
+  assert.equal(quote.pickupFee, 15);
+  assert.equal(quote.returnFee, 20);
+  assert.equal(quote.outsideFee, 150);
+  assert.equal(quote.total, 360 + 15 + 20 + 150);
+  assert.equal(estimate(car, oneWay, [], locations).total, 360 + 15 + 20);
+  assert.equal(estimate(car, trip, [], locations).total, 360 + 15 + 60);
 });
 
 test("a single estimate separates the deposit and applies each selected add-on once per day", () => {

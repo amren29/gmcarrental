@@ -25,7 +25,7 @@ function header(page: PDFPage, data: CustomerDocument, { text }: TypeTools) {
   page.drawSvgPath("M35 0H17C11 0 6 4 4.5 10L2.75 17C1.25 23 4 27 10 27H28L32 11H18L16.75 16H23.75L22.5 21H12.5C10 21 8.9 19.4 9.5 17L11.25 10C11.85 7.6 13.75 6 16.25 6H33.5Z M31 27L38 0H46L50.7 13L62 0H70L63 27H56L60.2 11L47.5 25L42 11L38 27Z",
     { x: left, y: height - 24, scale: 0.94, color: lime });
   text(page, "Car Rental", left + 72, 47, 17, true, white);
-  text(page, "Kota Kinabalu, Sabah  /  Malaysia", left, 69, 9.5, false, white);
+  text(page, "Sandakan, Sabah  /  Malaysia", left, 69, 9.5, false, white);
   text(page, titles[data.type], right, 48, 24, true, white, true);
   text(page, data.number, right, 69, 10, true, lime, true);
 
@@ -50,12 +50,15 @@ function tripInfo(page: PDFPage, data: CustomerDocument, tools: TypeTools) {
     { x: left, label: "PICK-UP", date: trip.pickupDate, time: trip.pickupTime, place: pickupLocation },
     { x: middle, label: "RETURN", date: trip.returnDate, time: trip.returnTime, place: returnLocation },
   ];
+  let extraHeight = 0;
   for (const stop of stops) {
     text(page, stop.label, stop.x, y, 9, true, muted);
     text(page, dayLabel(stop.date) + "  ·  " + timeLabel(stop.time), stop.x, y + 18, 11, true);
-    text(page, stop.place, stop.x, y + 34, 9.8, false, muted);
+    const lines = wrap(stop.place, 240, 9.8);
+    lines.forEach((line, index) => text(page, line, stop.x, y + 34 + 14 * index, 9.8, false, muted));
+    extraHeight = Math.max(extraHeight, (lines.length - 1) * 14);
   }
-  return y + 58;
+  return y + 58 + extraHeight;
 }
 
 type PaymentRequest = CustomerDocument & { type: "request" };
@@ -155,7 +158,7 @@ async function paymentRequest(pdf: PDFDocument, first: PDFPage, data: PaymentReq
   }
 }
 
-function invoice(page: PDFPage, data: CustomerDocument, tools: TypeTools, y: number) {
+function invoice(pdf: PDFDocument, page: PDFPage, data: CustomerDocument, tools: TypeTools, y: number) {
   const { text, wrap } = tools;
   const { summary } = data.booking;
   block(page, left, y, span, 30);
@@ -175,7 +178,23 @@ function invoice(page: PDFPage, data: CustomerDocument, tools: TypeTools, y: num
     y += Math.max(0, rows.length - 1) * 14;
     rule(page, y + 14);
   }
-  y += 43;
+  for (const [label, fee] of [
+    ["Pickup fee", data.pickupFee], ["Return fee", data.returnFee],
+    ["Outside Sandakan · " + data.days + " days", data.outsideFee],
+  ] as const) {
+    if (!fee) continue;
+    y += 29;
+    text(page, label, left + 12, y, 10, true);
+    text(page, formatSen(fee), right - 12, y, 10, true, ink, true);
+    rule(page, y + 14);
+  }
+  // Keep the total, balance and deposit together on long invoices.
+  y += 37;
+  if (y + 223 > 750) {
+    page = pdf.addPage([width, height]);
+    header(page, data, tools);
+    y = 176;
+  }
   text(page, "Rental total", left + 12, y, 11, true);
   text(page, formatSen(summary.total), right - 12, y, 11, true, ink, true);
   text(page, "Paid towards rental", left + 12, y + 24, 10, false, muted);
@@ -252,13 +271,13 @@ export async function renderDocument(data: CustomerDocument) {
   pdf.setTitle(titles[data.type] + " · " + data.number);
   pdf.setAuthor("GM Car Rental");
   pdf.setCreator("GM Car Rental");
-  const names = [data.booking.name, data.booking.vehicleName];
+  const names = [data.booking.name, data.booking.vehicleName, data.pickupLocation, data.returnLocation];
   if (data.type === "request") names.push(data.instructions.bank, data.instructions.holder);
   const tools = await typography(pdf, names);
   const page = pdf.addPage([width, height]);
   header(page, data, tools);
   const start = tripInfo(page, data, tools);
-  if (data.type === "invoice") invoice(page, data, tools, start);
+  if (data.type === "invoice") invoice(pdf, page, data, tools, start);
   else if (data.type === "request") await paymentRequest(pdf, page, data, tools, start);
   else receipt(pdf, page, data, tools, start);
 

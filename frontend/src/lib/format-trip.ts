@@ -6,9 +6,8 @@ export const categories: Record<VehicleCategory, string> = {
   mini: "Compact", economy: "Economy", suv: "SUV", sedan: "Sedan", mpv: "MPV", luxury: "Luxury", van: "4×4",
 };
 
-export function locationName(id: string) {
-  if (id === "5") return "Kota Kinabalu Airport (KKIA)";
-  return LOCATIONS.find(item => item.id === id)?.name ?? "Select a location";
+export function locationName(id: string, locations = LOCATIONS) {
+  return locations.find(item => item.id === id)?.name ?? "Select a location";
 }
 
 export function dayLabel(date: string) {
@@ -24,9 +23,9 @@ export function timeLabel(time: string) {
   return (Number(h) % 12 || 12) + ":" + m + (Number(h) < 12 ? " am" : " pm");
 }
 
-export function tripLines(trip: Trip) {
+export function tripLines(trip: Trip, locations = LOCATIONS) {
   return [
-    { label: "Pick-up", place: locationName(trip.pickup), date: dayLabel(trip.pickupDate), time: timeLabel(trip.pickupTime) },
-    { label: "Drop-off", place: locationName(trip.return), date: dayLabel(trip.returnDate), time: timeLabel(trip.returnTime) },
+    { label: "Pick-up", place: locationName(trip.pickup, locations), date: dayLabel(trip.pickupDate), time: timeLabel(trip.pickupTime) },
+    { label: "Drop-off", place: locationName(trip.return, locations), date: dayLabel(trip.returnDate), time: timeLabel(trip.returnTime) },
   ];
 }

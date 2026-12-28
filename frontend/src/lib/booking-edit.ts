@@ -12,7 +12,12 @@ export type EditBooking = {
   vehicleName: string;
   pickupLocation: string;
   returnLocation: string;
+  pickupHours?: string;
+  returnHours?: string;
   trip: Trip;
+  destination?: string;
+  purpose?: string;
+  outsideSandakan?: boolean;
   extras: string[];
   quote: ReturnType<typeof estimate>;
 };
@@ -32,7 +37,10 @@ export function confirmationText(item: Pick<EditBooking,
     "Return · " + dayLabel(trip.returnDate) + " at " + timeLabel(trip.returnTime) + " · " + item.returnLocation,
     "All times are local to Sabah.",
     ...(item.extras.length ? ["Extras · " + item.extras.join(", ")] : []),
-    "Rental including extras · " + formatCurrency(quote.total),
+    ...(quote.pickupFee ? ["Pick-up fee · " + formatCurrency(quote.pickupFee)] : []),
+    ...(quote.returnFee ? ["Return fee · " + formatCurrency(quote.returnFee)] : []),
+    ...(quote.outsideFee ? ["Outside Sandakan · " + formatCurrency(quote.outsideFee)] : []),
+    "Rental total · " + formatCurrency(quote.total),
     "Separate deposit · " + formatCurrency(quote.deposit),
   ].join("\n");
 }

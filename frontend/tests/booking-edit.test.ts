@@ -1,3 +1,4 @@
+import { customerFields } from "./request-fields";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
@@ -16,7 +17,7 @@ async function fixture(t: TestContext, status: "pending" | "confirmed" | "active
   const request = { name: "Test driver", phone: "0000000000", trip: defaultTrip(), addOnIds: ["a1"],
     requestId: randomUUID(), vehicleId: "v3", revision: 0 };
   const manual = { ...request, source: "Phone", rentalOverride: 220, depositOverride: 0 };
-  const { reference } = status === "pending" ? await addRequest(db, request) : await addManualBooking(db, manual);
+  const { reference } = status === "pending" ? await addRequest(db, { ...request, ...customerFields }) : await addManualBooking(db, manual);
   if (status === "active" || status === "overdue") {
     assert.equal(await recordHandover(db, reference, "pickup", { early: true, odometer: 200, fuel: 70 }), "updated");
   }
@@ -42,7 +43,7 @@ test("changing a pending request updates the customer receipt without reserving 
   }
   const { booking } = await saveEdit(db, { ...edit, vehicleId: "v1", trip });
   assert.equal(booking.status, "pending");
-  assert.deepEqual(booking.quote, { days: 2, rental: 240, extras: 30, total: 270, deposit: 300 });
+  assert.deepEqual(booking.quote, { days: 2, rental: 240, extras: 0, total: 240, deposit: 300 });
   const receipt = await lookupStatus(db, { reference: edit.reference, phone: manual.phone });
   assert.deepEqual(receipt.trip, trip);
   assert.equal(receipt.vehicleName, "Toyota Vios");

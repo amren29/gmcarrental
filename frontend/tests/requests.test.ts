@@ -1,9 +1,10 @@
+import { customerFields } from "./request-fields";
 import { randomUUID, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
 import { ADD_ONS, LOCATIONS, VEHICLES } from "../src/lib/catalogue";
-import { defaultTrip, estimate } from "../src/lib/rental";
+import { defaultTrip, estimate, withDuration } from "../src/lib/rental";
 import { initialize } from "../src/lib/server/database";
 import { getUnavailableVehicleIds } from "../src/lib/server/availability";
 import { addRequest, changeStatus, listRequests, lookupStatus, recordHandover, withdrawRequest } from "../src/lib/server/requests";
@@ -21,7 +22,8 @@ async function fixture(t: TestContext) {
     phone: "+60 12-000 1111",
     vehicleId: "v3",
     trip: defaultTrip(),
-    addOnIds: [ADD_ONS[0].id],
+    revision: 0,
+    ...customerFields,
   };
   return { db, request };
 }
@@ -38,8 +40,13 @@ test("a retry creates one pending request and saves the server-calculated quote"
   assert.equal(items[0].name, "Example Renter");
   assert.deepEqual(items[0].trip, request.trip);
   const car = VEHICLES.find(vehicle => vehicle.id === request.vehicleId)!;
-  assert.deepEqual(items[0].quote, estimate(car, request.trip, request.addOnIds));
-  assert.deepEqual(items[0].extras, [ADD_ONS[0].name]);
+  assert.deepEqual(items[0].quote, estimate(car, request.trip, []));
+  assert.deepEqual(items[0].extras, []);
+  assert.equal(items[0].destination, request.destination);
+  assert.equal(items[0].purpose, request.purpose);
+  assert.equal(items[0].email, request.email);
+  assert.equal(items[0].termsAcceptedAt, items[0].createdAt);
+  assert.ok(items[0].termsVersion);
 });
 
 test("unknown data, fake prices, malformed contacts and unavailable trips are rejected", async t => {
@@ -47,7 +54,11 @@ test("unknown data, fake prices, malformed contacts and unavailable trips are re
   for (const overrides of [
     { name: " " }, { email: "x" }, { phone: "01234" }, { requestId: "bad" },
     { vehicleId: "unknown" }, { total: 1 }, { status: "confirmed" },
-    { addOnIds: ["fake"] }, { addOnIds: [...request.addOnIds, ...request.addOnIds] },
+    { addOnIds: ["fake"] }, { addOnIds: [ADD_ONS[0].id] }, { addOnIds: [ADD_ONS[0].id, ADD_ONS[0].id] },
+    { email: "" }, { email: undefined }, { destination: " " }, { purpose: " " },
+    { destination: "x".repeat(121) }, { purpose: "x".repeat(121) },
+    { outsideSandakan: "false" }, { outsideSandakan: undefined }, { termsAccepted: false },
+    { termsAccepted: undefined }, { settingsRevision: undefined }, { outsideFee: 0 },
     { trip: { ...request.trip, return: "unknown" } },
     { trip: { ...request.trip, pickupDate: "2001-01-01" } },
     { trip: { ...request.trip, returnDate: request.trip.pickupDate } },
@@ -55,6 +66,45 @@ test("unknown data, fake prices, malformed contacts and unavailable trips are re
     await assert.rejects(addRequest(db, { ...request, ...overrides }), { status: 400 });
   }
   assert.equal((await listRequests("all", 1, db)).items.length, 0);
+});
+
+test("out-of-area requests require two billed days and the server applies RM 50 per day", async t => {
+  const { db, request } = await fixture(t);
+  const outside = { ...request, destination: "Lahad Datu", outsideSandakan: true };
+  const oneDay = withDuration(request.trip, 1);
+  await assert.rejects(addRequest(db, { ...outside, trip: oneDay }), { status: 400 });
+  await assert.rejects(addRequest(db, { ...outside, settingsRevision: 1 }), { status: 409 });
+  const trip = { ...oneDay, returnTime: "10:30" };
+  const saved = await addRequest(db, { ...outside, trip });
+  const { items } = await listRequests("pending", 1, db);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].reference, saved.reference);
+  assert.equal(items[0].outsideSandakan, true);
+  assert.equal(items[0].quote.days, 2);
+  assert.equal(items[0].quote.outsideFee, 100);
+  assert.equal(items[0].quote.total, items[0].quote.rental + 100);
+});
+
+test("fee changes require a fresh quote and never overwrite a previously accepted request", async t => {
+  const { db, request } = await fixture(t);
+  const original = await addRequest(db, request);
+  await db.execute(`UPDATE site_settings SET revision=revision+1,
+    details=json_set(details,'$.locations[0].pickupFee',12,'$.locations[0].returnFee',7)`);
+  assert.deepEqual(await addRequest(db, request), original);
+  const next = { ...request, requestId: randomUUID() };
+  await assert.rejects(addRequest(db, next), { status: 409 });
+  const revised = await addRequest(db, { ...next, settingsRevision: 1 });
+  const before = await lookupStatus(db, { reference: original.reference, phone: request.phone });
+  const after = await lookupStatus(db, { reference: revised.reference, phone: request.phone });
+  assert.equal(before.quote.total, before.quote.rental);
+  assert.equal(after.quote.total, before.quote.total + 19);
+  assert.equal(after.quote.pickupFee, 12);
+  assert.equal(after.quote.returnFee, 7);
+
+  await db.execute(`UPDATE site_settings SET revision=revision+1,
+    details=json_set(details,'$.locations[0].active',json('false'))`);
+  await assert.rejects(addRequest(db, { ...request, requestId: randomUUID(), settingsRevision: 2 }), { status: 400 });
+  assert.deepEqual(await lookupStatus(db, { reference: revised.reference, phone: request.phone }), after);
 });
 
 test("only one overlapping confirmation succeeds and cancellation restores availability", async t => {
@@ -98,7 +148,7 @@ test("staff reference search finds only the matching booking and combines with s
   assert.equal((await listRequests("all", 1, db, "invalid")).items.length, 0);
 });
 
-test("status lookup requires both fields and never returns personal data", async t => {
+test("full trip lookup requires both fields and never returns personal data", async t => {
   const { db, request } = await fixture(t);
   const { reference } = await addRequest(db, { ...request, email: "renter@example.test", notes: "Private customer note" });
   await changeStatus(db, reference, "confirmed");
@@ -107,8 +157,8 @@ test("status lookup requires both fields and never returns personal data", async
   assert.deepEqual(await lookupStatus(db, { reference: reference.toLowerCase(), phone: "0120001111" }),
     {
       reference, status: "confirmed", trip: request.trip, vehicleName: car.brand + " " + car.model,
-      pickupLocation: airport, returnLocation: airport, quote: estimate(car, request.trip, request.addOnIds),
-      extras: [ADD_ONS[0].name],
+      pickupLocation: airport, returnLocation: airport, quote: estimate(car, request.trip, []),
+      extras: [],
     });
   await assert.rejects(lookupStatus(db, { reference, phone: "0120001112" }), { status: 404 });
   await assert.rejects(lookupStatus(db, { reference: "GM-000000000000", phone: request.phone }), { status: 404 });

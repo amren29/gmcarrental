@@ -7,7 +7,9 @@ type RequestDraft = {
   phone: string;
   email: string;
   notes: string;
-  extras: string[];
+  destination: string;
+  purpose: string;
+  outsideSandakan?: boolean;
 };
 
 const DraftContext = createContext<{

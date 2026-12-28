@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSettings } from "@/components/site-settings";
 import { tripQuery, validateTrip, type Trip } from "@/lib/rental";
 
 type Result = { key: string; unavailable: string[]; error?: string };
@@ -6,9 +7,10 @@ type Result = { key: string; unavailable: string[]; error?: string };
 export function useAvailability(trip: Trip, now: number) {
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const invalid = validateTrip(trip, new Date(now));
+  const { locations, revision } = useSettings();
+  const invalid = validateTrip(trip, new Date(now), false, locations);
   const query = tripQuery(trip);
-  const key = query + "#" + attempt;
+  const key = query + "#" + revision + "#" + attempt;
 
   useEffect(() => {
     if (invalid) return;

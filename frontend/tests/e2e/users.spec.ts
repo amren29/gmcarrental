@@ -38,7 +38,10 @@ test("admin controls a staff account while staff can change only their own passw
     const initial = password(), personal = password(), reset = password();
 
     await expectSignedOut(admin);
+    await admin.goto("/admin/locations");
+    await expect(admin).toHaveURL(login);
     await signIn(admin);
+    await expect(admin.getByRole("link", { name: "Locations", exact: true })).toBeVisible();
     await admin.getByRole("link", { name: "Users", exact: true }).click();
     await expect(admin.getByRole("heading", { name: "Staff accounts" })).toBeVisible();
     await admin.locator("summary").filter({ hasText: "Create user" }).click();
@@ -59,6 +62,10 @@ test("admin controls a staff account while staff can change only their own passw
     await expectSignedOut(staff);
     await signIn(staff, username, initial);
     await expect(staff).toHaveURL(/\/admin\/bookings/);
+    await expect(staff.getByRole("link", { name: "Locations", exact: true })).toHaveCount(0);
+    await staff.goto("/admin/locations");
+    await expect(staff).toHaveURL("/admin/payments");
+    await expect(staff.getByLabel("WhatsApp number")).toHaveCount(0);
     await staff.goto("/admin/payments/setup");
     await expect(staff).toHaveURL("/admin/payments");
     await expect(staff.getByRole("link", { name: "Payment setup" })).toHaveCount(0);

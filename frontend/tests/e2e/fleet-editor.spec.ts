@@ -1,3 +1,4 @@
+import { fillTrip, reviewRequest } from "./customer-request";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
@@ -83,10 +84,10 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await customer.getByLabel("Full name").fill("Fleet Test Renter");
     await customer.getByLabel("Phone number").fill(phone);
     const booking = customer.url();
-    const childSeat = customer.getByRole("checkbox", { name: "Child Seat" });
-    await childSeat.check();
+    await fillTrip(customer, true);
+    const outside = customer.getByRole("radio", { name: "Outside Sandakan" });
     const total = customer.locator(".totals .total");
-    await expect(total).toContainText("RM 405");
+    await expect(total).toContainText("RM 510");
 
     // Change rates while the customer is reviewing the original three-day estimate.
     await staff.getByRole("button", { name: "Make photo 2 cover" }).click();
@@ -97,19 +98,22 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await expect(row).toContainText("RM 900");
     await expect(row).toContainText("RM 3,200");
 
+    await reviewRequest(customer);
     const send = customer.getByRole("button", { name: "Send request" });
     await send.click();
     await expect(customer.getByRole("alert").filter({ hasText: "This listing changed." })).toBeVisible();
     await expect(send).toHaveCount(0);
     await customer.getByRole("button", { name: "Refresh estimate" }).click();
-    await expect(total).toContainText("RM 510");
+    await expect(total).toContainText("RM 615");
     await expect(customer.getByLabel("Full name")).toHaveValue("Fleet Test Renter");
     await expect(customer.getByLabel("Phone number")).toHaveValue(phone);
-    await expect(childSeat).toBeChecked();
+    await expect(outside).toBeChecked();
+    await expect(customer.getByLabel("Destination", { exact: true })).toHaveValue("Lahad Datu");
+    await reviewRequest(customer);
     await send.click();
     await expect(customer.getByRole("heading", { name: "Request received" })).toBeVisible();
     const reference = await customer.getByText(/^GM-[A-F0-9]{12}$/).innerText();
-    await expect(total).toContainText("RM 510");
+    await expect(total).toContainText("RM 615");
     await customer.goto(details);
     await expect.poll(currentPhoto).toBe(new URL(second, details).href);
 
@@ -132,7 +136,7 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await staff.goto("/admin/bookings?reference=" + reference);
     const request = staff.getByRole("article").filter({ hasText: reference });
     await expect(request).toContainText(car);
-    await expect(request).toContainText("RM 510");
+    await expect(request).toContainText("RM 615");
     await expect(request).toContainText("RM 400");
   } finally {
     await guest.close();

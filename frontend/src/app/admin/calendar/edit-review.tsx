@@ -2,6 +2,7 @@ import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import type { EditBooking, EditData, EditPreview } from "@/lib/booking-edit";
 import { rentalCost } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
+import { TripFees } from "./journey";
 
 const field = "mt-2 block h-11 w-full min-w-0 rounded-xl border border-[#becdc6] bg-white px-3 text-base font-medium";
 
@@ -22,7 +23,7 @@ export function EditCars({ data, vehicleId, days, preview, choose }: CarsProps) 
     <section>
       <h3 className="text-base font-extrabold tracking-tight">{locked ? "Car on hire" : "Choose a car"}</h3>
       <p className="mt-1 mb-3 text-xs text-[#52695f]">{locked ? "The car is locked after pick-up." :
-        "Rental amounts exclude extras and the separate deposit."}</p>
+        "Rental amounts exclude fees, extras and the separate deposit."}</p>
       <div role="radiogroup" aria-label="Booking car" className="grid max-h-52 gap-2 overflow-y-auto overscroll-contain px-0.5 py-1">
         {options.map(car => {
           const name = car.brand + " " + car.model;
@@ -64,7 +65,7 @@ type QuoteProps = {
 export function EditQuote({ booking, quote, rental, deposit, swap, setRental, setDeposit }: QuoteProps) {
   const amount = rental === "" ? quote.rental : Number(rental);
   const security = deposit === "" ? quote.deposit : Number(deposit);
-  const total = amount + quote.extras;
+  const total = amount + quote.total - quote.rental;
   const difference = total - booking.quote.total;
   return (
     <section className="min-w-0 border-t border-[#dce5df] pt-4">
@@ -87,6 +88,7 @@ export function EditQuote({ booking, quote, rental, deposit, swap, setRental, se
         <div><dt>Original total</dt><dd>{formatCurrency(booking.quote.total)}</dd></div>
         <div><dt>Revised rental</dt><dd>{formatCurrency(amount)}</dd></div>
         <div><dt className="wrap-anywhere">Extras{booking.extras.length > 0 && " · " + booking.extras.join(", ")}</dt><dd>{formatCurrency(quote.extras)}</dd></div>
+        <TripFees quote={quote} />
         <div className="border-t border-[#cedccf] pt-2 text-base font-extrabold"><dt>New total</dt><dd>{formatCurrency(total)}</dd></div>
         {difference !== 0 && <div><dt>Change in total</dt><dd>{difference > 0 ? "+" : "−"}{formatCurrency(Math.abs(difference))}</dd></div>}
         <div><dt>Separate deposit</dt><dd>{formatCurrency(security)}</dd></div>

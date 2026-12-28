@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient, type Client } from "@libsql/client";
 import { hashFormat, hashPassword } from "./security";
 import { VEHICLES } from "../catalogue";
+import { DEFAULT_SETTINGS } from "../site-settings";
 
 export async function initialize(db: Client, initialHash = "") {
   // An existing fleet can be intentionally empty after handover cleanup.
@@ -53,6 +55,13 @@ export async function initialize(db: Client, initialHash = "") {
       created_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS payments_by_booking ON booking_payments(reference, paid_on)`,
+    `CREATE TABLE IF NOT EXISTS site_settings (
+      id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, details TEXT NOT NULL
+    )`,
+    {
+      sql: "INSERT OR IGNORE INTO site_settings(id,revision,details) VALUES (1,0,?)",
+      args: [JSON.stringify(DEFAULT_SETTINGS)],
+    },
     `CREATE TABLE IF NOT EXISTS payment_settings (
       id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL,
       bank TEXT NOT NULL, holder TEXT NOT NULL, account TEXT NOT NULL, qr BLOB
@@ -115,6 +124,11 @@ export async function initialize(db: Client, initialHash = "") {
     )`,
   ], "write");
   return db;
+}
+
+export function isSampleCatalogue() {
+  return !process.env.GM_LOCAL_DB && !process.env.GM_LOCAL_ADMIN_PASSWORD && !process.env.GM_INITIAL_ADMIN_HASH &&
+    !process.env.VERCEL && !process.env.TURSO_DATABASE_URL && !process.env.TURSO_AUTH_TOKEN && !existsSync("./data/gm.db");
 }
 
 async function connect() {

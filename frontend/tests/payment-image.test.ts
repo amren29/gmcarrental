@@ -18,7 +18,7 @@ async function sample(): Promise<PaymentRequest> {
       trip: { pickup: "5", return: "5", pickupDate: "2028-04-12", pickupTime: "10:00", returnDate: "2028-04-14", returnTime: "12:30" },
       summary: summarizePayments("confirmed", { total: 360, deposit: 300 }, 5000, 0),
     },
-    pickupLocation: "KKIA", returnLocation: "KKIA", days: 3, rental: 36000, extraCharge: 0, extras: [], entries: [],
+    pickupLocation: "Sandakan", returnLocation: "Sandakan", pickupFee: 0, returnFee: 0, outsideFee: 0, days: 3, rental: 36000, extraCharge: 0, extras: [], entries: [],
     instructions: { amount: 8525, purpose: "advance", bank: "Bank & Trust", account: "000000000000", holder: "Test Merchant", qr },
   };
 }

@@ -8,15 +8,16 @@ export function Footer() {
         <div className="flex flex-wrap items-center justify-between gap-6">
           <Logo />
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold">
-            <Link href="/vehicles">Our fleet</Link>
+            <Link href="/vehicles">Rental cars</Link>
             <Link href="/contact">Pickup locations</Link>
             <Link href="/about">How it works</Link>
+            <Link href="/contact#support">Customer service</Link>
             <Link href="/faq">FAQs</Link>
             <Link href="/request-status">Track a request</Link>
           </nav>
         </div>
         <div className="mt-8 pt-6 border-t border-white/20 flex flex-wrap gap-4 text-xs text-white/80">
-          <p className="mr-auto">GM Car Rental &nbsp;·&nbsp; Kota Kinabalu, Sabah</p>
+          <p className="mr-auto">GM Car Rental &nbsp;·&nbsp; Sandakan, Sabah</p>
           <Link href="/terms">Rental terms</Link>
           <Link href="/privacy">Privacy</Link>
         </div>

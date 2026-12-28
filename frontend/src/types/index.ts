@@ -144,6 +144,9 @@ export interface Location {
   city: string;
   coordinates?: { lat: number; lng: number };
   operatingHours: string;
+  pickupFee?: number;
+  returnFee?: number;
+  active?: boolean;
 }
 
 export interface User {

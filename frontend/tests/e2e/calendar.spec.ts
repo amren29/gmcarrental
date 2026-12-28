@@ -1,3 +1,4 @@
+import { showTrip } from "./customer-request";
 import { confirmationDraft, draftPath } from "./whatsapp";
 import { signIn } from "./staff-login";
 import { expect, test, type Page } from "@playwright/test";
@@ -59,8 +60,9 @@ async function checkAvailability(page: Page, trip: Trip, available: boolean) {
 async function checkStatus(page: Page, reference: string, status: "Confirmed" | "Cancelled") {
   await page.goto("/request-status");
   await page.getByLabel("Request reference").fill(reference);
-  await page.getByLabel("Phone number").fill(phone);
+  await expect(page.getByLabel("Phone number")).toHaveCount(0);
   await page.getByRole("button", { name: "Check status" }).click();
+  await showTrip(page, phone);
   await expect(page.getByRole("heading", { name: status, exact: true })).toBeVisible();
   const receipt = page.getByRole("article").filter({ hasText: reference });
   await expect(receipt).toContainText(car);

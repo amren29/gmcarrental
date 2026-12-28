@@ -98,12 +98,19 @@ function RequestCard({ item, filter, page, reference, now }: {
             <TripStop label="Pick-up" date={trip.pickupDate} time={trip.pickupTime} location={item.pickupLocation} />
             <TripStop label="Return" date={trip.returnDate} time={trip.returnTime} location={item.returnLocation} />
           </dl>
+          {item.destination && <p className="mt-3"><strong>Destination</strong> · {item.destination}</p>}
+          {item.purpose && <p><strong>Rental purpose</strong> · {item.purpose}</p>}
+          {item.outsideSandakan !== undefined && <p><strong>Travel area</strong> · {item.outsideSandakan ? "Outside Sandakan" : "Sandakan"}</p>}
+          {item.termsAcceptedAt && <p className="mt-2 text-xs text-[#52695f]">Terms accepted {localTime.format(new Date(item.termsAcceptedAt))}. Request the customer’s ID and driving licence before confirming.</p>}
           {item.extras.length > 0 && <p className="mt-3"><strong>Extras</strong> · {item.extras.join(", ")}</p>}
         </div>
         <dl className="space-y-1 tabular-nums md:col-span-2 lg:col-span-1">
           <div className="flex justify-between gap-3 text-base font-bold"><dt>{item.source ? "Total" : "Estimate"}</dt><dd>{formatCurrency(quote.total)}</dd></div>
           <div className="flex justify-between gap-3"><dt>{item.agreedRental ? "Agreed rental" : "Rental"}</dt><dd>{formatCurrency(quote.rental)}</dd></div>
-          <div className="flex justify-between gap-3"><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>
+          {!!quote.extras && <div className="flex justify-between gap-3"><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>}
+          {!!quote.pickupFee && <div className="flex justify-between gap-3"><dt>Pickup fee</dt><dd>{formatCurrency(quote.pickupFee)}</dd></div>}
+          {!!quote.returnFee && <div className="flex justify-between gap-3"><dt>Return fee</dt><dd>{formatCurrency(quote.returnFee)}</dd></div>}
+          {!!quote.outsideFee && <div className="flex justify-between gap-3"><dt>Outside Sandakan</dt><dd>{formatCurrency(quote.outsideFee)}</dd></div>}
           <div className="flex justify-between gap-3 border-t border-[#e5ece7] pt-1 text-[#52695f]"><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
         </dl>
       </div>
@@ -140,6 +147,8 @@ function RequestCard({ item, filter, page, reference, now }: {
           ) : (
             <details className="text-right">
               <summary className="cursor-pointer py-2 font-medium">Manage booking</summary>
+              {new Date(trip.pickupDate + "T" + trip.pickupTime + ":00+08:00").getTime() - now.getTime() <= 86_400_000 &&
+                <p className="mb-2 max-w-sm font-semibold text-amber-900">The 24-hour cutoff has passed. Customer cancellations are no longer accepted or refundable. Use this only for an internal correction.</p>}
               <p className="mb-3 text-[#52695f]">Cancelling releases the car for these dates.</p>
               <button name="status" value="cancelled" className="min-h-11 cursor-pointer rounded-xl bg-red-800 px-5 font-bold text-white hover:bg-red-900">Cancel booking</button>
             </details>

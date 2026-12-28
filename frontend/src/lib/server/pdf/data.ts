@@ -33,6 +33,8 @@ export function snapshotDocument(
     type, number, issuedOn: malaysiaToday(), booking: detail.booking,
     pickupLocation, returnLocation, extras, days: quote.days,
     rental: quote.rental * 100, extraCharge: quote.extras * 100,
+    pickupFee: (quote.pickupFee ?? 0) * 100, returnFee: (quote.returnFee ?? 0) * 100,
+    outsideFee: (quote.outsideFee ?? 0) * 100,
     entries: type === "invoice" ? [] : detail.entries.map(({ kind, method, paidOn, amount }) => ({
       kind, method, paidOn, amount,
     })).reverse(),

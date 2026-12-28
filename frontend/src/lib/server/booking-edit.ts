@@ -2,15 +2,21 @@ import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
 import type { EditBooking, EditData, EditPreview } from "../booking-edit";
-import { rentalCost, rentalDays, supportsTrip, validateTrip } from "../rental";
+import { OUTSIDE_DAILY_FEE, rentalCost, rentalDays, supportsTrip, validateTrip } from "../rental";
 import { busyPeriods, getUnavailableVehicleIds, malaysiaNow, tripRange } from "./availability";
 import { getCar, listFleet } from "./fleet";
+import { LOCATIONS } from "../catalogue";
 import { manualSchema, referenceSchema, RequestError, type StaffRequest } from "./requests";
 import { digest } from "./security";
 
 const editSchema = manualSchema.pick({
   vehicleId: true, revision: true, trip: true, rentalOverride: true, depositOverride: true,
-}).extend({ reference: referenceSchema, version: z.string().regex(/^[a-f0-9]{64}$/) });
+}).extend({
+  reference: referenceSchema, version: z.string().regex(/^[a-f0-9]{64}$/),
+  outsideSandakan: z.boolean().optional(),
+  destination: manualSchema.shape.destination.or(z.literal("")),
+  purpose: manualSchema.shape.purpose.or(z.literal("")),
+});
 
 function version(reference: string, status: string, updated: string, editId?: string) {
   return digest(JSON.stringify([reference, status, updated, editId])).toString("hex");
@@ -30,6 +36,7 @@ async function loadBooking(db: Client, reference: string) {
   const updated = String(row.updated_at);
   const raw = String(row.details);
   const details: Pick<StaffRequest, "name" | "trip" | "vehicleName" | "pickupLocation" | "returnLocation" |
+    "pickupHours" | "returnHours" | "destination" | "purpose" | "outsideSandakan" |
     "extras" | "quote" | "agreedRental" | "agreedDeposit"> & { editId?: string } = JSON.parse(raw);
   const status = row.out_at ? "active" : row.status;
   // Only the fields needed for the editor leave the server.
@@ -37,6 +44,11 @@ async function loadBooking(db: Client, reference: string) {
     reference, status, version: version(reference, status, updated, details.editId),
     name: details.name, vehicleId: String(row.vehicle_id), vehicleName: details.vehicleName,
     trip: details.trip, pickupLocation: details.pickupLocation, returnLocation: details.returnLocation,
+    // Before configurable stops there were only four fixed IDs, with the same
+    // opening hours as the initial catalogue. Keep their original names above.
+    pickupHours: details.pickupHours ?? LOCATIONS.find(stop => stop.id === details.trip.pickup)?.operatingHours,
+    returnHours: details.returnHours ?? LOCATIONS.find(stop => stop.id === details.trip.return)?.operatingHours,
+    destination: details.destination, purpose: details.purpose, outsideSandakan: details.outsideSandakan,
     extras: details.extras, quote: details.quote,
   };
   return { booking, raw, details, updated, storedStatus: row.status };
@@ -53,7 +65,7 @@ export async function readEdit(db: Client, reference: string): Promise<EditData>
 
 async function checkEdit(db: Client, body: unknown) {
   const parsed = editSchema.safeParse(body);
-  if (!parsed.success) throw new RequestError(400, "Check the car, dates and agreed amounts.");
+  if (!parsed.success) throw new RequestError(400, "Check the car, dates, travel plans and agreed amounts.");
   const data = parsed.data;
   const { trip, vehicleId } = data;
   const current = await loadBooking(db, data.reference);
@@ -68,10 +80,25 @@ async function checkEdit(db: Client, body: unknown) {
   if (trip.pickup !== booking.trip.pickup || trip.return !== booking.trip.return) {
     throw new RequestError(400, "Keep the original pickup and return locations.");
   }
-  if (active && (!sameCar || start !== oldStart || end <= oldEnd)) {
+  const journey = {
+    destination: data.destination ?? booking.destination,
+    purpose: data.purpose ?? booking.purpose,
+    outsideSandakan: data.outsideSandakan ?? booking.outsideSandakan,
+  };
+  const changeOfPlan = journey.destination !== booking.destination || journey.purpose !== booking.purpose ||
+    journey.outsideSandakan !== booking.outsideSandakan;
+  if (active && (!sameCar || start !== oldStart || end <= oldEnd || changeOfPlan)) {
     throw new RequestError(400, "After pickup, only a later return is allowed for the same car.");
   }
-  const problem = validateTrip(trip, new Date(), active);
+  // Keep the hours agreed at booking, even after staff rename or disable a stop.
+  const stops = (["pickup", "return"] as const).map(stop => {
+    const id = trip[stop];
+    const name = stop === "pickup" ? booking.pickupLocation : booking.returnLocation;
+    const operatingHours = stop === "pickup" ? booking.pickupHours : booking.returnHours;
+    if (!operatingHours) throw new RequestError(409, "The original location hours are unavailable. Check this booking.");
+    return { id, name, operatingHours, type: "city" as const, address: "", city: "" };
+  });
+  const problem = validateTrip(trip, new Date(), active, stops);
   if (problem) throw new RequestError(400, problem);
   const car = await getCar(db, vehicleId);
   if (!car || car.revision !== data.revision) {
@@ -83,14 +110,22 @@ async function checkEdit(db: Client, body: unknown) {
 
   // Retain any original agreement. Only price the difference in duration at current rates.
   const days = rentalDays(trip);
+  if (journey.outsideSandakan && days < 2) {
+    throw new RequestError(400, "Trips outside Sandakan require at least 2 rental days.");
+  }
   const previous = booking.quote;
   const base = rentalCost(car, days);
   const rental = data.rentalOverride ?? (sameCar
     ? Math.max(0, previous.rental + base - rentalCost(car, previous.days)) : base);
   const deposit = data.depositOverride ?? (sameCar ? previous.deposit : car.deposit);
   const extras = Math.round(previous.extras / previous.days * days);
-  const quote = { days, rental, extras, total: rental + extras, deposit };
-  return { current, data, car, sameCar, quote, active, start, end };
+  const { pickupFee = 0, returnFee = 0 } = previous;
+  const outsideFee = journey.outsideSandakan ? OUTSIDE_DAILY_FEE * days : 0;
+  const quote = {
+    days, rental, extras, deposit, total: rental + extras + pickupFee + returnFee + outsideFee,
+    ...(pickupFee > 0 && { pickupFee }), ...(returnFee > 0 && { returnFee }), ...(outsideFee > 0 && { outsideFee }),
+  };
+  return { current, data, car, sameCar, quote, active, start, end, journey };
 }
 
 export async function previewEdit(db: Client, body: unknown): Promise<EditPreview> {
@@ -100,14 +135,14 @@ export async function previewEdit(db: Client, body: unknown): Promise<EditPrevie
 }
 
 export async function saveEdit(db: Client, body: unknown): Promise<{ booking: EditBooking }> {
-  const { current, data, car, sameCar, quote, active, start, end } = await checkEdit(db, body);
+  const { current, data, car, sameCar, quote, active, start, end, journey } = await checkEdit(db, body);
   const { booking, details } = current;
   const { reference, vehicleId, trip } = data;
   const updated = new Date().toISOString();
   const editId = randomUUID();
   const vehicleName = sameCar ? booking.vehicleName : car.brand + " " + car.model;
   const next = {
-    ...details, editId, trip, quote, vehicleName,
+    ...details, ...journey, editId, trip, quote, vehicleName,
     agreedRental: data.rentalOverride !== undefined || (sameCar && !!details.agreedRental),
     agreedDeposit: data.depositOverride !== undefined || (sameCar && !!details.agreedDeposit),
   };
@@ -137,6 +172,6 @@ export async function saveEdit(db: Client, body: unknown): Promise<{ booking: Ed
     throw new RequestError(409, "The booking or availability changed. Reload the booking and review the dates.");
   }
   return { booking: {
-    ...booking, trip, quote, vehicleId, vehicleName, version: version(reference, booking.status, updated, editId),
+    ...booking, ...journey, trip, quote, vehicleId, vehicleName, version: version(reference, booking.status, updated, editId),
   } };
 }

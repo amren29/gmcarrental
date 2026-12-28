@@ -1,3 +1,4 @@
+import { showTrip } from "./customer-request";
 import { confirmationDraft } from "./whatsapp";
 import { signIn } from "./staff-login";
 import { expect, test } from "@playwright/test";
@@ -84,8 +85,9 @@ test("a calendar car swap and extension update the same booking, quote and publi
 
   await page.goto("/request-status");
   await page.getByLabel("Request reference").fill(reference);
-  await page.getByLabel("Phone number").fill(phone);
+  await expect(page.getByLabel("Phone number")).toHaveCount(0);
   await page.getByRole("button", { name: "Check status" }).click();
+  await showTrip(page, phone);
   const receipt = page.getByRole("article").filter({ hasText: reference });
   await expect(receipt.getByRole("heading", { name: "Confirmed", exact: true })).toBeVisible();
   await expect(receipt).toContainText("Toyota Vios");

@@ -1,9 +1,9 @@
 import { getUnavailableVehicleIds } from "./server/availability";
 import { validateTrip, supportsTrip, type Trip } from "./rental";
-import type { Vehicle } from "../types";
+import type { Vehicle, Location } from "../types";
 
-export async function checkTrip(trip: Trip, vehicle?: Vehicle) {
-  const invalid = validateTrip(trip);
+export async function checkTrip(trip: Trip, vehicle?: Vehicle, locations?: Location[]) {
+  const invalid = validateTrip(trip, new Date(), false, locations);
   let unavailable: string[] = [];
   if (invalid) return { error: invalid, unavailable, offline: false };
   if (vehicle && !supportsTrip(vehicle, trip)) {

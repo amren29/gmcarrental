@@ -1,3 +1,4 @@
+import { customerFields } from "./request-fields";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -46,9 +47,10 @@ async function fixture(t: TestContext) {
   t.after(() => db.close());
   await initialize(db);
   const trip = defaultTrip();
-  const request = { name: "Test driver", phone: "0000000000", trip, addOnIds: ["a1"],
+  const base = { name: "Test driver", phone: "0000000000", trip,
     requestId: randomUUID(), vehicleId: "v3", revision: 0 };
-  const booking = { ...request, source: "WhatsApp", rentalOverride: 220, depositOverride: 0, notes: "Internal note" };
+  const request = { ...base, ...customerFields };
+  const booking = { ...base, addOnIds: ["a1"], source: "WhatsApp", rentalOverride: 220, depositOverride: 0, notes: "Internal note" };
   const events = async () => (await getCalendar(malaysiaToday(), trip.returnDate, db)).events;
   return { db, request, booking, trip, events };
 }

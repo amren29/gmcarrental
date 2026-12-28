@@ -3,6 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { StaffHeader } from "@/app/admin/bookings/staff-header";
 import { defaultTrip, malaysiaToday, withDuration } from "@/lib/rental";
 import { database } from "@/lib/server/database";
+import { SettingsProvider } from "@/components/site-settings";
+import { publicSettings } from "@/lib/server/locations";
 import { listFleet } from "@/lib/server/fleet";
 import { requireStaff } from "@/lib/server/staff";
 import { BookingForm } from "./booking-form";
@@ -15,19 +17,20 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
   await requireStaff();
   const { vehicleId, date, check } = await searchParams;
   const checking = check === "1" && vehicleId === undefined;
-  const fleet = await database().then(db => listFleet(db, true)).catch(() => null);
+  const [fleet, settings] = await Promise.all([
+    database().then(db => listFleet(db, true)).catch(() => null),
+    publicSettings().catch(() => null),
+  ]);
   const requestedId = typeof vehicleId === "string" && vehicleId.length <= 32 ? vehicleId : "";
   const car = fleet?.find(item => item.id === requestedId);
   const now = new Date();
   const today = malaysiaToday(now);
-  const trip = defaultTrip(now);
+  const supported = car && settings?.locations.filter(point => car.pickupLocations.includes(point.id));
+  const trip = defaultTrip(now, supported?.length ? supported : settings?.locations);
 
   // A calendar selection refers to the date in Sabah, regardless of staff device settings.
   if (date !== undefined) {
     trip.pickupDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
-  }
-  if (car && !car.pickupLocations.includes(trip.pickup)) {
-    trip.pickup = trip.return = car.pickupLocations[0];
   }
   if (trip.pickupDate === today) {
     const nextSlot = new Date(Math.ceil((now.getTime() + 1) / 1_800_000) * 1_800_000 + 8 * 3_600_000);
@@ -47,14 +50,16 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
           {checking ? "Enter the trip details, then select an available car to continue to booking." :
             "Record a rental you’ve already agreed with the customer."} All times are local to Sabah.
         </p>
-        {!fleet ? <p role="alert" className="field-error">Couldn’t load the fleet. Refresh this page to try again.</p> :
+        {!fleet || !settings?.locations.length ? <p role="alert" className="field-error">Couldn’t load the fleet or locations. Refresh this page to try again.</p> :
           !fleet.length ? <div className="rounded-2xl border border-[#dce5df] bg-white p-6">
             <p>No cars are currently listed. Add a car or make an existing car available first.</p>
             <Link href="/admin/vehicles" className="action dark mt-4">Manage fleet</Link>
           </div> :
-          <BookingForm key={trip.pickupDate + ":" + requestedId + ":" + checking} initial={withDuration(trip, 1)} checking={checking}
-            now={now.getTime()} fleet={car ? [car, ...fleet.filter(item => item.id !== car.id)] : fleet}
-            preselected={car?.id ?? ""} missingCar={vehicleId !== undefined && !car} />}
+          <SettingsProvider settings={settings}>
+            <BookingForm key={trip.pickupDate + ":" + requestedId + ":" + checking} initial={withDuration(trip, 1)} checking={checking}
+              now={now.getTime()} fleet={car ? [car, ...fleet.filter(item => item.id !== car.id)] : fleet}
+              preselected={car?.id ?? ""} missingCar={vehicleId !== undefined && !car} />
+          </SettingsProvider>}
       </main>
     </div>
   );

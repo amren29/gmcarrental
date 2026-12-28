@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettings } from "@/components/site-settings";
+
 import Link from "next/link";
 import { useRef } from "react";
 import { ArrowRight, X } from "lucide-react";
@@ -19,6 +21,7 @@ const rows: [string, (car: Vehicle) => string | number][] = [
 ];
 
 export function Compare({ cars, trip, clear }: { cars: Vehicle[]; trip: Trip; clear: () => void }) {
+  const { locations } = useSettings();
   const dialog = useRef<HTMLDialogElement>(null);
   const days = rentalDays(trip);
   if (!cars.length) return null;
@@ -51,7 +54,7 @@ export function Compare({ cars, trip, clear }: { cars: Vehicle[]; trip: Trip; cl
               </tr>)}
               <tr className="font-extrabold bg-[#eff9d8]">
                 <th scope="row">{days} {days === 1 ? "day" : "days"} total</th>
-                {cars.map(car => <td key={car.id}>{formatCurrency(estimate(car, trip).total)}</td>)}
+                {cars.map(car => <td key={car.id}>{formatCurrency(estimate(car, trip, [], locations).total)}</td>)}
               </tr>
               <tr>
                 <th scope="row">Car details</th>
@@ -63,7 +66,7 @@ export function Compare({ cars, trip, clear }: { cars: Vehicle[]; trip: Trip; cl
             </tbody>
           </table>
         </div>
-        <p className="sample-note">Estimates exclude optional extras and the deposit. Staff confirm the final price.</p>
+        <p className="sample-note">Estimates include pickup and return fees. The deposit and any travel outside Sandakan are separate. Staff confirm the final price.</p>
       </dialog>
     </div>
   );

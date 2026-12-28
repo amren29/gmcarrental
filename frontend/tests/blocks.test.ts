@@ -1,3 +1,4 @@
+import { customerFields } from "./request-fields";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -14,7 +15,7 @@ async function fixture(t: TestContext) {
   await initialize(db);
   const trip = defaultTrip();
   const [starts, ends] = tripRange(trip);
-  const request = { vehicleId: "v3", trip, requestId: randomUUID(), name: "Example", phone: "0123456789", addOnIds: [] };
+  const request = { vehicleId: "v3", trip, requestId: randomUUID(), name: "Example", phone: "0123456789", ...customerFields };
   const block = { vehicleId: request.vehicleId, starts, ends, reason: "  Workshop  " };
   return { db, trip, request, block };
 }

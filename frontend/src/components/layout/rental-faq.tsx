@@ -6,30 +6,63 @@ const questions = [
     question: "Where can I pick up my car?",
     answer: (
       <>
-        Choose a <Link href="/contact" className="font-bold underline underline-offset-4">pickup location in Kota Kinabalu</Link>,
-        including the airport (KKIA). The locations and hours shown are examples. Our team will confirm the meeting point with you.
+        See the <Link href="/contact" className="font-bold underline underline-offset-4">pickup points in Sandakan</Link>{" "}
+        for addresses, opening hours and fees. We’ll confirm the exact meeting point with you.
       </>
     ),
   },
   {
     question: "Can I return the car somewhere else?",
-    answer: "Yes, you can request a different return point. Choose both locations when you search to see which cars cover your route.",
+    answer: "Yes. Select “Return to a different location” when you search. We’ll show cars that serve both points and include any pickup and return fees in the estimate.",
   },
   {
-    question: "How do you calculate the estimate?",
-    answer: "Each 24-hour period you start counts as one rental day. For example, a 25-hour trip counts as two days. The estimate includes your selected extras and shows the deposit separately. Rates are examples until our team confirms the price.",
+    question: "Can I drive outside Sandakan?",
+    answer: "Yes. Choose a minimum of two rental days and tell us your destination. We add RM50 per rental day for travel outside Sandakan. For a three-day rental, that’s RM150 extra.",
   },
   {
-    question: "Do I need to pay online?",
-    answer: "No. You can send a request without an account or card details. Discuss payment and any deposit with the team when they contact you.",
+    question: "How do you count rental days?",
+    answer: "Each 24-hour period you start counts as one rental day. Collecting the car at 10 am on Monday and returning it at 10 am on Tuesday counts as one day. Returning it at 11 am counts as two.",
   },
   {
-    question: "When is my car confirmed?",
+    question: "Which documents do I need?",
+    answer: "Our team will request your ID card and driving licence by WhatsApp or email before confirming the car. Keep these documents and their numbers out of the request form.",
+  },
+  {
+    question: "What if I don’t use WhatsApp?",
+    answer: "Provide a phone number where we can reach you and an email address you check. We can contact you by phone or email.",
+  },
+  {
+    question: "When is my booking confirmed?",
     answer: (
       <>
-        Your reference means we received your request. The car is reserved once our team confirms it.
-        Use your reference and phone number to{" "}
+        Your reference means we received your request. We reserve the car when our team confirms it.
+        Use your reference to{" "}
         <Link href="/request-status" className="font-bold underline underline-offset-4">check your request status</Link>.
+      </>
+    ),
+  },
+  {
+    question: "When do I pay a deposit?",
+    answer: "You can request a car without paying online. Our team will confirm the amount and payment instructions. A booking deposit reduces your rental balance. The refundable security deposit is separate.",
+  },
+  {
+    question: "How do I get an invoice or receipt?",
+    answer: (
+      <>
+        Open <Link href="/request-status" className="font-bold underline underline-offset-4">My request</Link>{" "}
+        and enter your reference. Use your booking phone number to access your invoice after confirmation
+        or your receipt once staff record a payment.
+      </>
+    ),
+  },
+  {
+    question: "Can I change or cancel a booking?",
+    answer: (
+      <>
+        You can cancel a pending request online with your reference and phone number. For a confirmed
+        booking, contact our team as early as possible. We cannot accept cancellations or issue refunds
+        within 24 hours of pickup. See the{" "}
+        <Link href="/terms" className="font-bold underline underline-offset-4">rental terms</Link>.
       </>
     ),
   },

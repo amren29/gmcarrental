@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { CarFront, Check, Fuel, Settings2, UsersRound } from "lucide-react";
-import { LOCATIONS } from "@/lib/catalogue";
+import { useSettings } from "@/components/site-settings";
 import { photoSource, type FleetCar, type FleetInput } from "@/lib/fleet-fields";
 import { categories } from "@/lib/format-trip";
 import { rentalCost } from "@/lib/rental";
@@ -49,6 +49,7 @@ function Specs({ car, year }: { car?: FleetCar; year: number }) {
 }
 
 export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
+  const { locations } = useSettings();
   const router = useRouter();
   const createKey = useRef("");
   const [photos, setPhotos] = useState<Photo[]>(() => car?.images.map(path => ({ path, src: photoSource(path, car.status) })) ?? []);
@@ -186,7 +187,7 @@ export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
           <h2 className="text-xl font-extrabold tracking-tight">Pickup locations</h2>
           <p className="mt-1 mb-4 text-sm text-[#52695f]">Choose where customers can collect and return this car.</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {LOCATIONS.map(location => <label key={location.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#dce5df] px-3 py-4 text-sm font-semibold has-checked:border-[#819c8e] has-checked:bg-[#f5faf2]">
+            {locations.map(location => <label key={location.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#dce5df] px-3 py-4 text-sm font-semibold has-checked:border-[#819c8e] has-checked:bg-[#f5faf2]">
               <input type="checkbox" className={check} name="pickupLocations" value={location.id} defaultChecked={car?.pickupLocations.includes(location.id) ?? true} />
               {location.name}
             </label>)}

@@ -18,7 +18,7 @@ const statusInfo = {
   },
   active: {
     title: "Active", icon: Car,
-    message: "Your rental is underway. Check your drop-off time below and contact the team if your plans change.",
+    message: "Your rental is underway. Check your return time in your trip details. Contact the team if your plans change.",
   },
   returned: {
     title: "Returned", icon: CircleCheck,
@@ -36,6 +36,7 @@ const statusInfo = {
 
 export type Receipt = { reference: string; status: keyof typeof statusInfo };
 export type CustomerRequest = Receipt & {
+  receiptAvailable?: boolean;
   vehicleName: string;
   pickupLocation: string;
   returnLocation: string;
@@ -77,9 +78,10 @@ export function lastReference() {
   } catch { return ""; }
 }
 
-export function RequestDetails({ request, actions }: { request: CustomerRequest; actions?: ReactNode }) {
+export function RequestDetails({ request, actions }: { request: Receipt | CustomerRequest; actions?: ReactNode }) {
   const [copyMessage, setCopyMessage] = useState("");
-  const { reference, status, trip, quote, extras } = request;
+  const { reference, status } = request;
+  const details = isCustomerRequest(request) ? request : null;
   const { title, icon: Icon, message } = statusInfo[status];
   async function copy() {
     try {
@@ -92,7 +94,7 @@ export function RequestDetails({ request, actions }: { request: CustomerRequest;
 
   return (
     <article className="rental-ticket mt-6 overflow-hidden rounded-[20px] border border-[var(--line)]">
-      <p className="hidden print:block text-xl font-extrabold">GM Car Rental · Kota Kinabalu, Sabah</p>
+      <p className="hidden print:block text-xl font-extrabold">GM Car Rental · Sandakan, Sabah</p>
       <div className="bg-[var(--soft)] p-5 sm:p-7">
         <div role="status" aria-atomic="true">
           <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
@@ -107,36 +109,46 @@ export function RequestDetails({ request, actions }: { request: CustomerRequest;
             <button type="button" className="text-link min-h-9" onClick={copy}>
               <Copy size={15} aria-hidden="true" />Copy reference
             </button>
-            <button type="button" className="text-link min-h-9" onClick={() => window.print()}>
+            {details && <button type="button" className="text-link min-h-9" onClick={() => window.print()}>
               <Printer size={15} aria-hidden="true" />Print trip
-            </button>
+            </button>}
           </div>
           <p aria-live="polite" className="text-sm text-[var(--muted)]">{copyMessage}</p>
           {actions}
         </div>
       </div>
-      <div className="p-5 sm:p-7">
-        <h3 className="text-xl font-extrabold tracking-tight">{request.vehicleName}</h3>
-        <p className="mt-1 text-xs text-[var(--muted)]">All times are local to Sabah (UTC+8).</p>
-        <dl>
-          <div className="stop">
-            <dt>Pick-up</dt>
-            <dd>{request.pickupLocation}<br />{dayLabel(trip.pickupDate)} · {timeLabel(trip.pickupTime)}</dd>
-          </div>
-          <div className="stop">
-            <dt>Drop-off</dt>
-            <dd>{request.returnLocation}<br />{dayLabel(trip.returnDate)} · {timeLabel(trip.returnTime)}</dd>
-          </div>
-          {extras.length > 0 && <div className="stop"><dt>Extras</dt><dd>{extras.join(", ")}</dd></div>}
-        </dl>
-        <dl className="totals">
-          <div><dt>Rental · {quote.days} {quote.days === 1 ? "day" : "days"}</dt><dd>{formatCurrency(quote.rental)}</dd></div>
-          {quote.extras > 0 && <div><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>}
-          <div className="total gap-2"><dt>Estimated total</dt><dd>{formatCurrency(quote.total)}</dd></div>
-          <div><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
-        </dl>
-        <p className="sample-note">{status === "pending" ? "No payment has been taken." : "This summary shows the original estimate. Check final charges with staff."}</p>
-      </div>
+      {details && <TripDetails request={details} />}
     </article>
+  );
+}
+
+function TripDetails({ request }: { request: CustomerRequest }) {
+  const { status, trip, quote, extras } = request;
+  return (
+    <div className="p-5 [overflow-wrap:anywhere] sm:p-7">
+      <h3 className="text-xl font-extrabold tracking-tight">{request.vehicleName}</h3>
+      <p className="mt-1 text-xs text-[var(--muted)]">All times are local to Sabah (UTC+8).</p>
+      <dl>
+        <div className="stop">
+          <dt>Pick-up</dt>
+          <dd>{request.pickupLocation}<br />{dayLabel(trip.pickupDate)} · {timeLabel(trip.pickupTime)}</dd>
+        </div>
+        <div className="stop">
+          <dt>Drop-off</dt>
+          <dd>{request.returnLocation}<br />{dayLabel(trip.returnDate)} · {timeLabel(trip.returnTime)}</dd>
+        </div>
+        {extras.length > 0 && <div className="stop"><dt>Extras</dt><dd>{extras.join(", ")}</dd></div>}
+      </dl>
+      <dl className="totals">
+        <div><dt>Rental · {quote.days} {quote.days === 1 ? "day" : "days"}</dt><dd>{formatCurrency(quote.rental)}</dd></div>
+        {!!quote.pickupFee && <div><dt>Pickup fee</dt><dd>{formatCurrency(quote.pickupFee)}</dd></div>}
+        {!!quote.returnFee && <div><dt>Return fee</dt><dd>{formatCurrency(quote.returnFee)}</dd></div>}
+        {!!quote.outsideFee && <div><dt>Outside Sandakan · {quote.days} × RM50</dt><dd>{formatCurrency(quote.outsideFee)}</dd></div>}
+        {quote.extras > 0 && <div><dt>Extras</dt><dd>{formatCurrency(quote.extras)}</dd></div>}
+        <div className="total gap-2"><dt>Estimated total</dt><dd>{formatCurrency(quote.total)}</dd></div>
+        <div><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
+      </dl>
+      <p className="sample-note">{status === "pending" ? "No payment has been taken." : "Check final charges with the rental team."}</p>
+    </div>
   );
 }

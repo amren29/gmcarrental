@@ -10,8 +10,8 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Your rental request</h2>
           <p>
-            When you submit a request, we store your name, phone number, trip dates and times, locations,
-            chosen car, extras and price estimate. We also save any email address or notes you provide.
+            We store your name, phone number, email, rental dates and times, pickup and return points,
+            destination, reason for travel, chosen car, price estimate, agreement to the rental terms and any notes you provide.
             At pickup and return, staff can record the time, mileage, fuel level and condition of the car.
           </p>
         </section>
@@ -19,10 +19,14 @@ export default function PrivacyPage() {
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">How staff use your details</h2>
           <p>
             Staff review your trip, check the car’s availability and use your contact details to discuss
-            arrangements. To{" "}
-            <Link href="/request-status" className="font-bold underline underline-offset-4">check your request status</Link>,
-            enter the reference and the phone number you used for that request. Those details also let you
-            withdraw a pending request, so keep them private.
+            arrangements. Our team will request your ID card and driving licence by WhatsApp or email
+            during confirmation. Verify who you’re speaking to before sharing any documents.
+          </p>
+          <p className="mt-3">
+            Anyone with your reference can{" "}
+            <Link href="/request-status" className="font-bold underline underline-offset-4">check your request status</Link>.
+            We also ask for the phone number you used to see full trip details, cancel a pending request
+            or download an invoice or receipt. Keep both details private.
           </p>
         </section>
         <section>

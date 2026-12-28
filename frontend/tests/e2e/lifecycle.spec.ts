@@ -1,3 +1,4 @@
+import { fillTrip, reviewRequest, showTrip } from "./customer-request";
 import { confirmationDraft, draftPath } from "./whatsapp";
 import { signIn } from "./staff-login";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
@@ -41,6 +42,9 @@ async function requestCar(page: Page, vehicle: string, query: string) {
   await page.goto("/booking/" + vehicle + "?" + query);
   await page.getByLabel("Full name").fill("Mobile Renter");
   await page.getByLabel("Phone number").fill(phone);
+  await fillTrip(page);
+  await fitsViewport(page);
+  await reviewRequest(page);
   await fitsViewport(page);
   await page.getByRole("button", { name: "Send request" }).tap();
   const reference = page.getByText(/^GM-[A-F0-9]{12}$/);
@@ -49,7 +53,7 @@ async function requestCar(page: Page, vehicle: string, query: string) {
   await fitsViewport(page);
   await page.getByRole("link", { name: "Track request", exact: true }).tap();
   await expect(page.getByLabel("Request reference")).toHaveValue(value);
-  await page.getByLabel("Phone number").fill(phone);
+  await expect(page.getByLabel("Phone number")).toHaveCount(0);
   await page.getByRole("button", { name: "Check status" }).tap();
   await expect(page.getByRole("heading", { name: "Pending", exact: true })).toBeVisible();
   await fitsViewport(page);
@@ -88,21 +92,22 @@ async function checkFleet(page: Page, query: string, model: string, available: b
 async function refreshStatus(page: Page, expected: string) {
   await page.getByRole("button", { name: "Refresh status" }).tap();
   await expect(page.getByRole("heading", { name: expected, exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Withdraw request" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cancel request" })).toHaveCount(0);
   await fitsViewport(page);
 }
 
-test("the customer can keep or withdraw a pending request and staff see the cancellation", async ({ page, staff }) => {
+test("the customer can keep or cancel a pending request and staff see the cancellation", async ({ page, staff }) => {
   const reference = await requestCar(page, "v6", tripQuery(defaultTrip()));
-  const withdraw = page.getByRole("button", { name: "Withdraw request" });
-  await withdraw.tap();
+  const cancel = page.getByRole("button", { name: "Cancel request" });
+  await cancel.tap();
   await page.getByRole("button", { name: "Keep request" }).tap();
   await expect(page.getByRole("heading", { name: "Pending", exact: true })).toBeVisible();
-  await withdraw.tap();
+  await cancel.tap();
   await fitsViewport(page);
-  await page.getByRole("button", { name: "Confirm withdrawal" }).tap();
+  await page.getByLabel("Phone number").fill(phone);
+  await page.getByRole("button", { name: "Confirm cancellation" }).tap();
   await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toBeVisible();
-  await expect(withdraw).toHaveCount(0);
+  await expect(cancel).toHaveCount(0);
   const card = await inbox(staff, reference);
   await expect(card).toContainText("cancelled");
   await expect(card.getByRole("button", { name: "Confirm" })).toHaveCount(0);
@@ -145,6 +150,8 @@ test("staff schedule, handovers, customer status and availability agree across a
   await expect(card).toContainText("12,345 km · 95% fuel");
   await expect(card).toContainText("Small mark on left door");
   await refreshStatus(page, "Active");
+  await showTrip(page, phone);
+  await expect(page.getByRole("article").filter({ hasText: reference })).toContainText("Toyota Hilux");
   await expect(page.getByText("Small mark on left door")).toHaveCount(0);
   await available(false);
 
@@ -224,7 +231,7 @@ test.describe("desktop fleet", () => {
     await checkFleet(page, query, "Honda CR-V", false);
     await page.goto(booking);
     await expect(page.getByRole("alert").filter({ hasText: /booked for those dates/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Send request" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Review request" })).toHaveCount(0);
     // A same-day rental that ends exactly when maintenance starts is still valid.
     const adjacent = tripQuery({ ...trip, returnDate: trip.pickupDate, returnTime: "11:00" });
     await checkFleet(page, adjacent, "Honda CR-V", true);
@@ -234,7 +241,7 @@ test.describe("desktop fleet", () => {
     await expect(staff.getByText(/Block released/i)).toBeVisible();
     await checkFleet(page, query, "Honda CR-V", true);
     await page.goto(booking);
-    await expect(page.getByRole("button", { name: "Send request" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Review request" })).toBeVisible();
     await fitsViewport(page);
   });
 });

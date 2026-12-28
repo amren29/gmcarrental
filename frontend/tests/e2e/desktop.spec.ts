@@ -1,5 +1,6 @@
+import { fillTrip } from "./customer-request";
 import { expect, test } from "@playwright/test";
-import { defaultTrip, withDuration } from "../../src/lib/rental";
+import { defaultTrip, withDuration, tripQuery } from "../../src/lib/rental";
 
 test.use({ viewport: { width: 1440, height: 960 } });
 
@@ -47,13 +48,32 @@ test("compare cars, edit dates and refuse to quote stale trip details", async ({
   await expect(page.getByText("Rental · 4 days")).toBeVisible();
   await page.getByRole("link", { name: "Request this car" }).click();
   await page.getByLabel("Full name").fill("Example Renter");
-  await page.getByRole("checkbox", { name: "Child Seat" }).check();
+  await fillTrip(page, true);
   await page.getByRole("link", { name: "Edit trip" }).click();
   await page.getByLabel("Drop-off time").selectOption("10:00");
   await page.getByRole("button", { name: "Update trip" }).click();
   await expect(page.getByText("Rental · 3 days")).toBeVisible();
   await page.getByRole("link", { name: "Request this car" }).click();
   await expect(page.getByLabel("Full name")).toHaveValue("Example Renter");
-  await expect(page.getByRole("checkbox", { name: "Child Seat" })).toBeChecked();
-  await expect(page.locator(".totals .total")).toContainText("RM 405");
+  await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("Lahad Datu");
+  await expect(page.getByLabel("Rental purpose", { exact: true })).toHaveValue("Family visit");
+  await expect(page.getByRole("radio", { name: "Outside Sandakan" })).toBeChecked();
+  await expect(page.locator(".totals .total")).toContainText("RM 510");
+});
+
+test("a one-day trip outside Sandakan cannot reach the terms dialog", async ({ page }) => {
+  await page.goto("/booking/v1?" + tripQuery(withDuration(defaultTrip(), 1)));
+  await page.getByLabel("Full name").fill("Test Renter");
+  await page.getByLabel("Phone number").fill("0120003333");
+  await fillTrip(page, true);
+  const review = page.getByRole("button", { name: "Review request" });
+  await expect(review).toBeDisabled();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("at least two days");
+  await page.getByRole("radio", { name: "Sandakan", exact: true }).check();
+  await expect(review).toBeEnabled();
+  await expect(page.locator(".totals .total")).toContainText("RM 120");
+  await page.getByLabel("Email", { exact: true }).fill("");
+  await review.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Email", { exact: true })).toBeFocused();
 });

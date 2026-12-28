@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettings } from "@/components/site-settings";
+
 import Link from "next/link";
 import { ArrowRight, BriefcaseBusiness, Heart, Settings2, UsersRound } from "lucide-react";
 import { useSaved } from "./saved";
@@ -23,10 +25,11 @@ export function VehicleCard({ vehicle, trip, rate, compare }: {
   vehicle: Vehicle; trip?: Trip; rate?: 1 | 7 | 30;
   compare?: { selected: boolean; full: boolean; toggle: () => void };
 }) {
+  const { locations } = useSettings();
   const { saved, toggle } = useSaved();
   const liked = saved.includes(vehicle.id);
   const name = vehicle.brand + " " + vehicle.model;
-  const quote = trip ? estimate(vehicle, trip) : null;
+  const quote = trip ? estimate(vehicle, trip, [], locations) : null;
   const unit = rate === 7 ? "week" : rate === 30 ? "month" : "day";
   const price = rentalCost(vehicle, rate || 1);
   return (
