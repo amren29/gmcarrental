@@ -64,7 +64,7 @@ test("extensions and price changes recompute balances and credit against payment
   await assert.rejects(recordPayment(db, stale), { status: 409 });
   const due = (await read()).booking.summary;
   assert.deepEqual([due.total, due.paid, due.balance, due.state], [40000, 30000, 10000, "Part paid"]);
-  await saveEdit(db, { ...change, version: extended.booking.version, rentalOverride: 200, depositOverride: 100 });
+  await saveEdit(db, { ...change, version: extended.booking.version, rentalOverride: 200, depositOverride: 100 }, true);
   const credit = (await read()).booking.summary;
   assert.deepEqual([credit.total, credit.balance, credit.credit, credit.state], [26000, 0, 4000, "Credit"]);
   const settled = (await pay("refund", "40")).booking.summary;
@@ -99,7 +99,7 @@ test("payment lists separate rental credit and deposit returns from another book
   assert.deepEqual((await listPayments(db, "paid", "", 1)).items, [{ ...(await read()).booking, bookingDeposit: 0 }]);
   const { booking } = await readEdit(db, reference);
   await saveEdit(db, { reference, version: booking.version, vehicleId: booking.vehicleId, revision: 0,
-    trip: booking.trip, rentalOverride: 200, depositOverride: 100 });
+    trip: booking.trip, rentalOverride: 200, depositOverride: 100 }, true);
   const refunds = await listPayments(db, "refunds", "", 1);
   // Rental credit RM 55 and excess security RM 50. The Vios still owes 3 × RM 135.
   assert.deepEqual(refunds.totals, { paid: 30000, held: 15000, balance: 40500, refunds: 10500 });
@@ -112,8 +112,9 @@ test("payment lists separate rental credit and deposit returns from another book
 test("returning a car makes the actual security held due for return, independent of rental refunds", async t => {
   const { db, reference, read, pay } = await fixture(t);
   await pay("rental", "300");
+  await pay("security", "200");
   assert.equal(await recordHandover(db, reference, "pickup", { early: true, odometer: 100, fuel: 90 }), "updated");
-  assert.equal((await pay("security", "50.5")).booking.summary.returnDue, 0);
+  assert.equal((await pay("release", "149.50")).booking.summary.returnDue, 0);
   assert.equal(await recordHandover(db, reference, "return", { odometer: 140, fuel: 90 }), "updated");
   assert.equal((await read()).booking.summary.returnDue, 5050);
   await assert.rejects(pay("release", "50.51"), { status: 400 });

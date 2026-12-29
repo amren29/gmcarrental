@@ -1,3 +1,4 @@
+import { record } from "./payment-entry";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fillTrip, reviewRequest, showTrip } from "../e2e/customer-request";
@@ -23,16 +24,6 @@ async function report(staff: Page, net: number, balance: number, held: number, r
   for (const [name, amount] of Object.entries(amounts)) {
     await expect(current.getByRole("link", { name: new RegExp(name) }).locator("strong")).toHaveText("RM " + amount + ".00");
   }
-}
-
-async function record(staff: Page, kind: "advance" | "rental" | "security" | "release", amount: number) {
-  await staff.getByLabel("Payment type").selectOption(kind);
-  await staff.getByLabel("Amount (RM)").fill(String(amount));
-  await staff.getByLabel("Payment method").selectOption({ label: "Bank transfer" });
-  await staff.getByLabel("Note").fill("QC " + kind);
-  await staff.getByRole("button", { name: kind === "release" ? "Record refund" : "Record payment" }).click();
-  const entries = staff.getByRole("region", { name: "Payment history" }).getByRole("listitem");
-  await expect(entries.filter({ hasText: "QC " + kind })).toHaveCount(1);
 }
 
 test("one mobile request through payment, pickup, return and complete security release", async ({ browser, page: staff, baseURL }) => {
@@ -114,6 +105,7 @@ test("one mobile request through payment, pickup, return and complete security r
       await expect(events).toHaveCount(pickup ? 2 : 1);
       await events.first().click();
       await card.getByText(pickup ? "Check out" : "Check in", { exact: true }).click();
+      await expect(card.getByLabel("Override payment requirement")).toHaveCount(0);
       await card.getByLabel("Odometer (km)").fill(pickup ? "12400" : "12640");
       await card.getByLabel("Fuel (%)").fill(pickup ? "95" : "80");
       await card.getByLabel("Condition notes").fill("Private condition check");

@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
@@ -69,6 +70,7 @@ test("documents require a matching phone and confirmed booking, and receipts req
 test("basic status follows handovers without exposing trip dates, condition notes or amounts", async t => {
   const { db, reference, credential } = await fixture(t);
   const reading = { odometer: 2000, fuel: 90, early: true, notes: "Internal handover details" };
+  await settleForPickup(db, reference);
   assert.equal(await recordHandover(db, reference, "pickup", reading), "updated");
   assert.deepEqual(await trackRequest(db, { reference }), { reference, status: "active" });
   assert.equal(await recordHandover(db, reference, "return", reading), "updated");

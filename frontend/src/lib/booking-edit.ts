@@ -22,7 +22,7 @@ export type EditBooking = {
   quote: ReturnType<typeof estimate>;
 };
 
-export type EditData = { booking: EditBooking; cars: FleetCar[] };
+export type EditData = { booking: EditBooking; cars: FleetCar[]; canReduce?: boolean };
 export type EditPreview = { unavailable: string[]; quote: EditBooking["quote"] | null };
 
 // Nothing is sent automatically. Keep internal notes and contact information out of the text.

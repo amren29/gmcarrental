@@ -53,6 +53,7 @@ export function EditCars({ data, vehicleId, days, preview, choose }: CarsProps) 
 }
 
 type QuoteProps = {
+  canReduce: boolean;
   booking: EditBooking;
   quote: EditBooking["quote"];
   rental: string;
@@ -62,7 +63,7 @@ type QuoteProps = {
   setDeposit: (value: string) => void;
 };
 
-export function EditQuote({ booking, quote, rental, deposit, swap, setRental, setDeposit }: QuoteProps) {
+export function EditQuote({ canReduce, booking, quote, rental, deposit, swap, setRental, setDeposit }: QuoteProps) {
   const amount = rental === "" ? quote.rental : Number(rental);
   const security = deposit === "" ? quote.deposit : Number(deposit);
   const total = amount + quote.total - quote.rental;
@@ -73,14 +74,15 @@ export function EditQuote({ booking, quote, rental, deposit, swap, setRental, se
       <p className="mt-1 text-xs leading-5 text-[#52695f]">
         {swap ? "Switching cars uses the new car’s rates and deposit." : "The original price is adjusted for the change in rental days."}
         {" "}Leave fields blank to use the suggested amounts.
+        {!canReduce && " Only the Super Admin can reduce these amounts."}
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm font-bold">
         <label className="min-w-0">Agreed rental (RM)
-          <input type="number" min={0} max={9999999} step={1} inputMode="numeric" value={rental} placeholder={String(quote.rental)}
+          <input type="number" min={canReduce ? 0 : quote.rental} max={9999999} step={1} inputMode="numeric" value={rental} placeholder={String(quote.rental)}
             className={field} onChange={event => setRental(event.target.value)} />
         </label>
         <label className="min-w-0">Deposit (RM)
-          <input type="number" min={0} max={999999} step={1} inputMode="numeric" value={deposit} placeholder={String(quote.deposit)}
+          <input type="number" min={canReduce ? 0 : quote.deposit} max={999999} step={1} inputMode="numeric" value={deposit} placeholder={String(quote.deposit)}
             className={field} onChange={event => setDeposit(event.target.value)} />
         </label>
       </div>

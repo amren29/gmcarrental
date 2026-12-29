@@ -60,9 +60,9 @@ function Extras({ selected, change, days }: { selected: string[]; change: (ids: 
   );
 }
 
-type Props = { initial: Trip; fleet: FleetCar[]; preselected: string; now: number; missingCar: boolean; checking: boolean };
+type Props = { canReduce: boolean; initial: Trip; fleet: FleetCar[]; preselected: string; now: number; missingCar: boolean; checking: boolean };
 
-export function BookingForm({ initial, fleet, preselected, now, missingCar, checking }: Props) {
+export function BookingForm({ canReduce, initial, fleet, preselected, now, missingCar, checking }: Props) {
   const router = useRouter();
   const [reloading, startTransition] = useTransition();
   const { locations, revision } = useSettings();
@@ -181,16 +181,17 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
             <fieldset disabled={saving} className="border-t border-[#e5ece7] pt-4 text-sm font-bold">
               <div className="grid min-w-0 grid-cols-2 gap-3">
                 <label className="min-w-0">Agreed rental (RM)
-                  <input type="number" min={0} max={9999999} step={1} inputMode="numeric" value={rental}
+                  <input type="number" min={canReduce ? 0 : quote.rental} max={9999999} step={1} inputMode="numeric" value={rental}
                     placeholder={String(quote.rental)} className={field} onChange={e => setRental(e.target.value)} />
                 </label>
                 <label className="min-w-0">Deposit (RM)
-                  <input type="number" min={0} max={999999} step={1} inputMode="numeric" value={deposit}
+                  <input type="number" min={canReduce ? 0 : quote.deposit} max={999999} step={1} inputMode="numeric" value={deposit}
                     placeholder={String(quote.deposit)} className={field} onChange={e => setDeposit(e.target.value)} />
                 </label>
               </div>
               <p className="mt-2 text-xs font-medium leading-5 text-[#52695f]">
                 Enter the rental price before fees and extras. Leave blank for listed rates.
+                {!canReduce && " Only the Super Admin can reduce these amounts."}
               </p>
             </fieldset>
             <dl aria-live="polite" className="totals tabular-nums">

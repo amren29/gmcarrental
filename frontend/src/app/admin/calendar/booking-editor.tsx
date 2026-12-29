@@ -150,7 +150,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
         {preview && !quote && <p className="rounded-xl bg-amber-50 p-3 font-bold text-amber-950" role="alert">
           This car is unavailable for those times. {active ? "Choose another return time." : "Try another car or change the dates."}
         </p>}
-        {quote && <EditQuote booking={booking} quote={quote} rental={rental} deposit={deposit}
+        {quote && <EditQuote canReduce={active || !!data.canReduce} booking={booking} quote={quote} rental={rental} deposit={deposit}
           swap={vehicleId !== booking.vehicleId} setRental={setRental} setDeposit={setDeposit} />}
       </fieldset>
       {message && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-red-900">

@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import { customerFields } from "./request-fields";
 import { randomUUID, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
@@ -220,6 +221,7 @@ test("pickup and return capture readings once, update both views and release ava
   const credentials = { reference, phone: request.phone };
   assert.equal(await recordHandover(db, reference, "pickup", pickup), "stale");
   await changeStatus(db, reference, "confirmed");
+  await settleForPickup(db, reference);
   assert.equal(await recordHandover(db, reference, "return", dropoff), "stale");
   for (const invalid of [{ fuel: -1 }, { fuel: 101 }, { odometer: 1.5 }, { early: false }, { notes: "x".repeat(1001) }]) {
     assert.equal(await recordHandover(db, reference, "pickup", { ...pickup, ...invalid }), "invalid");
@@ -256,6 +258,8 @@ test("an early pickup cannot cross another booking, then blocks the earlier date
   const next = await addRequest(db, later);
   await changeStatus(db, first.reference, "confirmed");
   await changeStatus(db, next.reference, "confirmed");
+  await settleForPickup(db, first.reference);
+  await settleForPickup(db, next.reference);
   assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
   assert.equal(await recordHandover(db, first.reference, "pickup", pickup), "updated");
   assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
@@ -271,7 +275,8 @@ test("an overdue rental blocks even future dates until the car is returned", asy
   const { db, request } = await fixture(t);
   const { reference } = await addRequest(db, request);
   await changeStatus(db, reference, "confirmed");
-  await recordHandover(db, reference, "pickup", pickup);
+  await settleForPickup(db, reference);
+  assert.equal(await recordHandover(db, reference, "pickup", pickup), "updated");
   const future = defaultTrip(new Date(Date.now() + 10 * 86400000));
   assert.deepEqual(await getUnavailableVehicleIds(future, db), []);
   await db.execute("UPDATE rental_requests SET starts='2001-01-01T10:00', ends='2001-01-02T10:00'");
@@ -296,6 +301,7 @@ test("a maintenance block prevents search, requests, confirmation and early pick
   await assert.rejects(addRequest(db, { ...request, requestId: randomUUID() }), { status: 409 });
   assert.equal(await changeStatus(db, reference, "confirmed"), "conflict");
   assert.equal(await changeStatus(db, next.reference, "confirmed"), "updated");
+  await settleForPickup(db, next.reference);
   assert.equal(await recordHandover(db, next.reference, "pickup", pickup), "conflict");
 });
 

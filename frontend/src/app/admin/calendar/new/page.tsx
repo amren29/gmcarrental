@@ -14,7 +14,7 @@ export const metadata = { title: "Add booking", robots: { index: false, follow: 
 type Query = { vehicleId?: string | string[]; date?: string | string[]; check?: string | string[] };
 
 export default async function NewBookingPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requireStaff();
+  const actor = await requireStaff();
   const { vehicleId, date, check } = await searchParams;
   const checking = check === "1" && vehicleId === undefined;
   const [fleet, settings] = await Promise.all([
@@ -56,7 +56,8 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
             <Link href="/admin/vehicles" className="action dark mt-4">Manage fleet</Link>
           </div> :
           <SettingsProvider settings={settings}>
-            <BookingForm key={trip.pickupDate + ":" + requestedId + ":" + checking} initial={withDuration(trip, 1)} checking={checking}
+            <BookingForm canReduce={actor.id === "superadmin" && actor.role === "admin"}
+              key={trip.pickupDate + ":" + requestedId + ":" + checking} initial={withDuration(trip, 1)} checking={checking}
               now={now.getTime()} fleet={car ? [car, ...fleet.filter(item => item.id !== car.id)] : fleet}
               preselected={car?.id ?? ""} missingCar={vehicleId !== undefined && !car} />
           </SettingsProvider>}

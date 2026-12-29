@@ -35,6 +35,8 @@ test("a filtered confirmation keeps shortcuts and stale checkout cannot attach r
   await card.getByLabel("Odometer (km)").fill("43210");
   await card.getByLabel("Fuel (%)").fill("66");
   await card.getByLabel("I confirm this early pick-up").check();
+  await card.getByLabel("Override payment requirement").check();
+  await card.getByLabel("Override reason").fill("Test the stale handover after a vehicle swap.");
 
   // A second staff tab saves a car swap while the first still shows the Myvi.
   const calendar = await page.context().newPage();

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { createClient, type Client } from "@libsql/client";
 import { hashFormat, hashPassword } from "./security";
 import { VEHICLES } from "../catalogue";
+import { pickupBalances } from "./payment-sql";
 import { DEFAULT_SETTINGS } from "../site-settings";
 
 export async function initialize(db: Client, initialHash = "") {
@@ -108,6 +109,22 @@ export async function initialize(db: Client, initialHash = "") {
       in_fuel INTEGER CHECK(in_fuel BETWEEN 0 AND 100),
       in_notes TEXT
     )`,
+    // An override is created and consumed in the same transaction as the pickup.
+    // Keep the rule at the database boundary for older deployments sharing this DB.
+    `CREATE TABLE IF NOT EXISTS pickup_payment_overrides (
+      reference TEXT PRIMARY KEY REFERENCES rental_requests(reference) ON DELETE CASCADE,
+      actor_id TEXT NOT NULL CHECK(actor_id = 'superadmin'), actor_name TEXT NOT NULL, actor_username TEXT NOT NULL,
+      reason TEXT NOT NULL CHECK(length(trim(reason)) BETWEEN 3 AND 300),
+      balance INTEGER NOT NULL CHECK(balance >= 0), deposit_due INTEGER NOT NULL CHECK(deposit_due >= 0),
+      CHECK(balance > 0 OR deposit_due > 0)
+    )`,
+    `CREATE TRIGGER IF NOT EXISTS require_pickup_payment BEFORE INSERT ON rental_handovers
+      WHEN NOT EXISTS (SELECT 1 FROM (${pickupBalances})
+                       WHERE reference = NEW.reference AND balance = 0 AND deposit_due = 0)
+       AND NOT EXISTS (SELECT 1 FROM pickup_payment_overrides WHERE reference = NEW.reference)
+      BEGIN SELECT RAISE(IGNORE); END`,
+    `CREATE TRIGGER IF NOT EXISTS remove_pickup_override AFTER DELETE ON rental_handovers
+      BEGIN DELETE FROM pickup_payment_overrides WHERE reference = OLD.reference; END`,
     `CREATE TABLE IF NOT EXISTS vehicle_blocks (
       id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL,
       starts TEXT NOT NULL, ends TEXT NOT NULL CHECK(ends > starts),

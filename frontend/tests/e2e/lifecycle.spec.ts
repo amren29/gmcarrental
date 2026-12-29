@@ -148,6 +148,8 @@ test("staff schedule, handovers, customer status and availability agree across a
   await card.getByLabel("Fuel (%)").fill("95");
   await card.getByLabel("Condition notes").fill("Small mark on left door");
   await card.getByLabel("I confirm this early pick-up").check();
+  await card.getByLabel("Override payment requirement").check();
+  await card.getByLabel("Override reason").fill("Approved delayed settlement for the test rental.");
   await fitsViewport(staff);
   await card.getByRole("button", { name: "Record pick-up" }).tap();
   await expect(card).toContainText("active");
@@ -157,6 +159,7 @@ test("staff schedule, handovers, customer status and availability agree across a
   await showTrip(page, phone);
   await expect(page.getByRole("article").filter({ hasText: reference })).toContainText("Toyota Hilux");
   await expect(page.getByText("Small mark on left door")).toHaveCount(0);
+  await expect(page.getByText("Approved delayed settlement for the test rental.", { exact: false })).toHaveCount(0);
   await available(false);
 
   await card.getByRole("link", { name: "View on calendar" }).tap();
@@ -181,6 +184,7 @@ test("staff schedule, handovers, customer status and availability agree across a
   expect(draft).toContain(dayLabel(extension.returnDate));
   expect(draft).toMatch(/RM\s*720/);
   expect(draft).not.toContain("Small mark on left door");
+  expect(draft).not.toContain("Approved delayed settlement for the test rental.");
   await dialog.getByRole("button", { name: "Done" }).tap();
   await refreshStatus(page, "Active");
   await expect(page.getByRole("article").filter({ hasText: reference })).toContainText(dayLabel(extension.returnDate));

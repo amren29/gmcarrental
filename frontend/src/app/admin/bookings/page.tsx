@@ -38,6 +38,9 @@ const notices = new Map([
   ["change-conflict", "The car, availability, rates or location settings may have changed. Review the current booking. If needed, decline the changes and ask the customer to submit a new change request."],
   ["pickup", "Pick-up recorded. The car is now out on rental."],
   ["return", "Return recorded. The car is checked in."],
+  ["payment", "Pick-up blocked. Record the full rent and security deposit in Manage payments, then reopen this booking."],
+  ["denied", "Pick-up blocked. Only the Super Admin can override the payment requirement."],
+  ["override-invalid", "Nothing saved. Confirm the payment override and enter a reason of 3 to 300 characters."],
   ["conflict", "This car is unavailable. Check other bookings, active rentals and fleet blocks."],
   ["invalid", "Check the odometer, fuel level and notes. Early pick-up requires confirmation."],
   ["stale", "Nothing saved. The booking or its payments changed, or the pick-up time has passed. Review the current details before trying again."],
@@ -113,8 +116,8 @@ function ChangeUpdate({ item, now, banner = false }: { item: StaffRequest; now: 
   );
 }
 
-function RequestRow({ item, filter, page, reference, now, showingUpdate, expanded, canDelete }: {
-  canDelete: boolean;
+function RequestRow({ item, filter, page, reference, now, showingUpdate, expanded, isSuperAdmin }: {
+  isSuperAdmin: boolean;
   expanded: boolean;
   showingUpdate: boolean;
   item: StaffRequest & { payment: PaymentSummary | null; staffVersion: string }; filter: Filter; page: number; reference: string; now: Date;
@@ -236,7 +239,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           )}
           {!showingUpdate && <ChangeUpdate item={item} now={now} />}
           {item.payment && <BookingBalance reference={item.reference} summary={item.payment} />}
-          {canDelete && <PaymentChanges reference={item.reference} />}
+          {isSuperAdmin && <PaymentChanges reference={item.reference} />}
           {item.notes && (
             <div className="mt-4 rounded-xl bg-[#f5f8f6] p-4">
               <h3 className="mb-1 font-semibold">{item.source ? "Staff notes" : "Customer notes"}</h3>
@@ -252,7 +255,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           </div>
           <HandoverHistory item={item} />
           {((status === "confirmed" && !pastReturn) || status === "active") && (
-            <HandoverForm key={item.staffVersion} context={context} item={item} early={beforePickup} />
+            <HandoverForm key={item.staffVersion} context={context} item={item} early={beforePickup} canOverride={isSuperAdmin} />
           )}
           {(status === "pending" || status === "confirmed") && (
             <form action={updateStatus} aria-label={`Update ${item.reference}`} className="mt-5 flex flex-wrap justify-end gap-3">
@@ -281,7 +284,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           )}
         </div>
       </details>
-      {canDelete && <DeleteRecord kind="booking" id={item.reference} label={item.reference} compact />}
+      {isSuperAdmin && <DeleteRecord kind="booking" id={item.reference} label={item.reference} compact />}
     </article>
   );
 }
@@ -292,7 +295,7 @@ export default async function AdminBookingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireStaff();
-  const canDelete = user.id === "superadmin" && user.role === "admin";
+  const isSuperAdmin = user.id === "superadmin" && user.role === "admin";
   const params = await searchParams;
   const filter = filters.find((value) => value === params.status) ?? "all";
   const page = typeof params.page === "string" && /^[1-9]\d{0,5}$/.test(params.page) ? Number(params.page) : 1;
@@ -332,7 +335,7 @@ export default async function AdminBookingsPage({
             {search && !invalid && <input type="hidden" name={reference ? "reference" : "q"} value={search} />}
             <button aria-label="Refresh" title="Refresh"><RefreshCw size={17} aria-hidden="true" /></button>
           </form>
-          {canDelete && <Link className="rq-bulk" href="/admin/cleanup" prefetch={false}>Bulk delete</Link>}
+          {isSuperAdmin && <Link className="rq-bulk" href="/admin/cleanup" prefetch={false}>Bulk delete</Link>}
           <Link href="/admin/calendar/new"><Plus size={17} aria-hidden="true" /> Add booking</Link>
         </div>
         <div className="staff-list-tools">
@@ -394,12 +397,12 @@ export default async function AdminBookingsPage({
             ) : <Link href="/admin/bookings" className="mt-3 inline-block text-sm underline">View all requests</Link>}
           </div>
         ) : (
-          <section className="request-list" data-deletable={canDelete} aria-label="Bookings">
+          <section className="request-list" data-deletable={isSuperAdmin} aria-label="Bookings">
             <div className="request-grid rq-columns" aria-hidden="true">
               <span>Customer / Reference</span><span>Vehicle</span><span>Pick-up</span>
               <span>Return</span><span className="rq-price">Rental</span><span>Status</span><span />
             </div>
-            {result.items.map(item => <RequestRow key={item.reference} item={item} canDelete={canDelete} filter={filter} page={page}
+            {result.items.map(item => <RequestRow key={item.reference} item={item} isSuperAdmin={isSuperAdmin} filter={filter} page={page}
               reference={search} now={now} expanded={item.reference === selected}
               showingUpdate={item.reference === latest?.reference} />)}
           </section>

@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -139,6 +140,7 @@ test("unavailable states cannot be modified through the customer editor", async 
   const { db, current, reference, open, save } = await fixture(t, true);
   await editCustomerTrip(db, save);
   const id = (await current()).proposedTrip!.id;
+  await settleForPickup(db, reference);
   assert.equal(await recordHandover(db, reference, "pickup", { early: true, odometer: 900, fuel: 75 }), "updated");
   assert.equal(await decideTripChange(db, reference, id, "approve"), "stale");
   await assert.rejects(editCustomerTrip(db, open), { status: 409 });

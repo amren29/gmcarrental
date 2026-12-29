@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import { customerFields } from "./request-fields";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -17,8 +18,9 @@ async function fixture(t: TestContext, status: "pending" | "confirmed" | "active
   const request = { name: "Test driver", phone: "0000000000", trip: defaultTrip(), addOnIds: ["a1"],
     requestId: randomUUID(), vehicleId: "v3", revision: 0 };
   const manual = { ...request, source: "Phone", rentalOverride: 220, depositOverride: 0 };
-  const { reference } = status === "pending" ? await addRequest(db, { ...request, ...customerFields }) : await addManualBooking(db, manual);
+  const { reference } = status === "pending" ? await addRequest(db, { ...request, ...customerFields }) : await addManualBooking(db, manual, true);
   if (status === "active" || status === "overdue") {
+    await settleForPickup(db, reference);
     assert.equal(await recordHandover(db, reference, "pickup", { early: true, odometer: 200, fuel: 70 }), "updated");
   }
   if (status === "overdue") {
@@ -112,7 +114,7 @@ test("active rentals lock the car and pickup and may extend exactly to the next 
   const { db, edit, original, read, manual } = await fixture(t, "active");
   const trip = withDuration(edit.trip, 4);
   const next = withDuration({ ...trip, pickupDate: trip.returnDate }, 1);
-  await addManualBooking(db, { ...manual, requestId: randomUUID(), trip: next });
+  await addManualBooking(db, { ...manual, requestId: randomUUID(), trip: next }, true);
   for (const change of [{ vehicleId: "v1" }, { trip: { ...trip, pickupTime: "10:01" } },
     { trip: { ...trip, pickup: "9" } }, { trip: withDuration(trip, 2) }, { rentalOverride: -1 }, { depositOverride: 0.5 }]) {
     await assert.rejects(saveEdit(db, { ...edit, trip, ...change }), { status: 400 });
@@ -149,7 +151,7 @@ test("a shorter negotiated rental keeps its discount without losing charges or o
   const preview = await previewEdit(db, change);
   assert.deepEqual(preview.quote, { days: 1, rental: 73, extras: 15, deposit: 0, total: 88 });
   assert.equal((await previewEdit(db, { ...change, rentalOverride: 99 })).quote?.rental, 99);
-  assert.equal((await previewEdit(db, { ...change, rentalOverride: 0 })).quote?.rental, 0);
+  assert.equal((await previewEdit(db, { ...change, rentalOverride: 0 }, true)).quote?.rental, 0);
   const { booking } = await saveEdit(db, change);
   assert.deepEqual(booking.quote, preview.quote);
 });
@@ -165,9 +167,9 @@ test("a cheaper weekly package cannot make an extension free after a rate rise",
 
 test("an explicitly free rental remains free when shortened and a positive agreement never rounds to zero", async t => {
   const { db, edit } = await fixture(t);
-  const { booking } = await saveEdit(db, { ...edit, rentalOverride: 1 });
+  const { booking } = await saveEdit(db, { ...edit, rentalOverride: 1 }, true);
   const oneDay = { ...edit, version: booking.version, trip: withDuration(edit.trip, 1) };
   assert.equal((await previewEdit(db, oneDay)).quote?.rental, 1);
-  const complimentary = await saveEdit(db, { ...edit, version: booking.version, rentalOverride: 0 });
+  const complimentary = await saveEdit(db, { ...edit, version: booking.version, rentalOverride: 0 }, true);
   assert.equal((await previewEdit(db, { ...oneDay, version: complimentary.booking.version })).quote?.rental, 0);
 });

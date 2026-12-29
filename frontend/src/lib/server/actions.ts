@@ -122,7 +122,7 @@ export async function reviewTripChange(form: FormData) {
 }
 
 export async function saveHandover(form: FormData) {
-  await requireStaff();
+  const actor = await requireStaff();
   const search = inboxParams(form);
   const reference = String(form.get("reference"));
   const version = reviewedVersion(form, search);
@@ -130,6 +130,21 @@ export async function saveHandover(form: FormData) {
   const km = form.get("odometer");
   const fuel = form.get("fuel");
   const notes = form.get("notes") ?? "";
+  let override: { token: string; reason: string } | undefined;
+  if (form.has("overridePayment") || form.has("overrideReason")) {
+    if (actor.id !== "superadmin" || actor.role !== "admin") {
+      search.set("notice", "denied");
+      redirect(`/admin/bookings?${search}`);
+    }
+    const reason = form.get("overrideReason");
+    const token = (await cookies()).get(sessionCookie)?.value;
+    if (action !== "pickup" || form.getAll("overridePayment").length !== 1 || form.get("overridePayment") !== "yes" ||
+        form.getAll("overrideReason").length !== 1 || typeof reason !== "string" || !token) {
+      search.set("notice", "override-invalid");
+      redirect(`/admin/bookings?${search}`);
+    }
+    override = { token, reason };
+  }
   if ((action !== "pickup" && action !== "return") ||
       typeof km !== "string" || !/^\d{1,7}$/.test(km) ||
       typeof fuel !== "string" || !/^\d{1,3}$/.test(fuel) ||
@@ -140,7 +155,7 @@ export async function saveHandover(form: FormData) {
   try {
     const result = await recordHandover(await database(), reference, action, {
       odometer: Number(km), fuel: Number(fuel), notes: notes.trim(), early: form.get("early") === "yes",
-    }, version);
+    }, version, override);
     search.set("notice", result === "updated" ? action : result);
   } catch {
     search.set("notice", "offline");

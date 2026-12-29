@@ -7,6 +7,14 @@ export const paymentColumns = `
     FROM booking_payments WHERE reference = r.reference AND kind IN ('security','release')), 0) AS held,
   (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS entry_count`;
 
+// Reuse the net ledger for pickup, including corrections, refunds and releases.
+// The quote is in whole RM. The ledger and the exception history are in sen.
+export const pickupBalances = `
+  SELECT reference, MAX(0, rent - paid) AS balance, MAX(0, security - held) AS deposit_due
+  FROM (SELECT r.reference, 100 * json_extract(r.details, '$.quote.total') AS rent,
+        100 * json_extract(r.details, '$.quote.deposit') AS security, ${paymentColumns}
+        FROM rental_requests r)`;
+
 // A transfer slip is supporting evidence only. Retain its staff link even
 // when a cancellation has no ledger entries, without counting it as money.
 export const hasPaymentSlip = "EXISTS (SELECT 1 FROM booking_payment_slips WHERE reference = r.reference)";

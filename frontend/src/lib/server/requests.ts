@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Client, Row } from "@libsql/client";
+import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import { normalizedPhone, validBookingPhone } from "../booking-phone";
 import { ADD_ONS } from "../catalogue";
@@ -9,8 +9,8 @@ import { getCar } from "./fleet";
 import { estimate, rentalDays, supportsTrip, validateTrip, type Trip } from "../rental";
 import { busyPeriods, malaysiaNow, tripRange } from "./availability";
 import { database } from "./database";
-import { digest } from "./security";
-import { hasPaymentSlip, paymentColumns, paymentRevision } from "./payment-sql";
+import { digest, sessionUser } from "./security";
+import { hasPaymentSlip, paymentColumns, paymentRevision, pickupBalances } from "./payment-sql";
 import { summarizePayments } from "../payments";
 
 export class RequestError extends Error {
@@ -18,7 +18,10 @@ export class RequestError extends Error {
 }
 
 export type Status = "pending" | "confirmed" | "declined" | "cancelled" | "active" | "returned";
-export type Handover = { at: string; odometer: number; fuel: number; notes: string };
+export type Handover = {
+  at: string; odometer: number; fuel: number; notes: string;
+  override?: { name: string; username: string; reason: string; balance: number; depositDue: number };
+};
 export type StaffRequest = {
   source?: string;
   customerEditId?: string;
@@ -66,6 +69,10 @@ export function toStaffRequest(row: Row): StaffRequest {
     return {
       at: String(row[prefix + "_at"]), odometer: Number(row[prefix + "_km"]),
       fuel: Number(row[prefix + "_fuel"]), notes: String(row[prefix + "_notes"]),
+      ...(prefix === "out" && row.override_reason != null ? { override: {
+        name: String(row.override_name), username: String(row.override_username), reason: String(row.override_reason),
+        balance: Number(row.override_balance), depositDue: Number(row.override_deposit_due),
+      } } : {}),
     };
   }
   return {
@@ -127,15 +134,24 @@ export async function addRequest(db: Client, body: unknown) {
 
 // Called exclusively from the authenticated staff route. Public requests can
 // never supply a source, a price override or a confirmed status.
-export async function addManualBooking(db: Client, body: unknown) {
+export async function addManualBooking(db: Client, body: unknown, canReduce = false) {
   const parsed = manualSchema.safeParse(body);
   if (!parsed.success) {
     throw new RequestError(400, "Check the customer, trip details and agreed amounts.");
   }
-  return saveRequest(db, parsed.data);
+  return saveRequest(db, parsed.data, canReduce);
 }
 
-async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.infer<typeof manualSchema>) {
+export function checkAgreedAmounts(
+  input: { rentalOverride?: number; depositOverride?: number },
+  rental: number, deposit: number, canReduce: boolean,
+) {
+  if (!canReduce && ((input.rentalOverride ?? rental) < rental || (input.depositOverride ?? deposit) < deposit)) {
+    throw new RequestError(403, "Only the Super Admin can reduce the suggested rental or security deposit before pick-up.");
+  }
+}
+
+async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.infer<typeof manualSchema>, canReduce = false) {
   const manual = "source" in data ? data : null;
   const { requestId, name, phone, email, notes, trip, vehicleId, addOnIds } = data;
   const [vehicle, settings] = await Promise.all([getCar(db, vehicleId), getSettings(db)]);
@@ -173,6 +189,7 @@ async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.i
   // Keep a snapshot of the submitted quote even when the catalogue changes.
   const quote = estimate(vehicle, trip, addOnIds, locations, data.outsideSandakan);
   if (manual) {
+    checkAgreedAmounts(manual, quote.rental, quote.deposit, canReduce);
     quote.total += (manual.rentalOverride ?? quote.rental) - quote.rental;
     quote.rental = manual.rentalOverride ?? quote.rental;
     quote.deposit = manual.depositOverride ?? quote.deposit;
@@ -352,13 +369,19 @@ const handoverSchema = z.strictObject({
   early: z.boolean().optional(),
 });
 
+const exceptionSchema = z.strictObject({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  reason: z.string().trim().min(3).max(300).regex(/[\p{L}\p{N}]/u).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u),
+});
+
 export async function recordHandover(
   db: Client,
   reference: string,
   action: string,
   body: unknown,
   expectedVersion?: string,
-): Promise<"updated" | "invalid" | "stale" | "conflict"> {
+  override?: { token: string; reason: string },
+): Promise<"updated" | "invalid" | "stale" | "conflict" | "payment" | "denied" | "override-invalid"> {
   const ref = referenceSchema.safeParse(reference);
   const input = handoverSchema.safeParse(body);
   if (!ref.success || !input.success || !["pickup", "return"].includes(action)) return "invalid";
@@ -386,19 +409,51 @@ export async function recordHandover(
     args: [odometer, fuel, notes, ref.data, odometer, ...reviewed.args],
   };
 
-  const [result, current] = await db.batch([
-    write,
-    {
-      sql: `SELECT ${effectiveStatus} AS status, r.starts > ${malaysiaNow} AS early,
-              r.ends <= ${malaysiaNow} AS expired FROM ${requestJoin} WHERE r.reference = ? AND ${reviewed.sql}`,
-      args: [ref.data, ...reviewed.args],
-    },
-  ], "write");
-  if (result.rowsAffected) return "updated";
-  const row = current.rows[0];
-  if (action === "return") return row?.status === "active" ? "invalid" : "stale";
-  if (row?.status !== "confirmed" || row.expired) return "stale";
-  return row.early && !early ? "invalid" : "conflict";
+  const statements = [write, {
+    sql: `SELECT ${effectiveStatus} AS status, r.starts > ${malaysiaNow} AS early,
+            r.ends <= ${malaysiaNow} AS expired,
+            EXISTS (SELECT 1 FROM (${pickupBalances}) b WHERE b.reference = r.reference
+                    AND b.balance = 0 AND b.deposit_due = 0) AS settled
+          FROM ${requestJoin} WHERE r.reference = ? AND ${reviewed.sql}`,
+    args: [ref.data, ...reviewed.args],
+  }];
+  if (override === undefined) return save(db);
+
+  const exception = exceptionSchema.safeParse(override);
+  if (!exception.success || action !== "pickup" || !expectedVersion) return "override-invalid";
+  const tx = await db.transaction("write");
+  try {
+    // Re-check the live session inside the write lock. No role, actor or amount
+    // supplied by the browser is used to grant or record this permission.
+    const actor = await sessionUser(tx, exception.data.token);
+    if (actor?.id !== "superadmin" || actor.role !== "admin") return "denied";
+    const inserted = await tx.execute({
+      sql: `INSERT INTO pickup_payment_overrides
+              (reference, actor_id, actor_name, actor_username, reason, balance, deposit_due)
+            SELECT reference, ?, ?, ?, ?, balance, deposit_due FROM (${pickupBalances}) b
+            WHERE reference = ? AND (balance > 0 OR deposit_due > 0)
+              AND NOT EXISTS (SELECT 1 FROM rental_handovers h WHERE h.reference = b.reference)`,
+      args: [actor.id, actor.name, actor.username, exception.data.reason, ref.data],
+    });
+    if (!inserted.rowsAffected) return "stale";
+    const result = await save(tx);
+    if (result === "updated") await tx.commit();
+    return result;
+  } finally {
+    // Closing an uncommitted transaction rolls back the exception as well.
+    tx.close();
+  }
+
+  async function save(connection: Client | Transaction): Promise<"updated" | "invalid" | "stale" | "payment" | "conflict"> {
+    const [result, current] = "transaction" in connection
+      ? await connection.batch(statements, "write") : await connection.batch(statements);
+    if (result.rowsAffected) return "updated";
+    const row = current.rows[0];
+    if (action === "return") return row?.status === "active" ? "invalid" : "stale";
+    if (row?.status !== "confirmed" || row.expired) return "stale";
+    if (row.early && !early) return "invalid";
+    return row.settled || override ? "conflict" : "payment";
+  }
 }
 
 export async function listRequests(
@@ -415,7 +470,9 @@ export async function listRequests(
   if (query && !referenceSchema.safeParse(query).success) return { items: [], hasMore: false };
   const { rows } = await db.execute({
     sql: `SELECT r.*, ${staffVersion} AS staff_version, ${paymentColumns},
-            ${hasPaymentSlip} AS has_slip FROM (${staffSelect}) r
+            ${hasPaymentSlip} AS has_slip, o.actor_name AS override_name, o.actor_username AS override_username,
+            o.reason AS override_reason, o.balance AS override_balance, o.deposit_due AS override_deposit_due
+          FROM (${staffSelect}) r LEFT JOIN pickup_payment_overrides o USING(reference)
           WHERE (? = 'all' OR status = ? OR
             (? = 'changes' AND status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object'))
             AND (? = '' OR reference = ?)

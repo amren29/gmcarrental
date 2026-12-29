@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
@@ -48,10 +49,12 @@ test("pending decisions reject unseen car and price changes, even when the custo
 
 test("a stale tab cannot cancel or check out another car, or check in a newly extended rental", async t => {
   const { db, reference, trip, read, edit } = await fixture(t, true);
+  await settleForPickup(db, reference);
   const before = await read();
   await edit({ vehicleId: "v1" });
   assert.equal(await changeStatus(db, reference, "cancelled", before.staffVersion), "stale");
   assert.equal(await recordHandover(db, reference, "pickup", pickup, before.staffVersion), "stale");
+  await settleForPickup(db, reference);
   const revised = await read();
   assert.equal(revised.vehicleId, "v1");
   assert.equal(revised.status, "confirmed");
@@ -71,6 +74,7 @@ test("a stale tab cannot cancel or check out another car, or check in a newly ex
 for (const decision of ["approve", "decline"]) {
   test("checkout requires a new review after customer proposes changes and staff " + decision, async t => {
     const { db, reference, trip, phone, read } = await fixture(t, true);
+    await settleForPickup(db, reference);
     const original = await read();
     const auth = { reference, phone };
     const opened = await editCustomerTrip(db, { ...auth, action: "open" });

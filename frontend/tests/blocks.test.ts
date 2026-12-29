@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import { customerFields } from "./request-fields";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
@@ -65,6 +66,7 @@ test("an overdue rental prevents a future manual block", async t => {
   const { db, request, block } = await fixture(t);
   const { reference } = await addRequest(db, request);
   await changeStatus(db, reference, "confirmed");
+  await settleForPickup(db, reference);
   await db.execute("UPDATE rental_requests SET starts = '2020-01-01T10:00', ends = '2020-01-02T10:00'");
   await db.execute({
     sql: "INSERT INTO rental_handovers (reference, out_at, out_km, out_fuel, out_notes) VALUES (?, '2020-01-01T02:00:00Z', 0, 90, '')",

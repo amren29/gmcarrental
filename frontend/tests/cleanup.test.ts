@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -96,7 +97,7 @@ test("cars require all linked bookings and blocks, and selected records leave no
   const desk = await login("desk");
   const other = await book("v3");
   await pay(other);
-  await pay();
+  await settleForPickup(db, reference);
   assert.equal(await recordHandover(db, reference, "pickup", { early: true, odometer: 200, fuel: 50 }), "updated");
   const block = randomUUID();
   await db.batch([
@@ -180,10 +181,10 @@ test("a deletion from a list is limited to the reviewed record and the current S
 test("a single booking review follows its own payments, handovers and messages independently of other records", async t => {
   const { db, owner, booking, book, single, reference, pay } = await fixture(t);
   const before = await single(booking);
-  await pay();
+  await settleForPickup(db, reference);
   assert.equal(await deleteSingleRecord(db, owner, before), "stale");
   const paid = await single(booking);
-  await recordHandover(db, reference, "pickup", { early: true, odometer: 100, fuel: 90 });
+  assert.equal(await recordHandover(db, reference, "pickup", { early: true, odometer: 100, fuel: 90 }), "updated");
   assert.equal(await deleteSingleRecord(db, owner, paid), "stale");
   await db.execute({
     sql: "INSERT INTO whatsapp_sends(id,reference,fingerprint,state,created_at) VALUES (?,?,'test','sending',?)",
@@ -193,7 +194,7 @@ test("a single booking review follows its own payments, handovers and messages i
   await db.execute("UPDATE whatsapp_sends SET state='accepted'");
   const input = await single(booking);
   const target = (await readSingleCleanup(db, owner, booking))!.items[0];
-  assert.deepEqual([target.payments, target.messages, target.handover], [1, 1, true]);
+  assert.deepEqual([target.payments, target.messages, target.handover], [2, 1, true]);
   const other = await book("v3");
   await pay(other);
   assert.equal(await deleteSingleRecord(db, owner, input), "deleted");

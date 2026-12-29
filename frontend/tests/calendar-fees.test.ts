@@ -1,3 +1,4 @@
+import { settleForPickup } from "./pickup-payments";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
@@ -20,7 +21,7 @@ async function fixture(t: TestContext) {
   const manual = { name: "Test customer", phone: "0123456789", requestId: randomUUID(),
     vehicleId: "v1", revision: 0, trip, source: "WhatsApp", rentalOverride: 200, depositOverride: 0,
     destination: "Lahad Datu", purpose: "Work", outsideSandakan: true, settingsRevision: 0, addOnIds: [] };
-  const { reference } = await addManualBooking(db, manual);
+  const { reference } = await addManualBooking(db, manual, true);
   const read = async () => (await readEdit(db, reference)).booking;
   const booking = await read();
   const edit = { reference, version: booking.version, vehicleId: booking.vehicleId, revision: 0, trip };
@@ -54,10 +55,11 @@ test("changing travel plans enforces the minimum duration and locks them after p
   await assert.rejects(saveEdit(db, { ...edit, destination: "A".repeat(121) }), { status: 400 });
   assert.deepEqual(await read(), booking);
   const saved = await saveEdit(db, { ...oneDay, outsideSandakan: false, destination: "Sandakan",
-    purpose: "Visit", rentalOverride: 100 });
+    purpose: "Visit", rentalOverride: 100 }, true);
   assert.equal(saved.booking.quote.total, 140);
   assert.equal(saved.booking.quote.outsideFee, undefined);
   assert.equal(saved.booking.destination, "Sandakan");
+  await settleForPickup(db, edit.reference);
   assert.equal(await recordHandover(db, edit.reference, "pickup", { early: true, odometer: 100, fuel: 80 }), "updated");
   const version = (await read()).version;
   await assert.rejects(saveEdit(db, { ...edit, version, outsideSandakan: true }), { status: 400 });

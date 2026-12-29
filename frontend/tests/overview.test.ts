@@ -19,7 +19,7 @@ async function request(db: Client, id: number, status: string, proposal = false)
       '2030-01-02T12:00', ?, ?, ?, ?)`,
     args: ["ref" + id, "req" + id, "v" + id, status, JSON.stringify({
       vehicleName: "Car " + id, name: "Renter " + id, phone: "Private number", notes: "Private notes",
-      quote: { total: 120 + id }, proposedTrip: proposal ? { id: "open" } : undefined,
+      quote: { total: 120 + id, deposit: 0 }, proposedTrip: proposal ? { id: "open" } : undefined,
     }), created, created],
   });
 }
@@ -48,6 +48,9 @@ test("bookings, open changes, handovers and inventory match the current rental s
   await request(db, 6, "declined");
   await db.batch([
     "UPDATE rental_requests SET starts='2030-01-01T08:00', ends='2030-01-01T12:00' WHERE reference='ref3'",
+    `INSERT INTO booking_payments VALUES
+      ('payment3','ref3','rental',12300,'Cash','2030-01-01','',''),
+      ('payment4','ref4','rental',12400,'Cash','2030-01-01','','')`,
     `INSERT INTO rental_handovers (reference, out_at, out_km, out_fuel, out_notes, in_at) VALUES
       ('ref3','2030-01-01T00:00Z',100,75,'',NULL), ('ref4','2030-01-01T15:00Z',200,75,'','2030-01-01T16:10Z')`,
     `UPDATE fleet_cars SET details=json_set(details, '$.status', 'inactive') WHERE id IN ('v3','v5')`,

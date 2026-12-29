@@ -5,18 +5,20 @@ import { database } from "./database";
 import { activeSettings, getSettings } from "./locations";
 import { readJson } from "./public-api";
 import { addManualBooking, RequestError } from "./requests";
-import { signedIn } from "./staff";
+import { currentStaff } from "./staff";
 
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function calendarAction(request: Request, action: "save" | "availability" | "edit") {
   try {
-    if (!await signedIn()) {
+    const actor = await currentStaff();
+    if (!actor) {
       throw new RequestError(401, "Sign in again in a new tab and retry.");
     }
+    const canReduce = actor.id === "superadmin" && actor.role === "admin";
     if (action === "edit" && request.method === "GET") {
       const reference = new URL(request.url).searchParams.get("reference");
-      return Response.json(await readEdit(await database(), reference ?? ""), { headers });
+      return Response.json({ ...await readEdit(await database(), reference ?? ""), canReduce }, { headers });
     }
     if (action === "save" || action === "edit") {
       // The editor is same-origin only. readJson checks the origin, MIME type and payload size.
@@ -28,9 +30,9 @@ export async function calendarAction(request: Request, action: "save" | "availab
           throw new RequestError(400, "Choose whether to preview or save your changes.");
         }
         const edit = operation === "preview" ? previewEdit : saveEdit;
-        return Response.json(await edit(await database(), changes), { headers });
+        return Response.json(await edit(await database(), changes, canReduce), { headers });
       }
-      const result = await addManualBooking(await database(), input);
+      const result = await addManualBooking(await database(), input, canReduce);
       if (result.status !== "confirmed") throw new RequestError(409, "This booking was already processed. Check the inbox.");
       return Response.json(result, { status: 201, headers });
     }

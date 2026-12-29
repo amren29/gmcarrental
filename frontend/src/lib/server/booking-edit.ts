@@ -6,7 +6,7 @@ import { OUTSIDE_DAILY_FEE, rentalCost, rentalDays, supportsTrip, validateTrip }
 import { busyPeriods, getUnavailableVehicleIds, malaysiaNow, tripRange } from "./availability";
 import { getCar, listFleet } from "./fleet";
 import { LOCATIONS } from "../catalogue";
-import { manualSchema, referenceSchema, RequestError, type StaffRequest } from "./requests";
+import { checkAgreedAmounts, manualSchema, referenceSchema, RequestError, type StaffRequest } from "./requests";
 import { digest } from "./security";
 import { revisedRental } from "./revised-rental";
 
@@ -64,7 +64,7 @@ export async function readEdit(db: Client, reference: string): Promise<EditData>
   return { booking, cars };
 }
 
-async function checkEdit(db: Client, body: unknown) {
+async function checkEdit(db: Client, body: unknown, canReduce: boolean) {
   const parsed = editSchema.safeParse(body);
   if (!parsed.success) throw new RequestError(400, "Check the car, dates, travel plans and agreed amounts.");
   const data = parsed.data;
@@ -115,8 +115,11 @@ async function checkEdit(db: Client, body: unknown) {
   }
   const previous = booking.quote;
   const base = rentalCost(car, days);
-  const rental = data.rentalOverride ?? (sameCar ? revisedRental(car, current.details, days, base) : base);
-  const deposit = data.depositOverride ?? (sameCar ? previous.deposit : car.deposit);
+  const suggestedRental = sameCar ? revisedRental(car, current.details, days, base) : base;
+  const suggestedDeposit = sameCar ? previous.deposit : car.deposit;
+  if (!active) checkAgreedAmounts(data, suggestedRental, suggestedDeposit, canReduce);
+  const rental = data.rentalOverride ?? suggestedRental;
+  const deposit = data.depositOverride ?? suggestedDeposit;
   const extras = Math.round(previous.extras / previous.days * days);
   const { pickupFee = 0, returnFee = 0 } = previous;
   const outsideFee = journey.outsideSandakan ? OUTSIDE_DAILY_FEE * days : 0;
@@ -127,14 +130,14 @@ async function checkEdit(db: Client, body: unknown) {
   return { current, data, car, sameCar, quote, active, start, end, journey };
 }
 
-export async function previewEdit(db: Client, body: unknown): Promise<EditPreview> {
-  const { data, quote } = await checkEdit(db, body);
+export async function previewEdit(db: Client, body: unknown, canReduce = false): Promise<EditPreview> {
+  const { data, quote } = await checkEdit(db, body, canReduce);
   const unavailable = await getUnavailableVehicleIds(data.trip, db, data.reference);
   return { unavailable, quote: unavailable.includes(data.vehicleId) ? null : quote };
 }
 
-export async function saveEdit(db: Client, body: unknown): Promise<{ booking: EditBooking }> {
-  const { current, data, car, sameCar, quote, active, start, end, journey } = await checkEdit(db, body);
+export async function saveEdit(db: Client, body: unknown, canReduce = false): Promise<{ booking: EditBooking }> {
+  const { current, data, car, sameCar, quote, active, start, end, journey } = await checkEdit(db, body, canReduce);
   const { booking, details } = current;
   const { reference, vehicleId, trip } = data;
   const updated = new Date().toISOString();
