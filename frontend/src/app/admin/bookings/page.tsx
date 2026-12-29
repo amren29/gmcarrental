@@ -1,3 +1,4 @@
+import { needsAreaReview, validAreaQuote } from "@/lib/travel-area";
 import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import Link from "next/link";
 import { z } from "zod";
@@ -33,7 +34,12 @@ const statusStyle = {
   cancelled: "bg-slate-100 text-slate-700",
 };
 
+const cancellationClosed = "Cancellation closed. Confirmed bookings cannot be cancelled or refunded within 24 hours of pick-up.";
+const areaNotice = "Check the travel area and charges. Correct the booking in Calendar or ask the customer for a new request.";
+const areaReview = "Check with the customer that every stop is within Sandakan before approving this price.";
 const notices = new Map([
+  ["area", areaNotice],
+  ["cancellation-closed", cancellationClosed],
   ["updated", "Status updated. Please contact the customer to let them know."],
   ["change-conflict", "The car, availability, rates or location settings may have changed. Review the current booking. If needed, decline the changes and ask the customer to submit a new change request."],
   ["pickup", "Pick-up recorded. The car is now out on rental."],
@@ -124,10 +130,13 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
 }) {
   const { trip, quote, status } = item;
   const context = { reference: item.reference, staffVersion: item.staffVersion, referenceFilter: reference, filter, page };
-  const beforePickup = now < new Date(`${trip.pickupDate}T${trip.pickupTime}:00+08:00`);
+  const pickupAt = new Date(`${trip.pickupDate}T${trip.pickupTime}:00+08:00`);
+  const beforePickup = now < pickupAt;
   const pastReturn = now >= new Date(`${trip.returnDate}T${trip.returnTime}:00+08:00`);
   const proposal = status === "confirmed" ? item.proposedTrip : undefined;
-  const canApprove = proposal && beforePickup &&
+  const checkPrice = status === "pending" && !validAreaQuote(item);
+  const checkProposal = proposal && !validAreaQuote(proposal);
+  const canApprove = proposal && !checkProposal && beforePickup &&
     now < new Date(`${proposal.trip.pickupDate}T${proposal.trip.pickupTime}:00+08:00`);
   const phone = item.phone.replace(/[^+0-9]/g, "");
   return (
@@ -195,6 +204,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
               {item.destination && <p className="mt-3"><strong>Destination</strong> · {item.destination}</p>}
               {item.purpose && <p><strong>Rental purpose</strong> · {item.purpose}</p>}
               {item.outsideSandakan !== undefined && <p><strong>Travel area</strong> · {item.outsideSandakan ? "Outside Sandakan" : "Sandakan"}</p>}
+              {status === "pending" && !checkPrice && needsAreaReview(item) && <p className="mt-2 text-sm font-bold text-amber-900">{areaReview}</p>}
               {item.termsAcceptedAt && <p className="mt-2 text-xs text-[#52695f]">Terms accepted {localTime.format(new Date(item.termsAcceptedAt))}. Request the customer’s ID and driving licence before confirming.</p>}
               {item.extras.length > 0 && <p className="mt-3"><strong>Extras</strong> · {item.extras.join(", ")}</p>}
             </div>
@@ -208,7 +218,9 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
                 <h3 className="text-lg font-extrabold">Requested changes</h3>
                 <time className="text-xs text-[#52695f]" dateTime={proposal.requestedAt}>{localTime.format(new Date(proposal.requestedAt))}</time>
               </div>
-              {canApprove ? (
+              {checkProposal ? (
+                <p className="mt-1 font-semibold text-amber-950">This price does not match the travel area. Decline this change and ask the customer to resubmit it.</p>
+              ) : canApprove ? (
                 <p className="mt-1">The booking above stays confirmed until you approve these changes.</p>
               ) : (
                 <p className="mt-1 font-semibold text-amber-950">The original or requested pickup time has passed. You can only decline these changes. The original booking remains in place.</p>
@@ -221,6 +233,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
                     <TripStop label="New return" date={proposal.trip.returnDate} time={proposal.trip.returnTime} location={proposal.returnLocation} />
                   </dl>
                   <p className="mt-3"><strong>Destination</strong> · {proposal.destination}</p>
+                  {canApprove && needsAreaReview(proposal) && <p className="my-1 text-sm font-bold text-amber-900">{areaReview}</p>}
                   <p><strong>Travel area</strong> · {proposal.outsideSandakan ? "Outside Sandakan" : "Sandakan"}</p>
                 </div>
                 <Charges quote={proposal.quote} title="Proposed total" />
@@ -263,17 +276,19 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
               {status === "pending" ? (
                 <>
                   <button name="status" value="declined" className="min-h-11 flex-1 cursor-pointer rounded-xl border border-[#becdc6] px-5 font-semibold hover:bg-rose-50 sm:flex-none">Decline</button>
-                  {beforePickup ? (
+                  {checkPrice ? <p className="self-center font-semibold text-amber-900">{areaNotice}</p> : beforePickup ? (
                     <button name="status" value="confirmed" className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-5 font-bold hover:bg-[#c4ed48] sm:flex-none">
                       <Check size={16} aria-hidden="true" /> Confirm
                     </button>
                   ) : <p className="self-center font-semibold text-amber-900">Pick-up time has passed</p>}
                 </>
+              ) : pickupAt.getTime() - now.getTime() <= 86_400_000 ? (
+                <p className="w-full rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
+                  {cancellationClosed}
+                </p>
               ) : (
                 <details className="text-right">
                   <summary className="cursor-pointer py-2 font-medium">Manage booking</summary>
-                  {new Date(trip.pickupDate + "T" + trip.pickupTime + ":00+08:00").getTime() - now.getTime() <= 86_400_000 &&
-                    <p className="mb-2 max-w-sm font-semibold text-amber-900">The 24-hour cutoff has passed. Customer cancellations are non-refundable. Only cancel here to correct a booking error.</p>}
                   <p className="mb-3 max-w-sm text-[#52695f]">
                     Cancelling releases the car for these dates. Payments will show any rent paid and security held as due back to the customer. No money is transferred automatically.
                   </p>

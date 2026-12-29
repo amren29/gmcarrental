@@ -37,7 +37,7 @@ async function fixture(t: TestContext) {
   const phone = "0120000042";
   const book = async (vehicleId: string) => (await addManualBooking(db, {
     requestId: randomUUID(), name: "Test renter", source: "Phone", phone,
-    vehicleId, trip: defaultTrip(), revision: 0, addOnIds: [],
+    vehicleId, trip: defaultTrip(new Date(Date.now() + 86_400_000)), revision: 0, addOnIds: [],
   })).reference;
   const reference = await book("v3");
   const read = () => readPayments(db, reference);

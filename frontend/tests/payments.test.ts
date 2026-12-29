@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   t.after(() => db.close());
   await initialize(db);
   // Three days at RM 85 plus RM 15 per day for a child seat. Security is RM 200.
-  const request = { requestId: randomUUID(), vehicleId: "v3", revision: 0, trip: defaultTrip(),
+  const request = { requestId: randomUUID(), vehicleId: "v3", revision: 0, trip: defaultTrip(new Date(Date.now() + 86_400_000)),
     name: "Test driver", phone: "0000000000", addOnIds: ["a1"] };
   const { reference } = await addManualBooking(db, { ...request, source: "Phone" });
   const read = () => readPayments(db, reference);

@@ -15,7 +15,7 @@ async function fixture(t: TestContext, pending = false) {
   const db = await initialize(createClient({ url: "file::memory:" }));
   t.after(() => db.close());
   const details = {
-    requestId: randomUUID(), revision: 0, vehicleId: "v3", trip: defaultTrip(),
+    requestId: randomUUID(), revision: 0, vehicleId: "v3", trip: defaultTrip(new Date(Date.now() + 86_400_000)),
     name: "Private customer", phone: "+60 12 000 0042", notes: "Internal notes", addOnIds: [],
   };
   const { reference } = pending

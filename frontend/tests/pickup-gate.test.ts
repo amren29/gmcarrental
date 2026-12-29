@@ -24,7 +24,7 @@ async function fixture(t: TestContext, deposit = 200) {
   const phone = "0120002222";
   const { reference } = await addManualBooking(db, {
     requestId: randomUUID(), source: "Phone", name: "Test rental", phone,
-    vehicleId: "v3", trip: defaultTrip(), revision: 0, addOnIds: ["a1"], depositOverride: deposit,
+    vehicleId: "v3", trip: defaultTrip(new Date(Date.now() + 86_400_000)), revision: 0, addOnIds: ["a1"], depositOverride: deposit,
   }, true);
   const read = async () => (await listRequests("all", 1, db, reference)).items[0];
   const ledger = () => readPayments(db, reference);

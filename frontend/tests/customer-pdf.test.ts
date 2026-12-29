@@ -15,7 +15,7 @@ import { renderDocument } from "../src/lib/server/pdf/render";
 async function setup(t: TestContext) {
   const db = await initialize(createClient({ url: "file::memory:" }));
   t.after(() => db.close());
-  const details = { requestId: randomUUID(), vehicleId: "v1", revision: 0, trip: defaultTrip(), source: "WhatsApp",
+  const details = { requestId: randomUUID(), vehicleId: "v1", revision: 0, trip: defaultTrip(new Date(Date.now() + 86_400_000)), source: "WhatsApp",
     name: "Aina Lim 林美玲", phone: "0123456789", email: "private@example.test", notes: "Internal memo", addOnIds: ["a1"] };
   const { reference } = await addManualBooking(db, details);
   async function pay(kind: string, amount: string) {

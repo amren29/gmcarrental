@@ -67,6 +67,18 @@ test("change search dates and keep the customer draft when returning to a car", 
   await expect(page.locator(".totals .total")).toContainText("RM 510");
 });
 
+test("a known outside destination automatically adds the surcharge for every rental day", async ({ page }) => {
+  await page.goto("/booking/v1?" + tripQuery(defaultTrip()));
+  await fillTrip(page);
+  const local = page.getByRole("radio", { name: "Sandakan", exact: true });
+  await expect(local).toBeChecked();
+  await expect(page.locator(".totals .total")).toContainText("RM 360");
+  await page.getByLabel("Destination", { exact: true }).fill("Kota Kinabalu");
+  await expect(page.getByRole("radio", { name: "Outside Sandakan" })).toBeChecked();
+  await expect(local).toBeDisabled();
+  await expect(page.locator(".totals .total")).toContainText("RM 510");
+});
+
 test("a one-day trip outside Sandakan cannot reach the terms dialog", async ({ page }) => {
   await page.goto("/booking/v1?" + tripQuery(withDuration(defaultTrip(), 1)));
   await page.getByLabel("Full name").fill("Test Renter");
@@ -75,7 +87,11 @@ test("a one-day trip outside Sandakan cannot reach the terms dialog", async ({ p
   const review = page.getByRole("button", { name: "Review request" });
   await expect(review).toBeDisabled();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("at least two days");
-  await page.getByRole("radio", { name: "Sandakan", exact: true }).check();
+  const local = page.getByRole("radio", { name: "Sandakan", exact: true });
+  await expect(local).toBeDisabled();
+  await page.getByLabel("Destination", { exact: true }).fill("Sandakan");
+  await expect(local).toBeEnabled();
+  await local.check();
   await expect(review).toBeEnabled();
   await expect(page.locator(".totals .total")).toContainText("RM 120");
   await page.getByLabel("Email", { exact: true }).fill("");

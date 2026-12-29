@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { formatSen } from "../../src/lib/payments";
-import { defaultTrip, malaysiaToday } from "../../src/lib/rental";
+import { defaultTrip, malaysiaToday, withDuration, type Trip } from "../../src/lib/rental";
+import { record } from "../qc/payment-entry";
 import { openStaffPage, signIn } from "./staff-login";
 
 const local = "http://127.0.0.1:3197";
@@ -13,15 +14,18 @@ test.beforeEach(async ({ context, baseURL }) => {
     new URL(route.request().url()).origin === local ? route.continue() : route.abort());
 });
 
-async function createBooking(page: Page, daysAhead: number): Promise<string> {
+function futureTrip(daysAhead: number) {
+  return defaultTrip(new Date(Date.now() + daysAhead * 86_400_000));
+}
+
+async function createBooking(page: Page, trip: Trip, vehicleId = "v3"): Promise<string> {
   await page.goto("/admin/login");
   await signIn(page);
   const created = await page.request.post("/admin/calendar/save", {
     headers: { Origin: local },
     data: {
-      requestId: randomUUID(), vehicleId: "v3", revision: 0, addOnIds: [], source: "Phone",
-      name: "Finance test renter", phone: "0120001112",
-      trip: defaultTrip(new Date(Date.now() + daysAhead * 86_400_000)),
+      requestId: randomUUID(), vehicleId, revision: 0, addOnIds: [], source: "Phone",
+      name: "Finance test renter", phone: "0120001112", trip,
     },
   });
   expect(created.status()).toBe(201);
@@ -45,7 +49,7 @@ test("signed-out users cannot read reports, payment slips or reminder drafts", a
 });
 
 test("a deposit flows into the live report, exports and the outstanding balance reminder", async ({ page }) => {
-  const reference = await createBooking(page, 350);
+  const reference = await createBooking(page, futureTrip(350));
   const path = "/admin/payments/reminder?reference=" + reference;
   const previous = await page.request.get(path, { maxRedirects: 0 });
   expect(previous.status()).toBe(200);
@@ -101,7 +105,7 @@ test("a deposit flows into the live report, exports and the outstanding balance 
 });
 
 test("a private slip can be reviewed and removed without recording a transfer", async ({ page }) => {
-  const reference = await createBooking(page, 355);
+  const reference = await createBooking(page, futureTrip(355));
   const paymentHistory = page.getByRole("region", { name: "Payment history", exact: true });
   const toggle = page.getByRole("button", { name: "Payment slips", exact: true });
   await toggle.click();
@@ -132,4 +136,30 @@ test("a private slip can be reviewed and removed without recording a transfer", 
   await expect(view).toHaveCount(0);
   expect((await page.request.get(href!, { maxRedirects: 0 })).status()).toBe(404);
   await expect(paymentHistory.getByRole("listitem")).toHaveCount(0);
+});
+
+test("confirmed rentals within 24 hours keep their balances and cannot be cancelled", async ({ page }) => {
+  // Pick an open airport slot 2–19 hours ahead, even if the test runner is outside Sabah.
+  const now = new Date();
+  const tomorrow = defaultTrip(now);
+  const today = malaysiaToday(now);
+  const pickup = now.getTime() < Date.parse(today + "T17:00:00+08:00")
+    ? { ...tomorrow, pickupDate: today, pickupTime: "19:00" }
+    : tomorrow;
+  const reference = await createBooking(page, withDuration(pickup, 1), "v7");
+  await record(page, "advance", 100);
+  await record(page, "security", 300);
+
+  await page.goto("/admin/bookings?reference=" + reference);
+  const card = page.getByRole("article").filter({ hasText: reference });
+  await expect(card.getByText("confirmed", { exact: true })).toBeVisible();
+  await expect(card.getByText(/Cancellation closed/)).toBeVisible();
+  await expect(card.getByText("Manage booking", { exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Cancel booking", includeHidden: true })).toHaveCount(0);
+  const totals = card.getByRole("region", { name: "Payments", exact: true });
+  const amount = (label: string) => totals.getByText(label, { exact: true }).locator("..");
+  await expect(amount("Rental paid")).toContainText("RM 100.00");
+  await expect(amount("Rental balance")).toContainText("RM 450.00");
+  await expect(amount("Security held")).toContainText("RM 300.00");
+  await expect(totals).not.toContainText("Security to return");
 });

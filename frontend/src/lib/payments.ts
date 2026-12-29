@@ -57,6 +57,7 @@ export type PaymentBooking = {
   vehicleName: string;
   trip: Trip;
   summary: PaymentSummary;
+  refundRestricted?: boolean;
 };
 export type PaymentDetailData = { booking: PaymentBooking; entries: PaymentEntry[]; version: string; revision: number };
 
@@ -110,13 +111,18 @@ export function afterPaymentRemoval(booking: PaymentBooking, entry: PaymentEntry
   return adjustedSummary(booking, entry, 0);
 }
 
+export const refundRestriction = "From 24 hours before pick-up, only rental overpayments can be refunded.";
+
 export function previewPaymentEdit(booking: PaymentBooking, entry: PaymentEntry, amount: number | null) {
   if (amount === null || !Number.isSafeInteger(amount) || amount <= 0) {
     return { error: "Enter a positive amount with up to two decimal places." };
   }
   // Only the increase uses the available balance. A price change or a subsequent
   // refund must not prevent a correction to the method or date alone.
-  const maximum = entry.amount + paymentLimit(booking.summary, entry.kind);
+  const maximum = entry.amount + paymentLimit(booking, entry.kind);
+  if (amount > maximum && entry.kind === "refund" && booking.refundRestricted) {
+    return { error: refundRestriction + " Maximum " + formatSen(maximum) + "." };
+  }
   if (amount > maximum) return { error: "This entry cannot exceed " + formatSen(maximum) + "." };
   const summary = adjustedSummary(booking, entry, amount);
   if (!summary) {
@@ -127,10 +133,10 @@ export function previewPaymentEdit(booking: PaymentBooking, entry: PaymentEntry,
   return { summary };
 }
 
-export function paymentLimit(summary: PaymentSummary, kind: PaymentKind) {
+export function paymentLimit({ summary, refundRestricted }: PaymentBooking, kind: PaymentKind) {
   switch (kind) {
     case "security": return summary.depositDue;
-    case "refund": return summary.paid;
+    case "refund": return refundRestricted ? summary.credit : summary.paid;
     case "release": return summary.held;
     default: return summary.balance;
   }

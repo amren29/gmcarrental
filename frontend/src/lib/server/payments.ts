@@ -1,10 +1,11 @@
 import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import {
-  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, previewPaymentEdit, summarizePayments, validCorrectionReason,
+  afterPaymentRemoval, parseSen, paymentLimit, paymentMethods, previewPaymentEdit, refundRestriction, summarizePayments, validCorrectionReason,
   type PaymentBooking, type PaymentDetailData, type PaymentEntry, type PaymentKind, type PaymentMethod,
 } from "../payments";
 import { malaysiaToday } from "../rental";
+import { cancellationCutoff } from "./cancellation-policy";
 import { hasPaymentSlip, paymentColumns, paymentRevision } from "./payment-sql";
 import { effectiveStatus, referenceSchema, RequestError, type StaffRequest, type Status } from "./requests";
 import { digest, sessionUser } from "./security";
@@ -25,6 +26,7 @@ const inputSchema = z.strictObject({
 });
 
 const bookingQuery = `SELECT r.reference, r.details, r.updated_at, r.created_at, r.starts,
+    r.starts <= ${cancellationCutoff} AS refund_restricted,
     ${effectiveStatus} AS status, ${paymentColumns}, ${paymentRevision} AS payment_revision
   FROM rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference`;
 
@@ -34,6 +36,7 @@ function toBooking(row: Row): PaymentBooking {
   return {
     reference: String(row.reference), status, name, vehicleName, trip,
     summary: summarizePayments(status, quote, Number(row.paid), Number(row.held)),
+    refundRestricted: status === "confirmed" && Number(row.refund_restricted) === 1,
   };
 }
 
@@ -102,7 +105,8 @@ export async function recordPayment(db: Client, body: unknown): Promise<PaymentD
   }
   if (alreadyRecorded(detail)) return detail;
   if (data.version !== detail.version) throw stale;
-  if (amount > paymentLimit(detail.booking.summary, kind)) {
+  if (amount > paymentLimit(detail.booking, kind)) {
+    if (kind === "refund" && detail.booking.refundRestricted) throw new RequestError(400, refundRestriction);
     throw new RequestError(400, kind === "refund" || kind === "release"
       ? "You can only return the amount still on record."
       : "This exceeds the outstanding amount. Check the balance and payment type.");

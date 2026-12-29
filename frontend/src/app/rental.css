@@ -308,7 +308,7 @@ button:disabled { opacity: .62; }
   .rental-search { width: 100%; display: contents; }
   .rental-hero { background: linear-gradient(180deg,#10251f 0%,#10251f 73%,#fff 73%); }
   .hero-scene { inset: 82px 0 auto; height: min(63vw, 340px); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
-  .hero-image.scene-v6 { object-position: 95% center; }
+  .hero-image:is(.scene-v6, .scene-v1, .scene-v3, .scene-v4) { object-position: 95% center; }
   .hero-image.scene-v2 { object-position: 100% center; }
   .hero-scene::after { background: linear-gradient(0deg,#081910ab,transparent 18%); }
   .eyebrow { font-size: 10px; }
@@ -389,7 +389,7 @@ button:disabled { opacity: .62; }
     inset: 0; height: min(100%, 45vw);
     mask-image: linear-gradient(#000 90%, transparent);
   }
-  .hero-image.scene-v6 { object-position: 64% center; }
+  .hero-image:is(.scene-v6, .scene-v1, .scene-v3, .scene-v4) { object-position: 64% center; }
   .hero-image.scene-v2 { object-position: 78% center; }
   .hero-inner { padding-block: 34px 38px; }
   .rental-search { width: min(44%, 460px); }

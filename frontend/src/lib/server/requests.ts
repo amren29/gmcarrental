@@ -1,3 +1,4 @@
+import { areaError, requiresOutside, validAreaQuote } from "../travel-area";
 import { randomBytes } from "node:crypto";
 import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import { activeSettings, getSettings } from "./locations";
 import { getCar } from "./fleet";
 import { estimate, rentalDays, supportsTrip, validateTrip, type Trip } from "../rental";
 import { busyPeriods, malaysiaNow, tripRange } from "./availability";
+import { cancellationCutoff } from "./cancellation-policy";
 import { database } from "./database";
 import { digest, sessionUser } from "./security";
 import { hasPaymentSlip, paymentColumns, paymentRevision, pickupBalances } from "./payment-sql";
@@ -177,6 +179,7 @@ async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.i
   }
   const invalid = validateTrip(trip, new Date(), false, locations);
   if (invalid) throw new RequestError(400, invalid);
+  if (!data.outsideSandakan && requiresOutside(data.destination)) throw new RequestError(400, areaError);
   if (data.outsideSandakan && rentalDays(trip) < 2) {
     throw new RequestError(400, "Trips outside Sandakan require at least two rental days.");
   }
@@ -335,6 +338,18 @@ export async function changeStatus(db: Client, reference: string, status: string
 
   const reviewed = reviewedBooking(reference, expectedVersion);
   const previous = status === "cancelled" ? "confirmed" : "pending";
+  // An older pending request can predate destination checks. Bind the
+  // confirmation to the exact quote we checked, even if an edit races it.
+  let checkedDetails: string | null = null;
+  if (status === "confirmed") {
+    const { rows } = await db.execute({
+      sql: "SELECT details FROM rental_requests WHERE reference = ? AND status = 'pending'",
+      args: [reference],
+    });
+    if (!rows[0]) return "stale";
+    checkedDetails = String(rows[0].details);
+    if (!validAreaQuote(JSON.parse(checkedDetails))) return "area";
+  }
   // Check and update in one write. Competing staff decisions cannot both win.
   const [update, current] = await db.batch([
     {
@@ -342,23 +357,26 @@ export async function changeStatus(db: Client, reference: string, status: string
             WHERE reference = ? AND status = ?
               AND ${reviewed.sql}
               AND NOT EXISTS (SELECT 1 FROM rental_handovers WHERE reference = target.reference)
+              AND (? != 'cancelled' OR starts > ${cancellationCutoff})
               AND (? != 'confirmed' OR (
-                starts > ${malaysiaNow} AND
+                details = ? AND starts > ${malaysiaNow} AND
                 NOT EXISTS (
                   SELECT 1 FROM (${busyPeriods}) AS other WHERE other.vehicle_id = target.vehicle_id
                   AND other.starts < target.ends AND (other.ends IS NULL OR other.ends > target.starts)
                 )
               ))`,
-      args: [status, new Date().toISOString(), reference, previous, ...reviewed.args, status],
+      args: [status, new Date().toISOString(), reference, previous, ...reviewed.args, status, status, checkedDetails],
     },
     {
-      sql: `SELECT status, starts > ${malaysiaNow} AS upcoming
-            FROM rental_requests WHERE reference = ? AND ${reviewed.sql}`,
+      sql: `SELECT ${effectiveStatus} AS status, r.starts > ${malaysiaNow} AS upcoming,
+              r.starts <= ${cancellationCutoff} AS cancellation_closed
+            FROM ${requestJoin} WHERE r.reference = ? AND ${reviewed.sql}`,
       args: [reference, ...reviewed.args],
     },
   ], "write");
   if (update.rowsAffected === 1) return "updated";
   const row = current.rows[0];
+  if (status === "cancelled" && row?.status === "confirmed" && row.cancellation_closed) return "cancellation-closed";
   return row?.status === "pending" && row.upcoming && status === "confirmed" ? "conflict" : "stale";
 }
 

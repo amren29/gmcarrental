@@ -1,3 +1,4 @@
+import { areaError, requiresOutside } from "../travel-area";
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
@@ -110,6 +111,7 @@ async function checkEdit(db: Client, body: unknown, canReduce: boolean) {
   }
 
   const days = rentalDays(trip);
+  if (!active && !journey.outsideSandakan && requiresOutside(journey.destination)) throw new RequestError(400, areaError);
   if (journey.outsideSandakan && days < 2) {
     throw new RequestError(400, "Trips outside Sandakan require at least 2 rental days.");
   }

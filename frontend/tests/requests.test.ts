@@ -22,7 +22,7 @@ async function fixture(t: TestContext) {
     name: "  Example Renter  ",
     phone: "+60 12-000 1111",
     vehicleId: "v3",
-    trip: defaultTrip(),
+    trip: defaultTrip(new Date(Date.now() + 86_400_000)),
     revision: 0,
     ...customerFields,
   };

@@ -5,8 +5,25 @@ import { pathToFileURL } from "node:url";
 import { createClient, type Client } from "@libsql/client";
 import { hashFormat, hashPassword } from "./security";
 import { VEHICLES } from "../catalogue";
-import { pickupBalances } from "./payment-sql";
+import { cancellationCutoff } from "./cancellation-policy";
+import { paymentColumns, pickupBalances } from "./payment-sql";
 import { DEFAULT_SETTINGS } from "../site-settings";
+
+// Enforce the cutoff at the write, including requests from older deployments.
+// The ledger already accounts for the old refund, so only test the increase.
+function refundGuard(action: "insert" | "update") {
+  const previous = action === "insert" ? "0" : "OLD.amount_sen";
+  return `CREATE TRIGGER IF NOT EXISTS protect_rental_refund_${action} BEFORE ${action} ON booking_payments
+    WHEN NEW.kind = 'refund' AND NEW.amount_sen > ${previous} AND EXISTS (
+      SELECT 1 FROM (
+        SELECT 100 * json_extract(r.details, '$.quote.total') AS rent, ${paymentColumns}
+        FROM rental_requests r
+        WHERE r.reference = NEW.reference AND r.status = 'confirmed' AND r.starts <= ${cancellationCutoff}
+          AND NOT EXISTS (SELECT 1 FROM rental_handovers WHERE reference = r.reference)
+      ) WHERE NEW.amount_sen - ${previous} > paid - rent
+    )
+    BEGIN SELECT RAISE(IGNORE); END`;
+}
 
 export async function initialize(db: Client, initialHash = "") {
   // An existing fleet can be intentionally empty after handover cleanup.
@@ -44,6 +61,10 @@ export async function initialize(db: Client, initialHash = "") {
     )`,
     `CREATE INDEX IF NOT EXISTS booked_dates
       ON rental_requests(vehicle_id, starts, ends) WHERE status = 'confirmed'`,
+    // Older deployments may share the database and still offer late cancellation.
+    `CREATE TRIGGER IF NOT EXISTS protect_confirmed_cancellation BEFORE UPDATE OF status ON rental_requests
+      WHEN OLD.status = 'confirmed' AND NEW.status = 'cancelled' AND OLD.starts <= ${cancellationCutoff}
+      BEGIN SELECT RAISE(IGNORE); END`,
     // Booking edits leave the active payment ledger intact.
     `CREATE TABLE IF NOT EXISTS booking_payments (
       id TEXT PRIMARY KEY,
@@ -109,6 +130,8 @@ export async function initialize(db: Client, initialHash = "") {
       in_fuel INTEGER CHECK(in_fuel BETWEEN 0 AND 100),
       in_notes TEXT
     )`,
+    refundGuard("insert"),
+    refundGuard("update"),
     // An override is created and consumed in the same transaction as the pickup.
     // Keep the rule at the database boundary for older deployments sharing this DB.
     `CREATE TABLE IF NOT EXISTS pickup_payment_overrides (

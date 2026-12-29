@@ -30,7 +30,7 @@ async function fixture(t: TestContext) {
   assert.ok(owner);
   const book = async (vehicleId: string, name: string) => (await addManualBooking(db, {
     requestId: randomUUID(), vehicleId, name, revision: 0, source: "Phone",
-    phone: "0120000088", notes: "Private booking note", trip: defaultTrip(), addOnIds: [],
+    phone: "0120000088", notes: "Private booking note", trip: defaultTrip(new Date(Date.now() + 86_400_000)), addOnIds: [],
   })).reference;
   const read = (reference: string) => readPayments(db, reference);
   const pay = async (reference: string, paidOn: string, kind: PaymentKind, amount: string, method: PaymentMethod = "Cash") => {

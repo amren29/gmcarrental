@@ -16,7 +16,7 @@ const pickup = { odometer: 43210, fuel: 66, notes: "Myvi inspection", early: tru
 async function fixture(t: TestContext, confirmed = false) {
   const db = await initialize(createClient({ url: "file::memory:" }));
   t.after(() => db.close());
-  const trip = defaultTrip();
+  const trip = defaultTrip(new Date(Date.now() + 86_400_000));
   const phone = "0120003333";
   const { reference } = await addRequest(db, { ...customerFields, name: "Test driver", phone,
     trip, revision: 0, vehicleId: "v3", requestId: randomUUID() });

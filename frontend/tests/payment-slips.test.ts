@@ -34,7 +34,7 @@ async function fixture(t: TestContext) {
     return token;
   };
   const owner = await login("superadmin");
-  const request = { requestId: randomUUID(), vehicleId: "v3", revision: 0, trip: defaultTrip(),
+  const request = { requestId: randomUUID(), vehicleId: "v3", revision: 0, trip: defaultTrip(new Date(Date.now() + 86_400_000)),
     source: "Phone", name: "Test renter", phone: "0120000123", addOnIds: [] };
   const { reference } = await addManualBooking(db, request);
   const upload = (file: File, ref = reference, note = "TEST-123") => {

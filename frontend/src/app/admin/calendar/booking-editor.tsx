@@ -8,7 +8,7 @@ import { rentalDays, type Trip } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
 import { SendWhatsApp } from "../bookings/copy-booking";
 import { EditTripFields } from "./edit-trip-fields";
-import { JourneyFields } from "./journey";
+import { JourneyFields, pricedJourney } from "./journey";
 import { EditCars, EditQuote } from "./edit-review";
 import { editRequest, failure, useEditPreview } from "./edit-request";
 
@@ -72,7 +72,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
   const { booking, cars } = data;
   const [trip, setTrip] = useState(booking.trip);
   const [vehicleId, setVehicleId] = useState(booking.vehicleId);
-  const [journey, setJourney] = useState({
+  const [enteredJourney, setJourney] = useState({
     destination: booking.destination ?? "",
     purpose: booking.purpose ?? "",
     outsideSandakan: !!booking.outsideSandakan,
@@ -81,6 +81,8 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
   const [deposit, setDeposit] = useState("");
   const [message, setMessage] = useState("");
   const car = cars.find(item => item.id === vehicleId);
+  const active = booking.status === "active";
+  const journey = pricedJourney(enteredJourney, active);
   const changes = {
     ...(journey.destination.trim() !== (booking.destination ?? "") && { destination: journey.destination.trim() }),
     ...(journey.purpose.trim() !== (booking.purpose ?? "") && { purpose: journey.purpose.trim() }),
@@ -88,12 +90,11 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
   };
   const request = { reference: booking.reference, version: booking.version, vehicleId, revision: car?.revision, trip };
   const days = rentalDays(trip);
-  const active = booking.status === "active";
   const needsExtension = active && trip.returnDate + trip.returnTime <= booking.trip.returnDate + booking.trip.returnTime;
   const invalid = !days ? "Set the return after the pick-up." : needsExtension ? "Choose a later return to extend this rental." : "";
   const tooShort = journey.outsideSandakan && days < 2;
   const { preview, error, retry } = useEditPreview(invalid || tooShort || !car ? null :
-    JSON.stringify({ ...request, action: "preview", outsideSandakan: changes.outsideSandakan }));
+    JSON.stringify({ ...request, action: "preview", destination: changes.destination, outsideSandakan: changes.outsideSandakan }));
   const quote = preview?.quote;
   const changed = Object.keys(changes).length > 0 || vehicleId !== booking.vehicleId ||
     JSON.stringify(trip) !== JSON.stringify(booking.trip) ||
@@ -136,7 +137,7 @@ function EditForm({ data, saving, onSaving, reload, complete }: FormProps) {
       <p className="mb-4 font-bold wrap-anywhere">{booking.name} · {booking.reference} <span className="font-medium text-[#52695f]">· Sabah time</span></p>
       <fieldset disabled={saving} className="grid min-w-0 gap-5">
         <EditTripFields booking={booking} trip={trip} change={next => revise(next, vehicleId)} />
-        <JourneyFields value={journey} change={next => { setJourney(next); setMessage(""); }} days={days} locked={active} />
+        <JourneyFields value={enteredJourney} change={next => { setJourney(next); setMessage(""); }} days={days} locked={active} />
         <EditCars data={data} days={days} vehicleId={vehicleId} choose={id => revise(trip, id)} preview={preview} />
         {invalid && <p role="status" className="font-semibold text-[#80511b]">{invalid}</p>}
         {error && <div role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-950">

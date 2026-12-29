@@ -35,6 +35,18 @@ async function fixture(t: TestContext, confirmed = false) {
   return { db, reference, auth, current, request, open, review, save };
 }
 
+test("rejects a local rate for an outside trip at review, save and approval", async t => {
+  const { db, reference, current, review, save } = await fixture(t, true);
+  await assert.rejects(editCustomerTrip(db, { ...review, outsideSandakan: false }), { status: 400 });
+  await assert.rejects(editCustomerTrip(db, { ...save, outsideSandakan: false }), { status: 400 });
+  await editCustomerTrip(db, save);
+  const id = (await current()).proposedTrip!.id;
+  await db.execute("UPDATE rental_requests SET details=json_set(details, '$.proposedTrip.outsideSandakan', json('false'))");
+  assert.equal(await decideTripChange(db, reference, id, "approve"), "area");
+  assert.equal((await current()).destination, "Sandakan");
+  assert.equal(await decideTripChange(db, reference, id, "decline"), "rejected");
+});
+
 test("edits require a matching phone, reviewed itinerary, terms, and a server quote", async t => {
   const { db, current, open, review, save } = await fixture(t);
   for (const action of [open, review, save]) {
@@ -154,7 +166,7 @@ test("shortening a pending rental uses current rates even after a price rise, wi
   assert.equal((await current()).quote.rental, 360);
   await db.execute("UPDATE fleet_cars SET revision=1, details=json_set(details,'$.dailyPrice',180) WHERE id='v1'");
   const trip = withDuration(request.trip, 1);
-  const change = { ...review, vehicleId: request.vehicleId, trip, outsideSandakan: false };
+  const change = { ...review, vehicleId: request.vehicleId, trip, destination: "Sandakan", outsideSandakan: false };
   const preview = await editCustomerTrip(db, change);
   assert.ok("reviewId" in preview && preview.quote);
   assert.deepEqual(preview.quote, { days: 1, rental: 180, extras: 0, deposit: 300, total: 180 });
@@ -171,7 +183,7 @@ test("shortening a confirmed trip after a rate change keeps the original until a
   await recordPayment(db, { reference, requestId: randomUUID(), version, kind: "advance", amount: "50",
     method: "Cash", paidOn: malaysiaToday(), note: "" });
   await db.execute("UPDATE fleet_cars SET revision=1, details=json_set(details,'$.dailyPrice',150) WHERE id='v1'");
-  const change = { ...review, vehicleId: request.vehicleId, trip: withDuration(request.trip, 1), outsideSandakan: false };
+  const change = { ...review, vehicleId: request.vehicleId, trip: withDuration(request.trip, 1), destination: "Sandakan", outsideSandakan: false };
   const preview = await editCustomerTrip(db, change);
   assert.ok("reviewId" in preview && preview.quote);
   assert.equal(preview.quote.total, 150);

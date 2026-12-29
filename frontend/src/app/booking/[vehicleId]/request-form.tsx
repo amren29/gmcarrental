@@ -1,5 +1,7 @@
 "use client";
 
+import { requiresOutside } from "@/lib/travel-area";
+
 import { validBookingPhone } from "@/lib/booking-phone";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -52,7 +54,10 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
   const stale = changed?.version === version;
   const form = useRef<HTMLFormElement>(null);
   const terms = useRef<HTMLDialogElement>(null);
-  const [outsideSandakan, setOutsideSandakan] = useState(initial?.outsideSandakan);
+  const [destination, setDestination] = useState(initial?.destination ?? "");
+  const [selectedArea, setOutsideSandakan] = useState(initial?.outsideSandakan);
+  const outsideRequired = requiresOutside(destination);
+  const outsideSandakan = outsideRequired || selectedArea;
   const [review, setReview] = useState<ReturnType<typeof readFields> | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [receipt, setReceipt] = useState<CustomerRequest | null>(null);
@@ -150,21 +155,22 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
           </fieldset>
           <fieldset className="request-fields" disabled={pending}>
             <legend>Trip details</legend>
-            <label>Destination<input name="destination" defaultValue={initial?.destination} placeholder="Town or area" required minLength={2} maxLength={120} /></label>
+            <label>Destination<input name="destination" value={destination} onChange={event => setDestination(event.target.value)} placeholder="Town or area" required minLength={2} maxLength={120} /></label>
             <label>Rental purpose<input name="purpose" defaultValue={initial?.purpose} placeholder="Holiday, work or family visit" required minLength={2} maxLength={120} /></label>
           </fieldset>
           <fieldset className="mt-5 text-sm" aria-describedby="area-charge" disabled={pending}>
             <legend className="font-bold">Where will you drive?</legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {[false, true].map(outside => (
-                <label key={String(outside)} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#cbd6ce] p-3 font-bold has-checked:border-[#819c38] has-checked:bg-[#f1fad8]">
-                  <input type="radio" name="area" value={outside ? "outside" : "sandakan"} required
+                <label key={String(outside)} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#cbd6ce] p-3 font-bold has-disabled:cursor-not-allowed has-disabled:opacity-55 has-checked:border-[#819c38] has-checked:bg-[#f1fad8]">
+                  <input type="radio" name="area" disabled={!outside && outsideRequired} value={outside ? "outside" : "sandakan"} required
                     className="size-5 shrink-0 accent-[#102e26]" checked={outsideSandakan === outside}
                     onChange={() => setOutsideSandakan(outside)} />
                   {outside ? "Outside Sandakan" : "Sandakan"}
                 </label>
               ))}
             </div>
+            {outsideRequired && <p role="status" className="mt-2 text-sm font-bold">Outside Sandakan is selected for this destination.</p>}
             <p id="area-charge" className="mt-3 leading-relaxed text-[var(--muted)]">
               If any part of your trip takes you outside Sandakan, we charge <strong>RM{OUTSIDE_DAILY_FEE} per rental day</strong> for the entire rental. A two-day minimum applies.
             </p>

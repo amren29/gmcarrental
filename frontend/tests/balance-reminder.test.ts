@@ -15,7 +15,7 @@ async function fixture(t: TestContext) {
   const db = await initialize(createClient({ url: "file::memory:" }));
   t.after(() => db.close());
   const request = {
-    requestId: randomUUID(), vehicleId: "v3", revision: 0, trip: defaultTrip(),
+    requestId: randomUUID(), vehicleId: "v3", revision: 0, trip: defaultTrip(new Date(Date.now() + 86_400_000)),
     name: "Test driver", phone: "012-000 1654", addOnIds: [], notes: "Private staff note",
   };
   const { reference } = await addManualBooking(db, { ...request, source: "Phone" });

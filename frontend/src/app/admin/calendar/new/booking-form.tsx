@@ -8,7 +8,7 @@ import { CalendarCheck, CarFront } from "lucide-react";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
 import { ADD_ONS } from "@/lib/catalogue";
 import { useSettings } from "@/components/site-settings";
-import { JourneyFields, TripFees } from "../journey";
+import { JourneyFields, pricedJourney, TripFees } from "../journey";
 import type { FleetCar } from "@/lib/fleet-fields";
 import { tripLines } from "@/lib/format-trip";
 import { estimate, malaysiaToday, rentalDays, supportsTrip, validateTrip, type Trip } from "@/lib/rental";
@@ -67,7 +67,8 @@ export function BookingForm({ canReduce, initial, fleet, preselected, now, missi
   const [reloading, startTransition] = useTransition();
   const { locations, revision } = useSettings();
   const [trip, setTrip] = useState(initial);
-  const [journey, setJourney] = useState({ destination: "", purpose: "", outsideSandakan: false });
+  const [enteredJourney, setJourney] = useState({ destination: "", purpose: "", outsideSandakan: false });
+  const journey = pricedJourney(enteredJourney);
   const shortTrip = journey.outsideSandakan && rentalDays(trip) < 2;
   const [selectedId, setSelectedId] = useState(preselected);
   // Keep the customer fields mounted while an edited trip is being rechecked.
@@ -158,7 +159,7 @@ export function BookingForm({ canReduce, initial, fleet, preselected, now, missi
           {checking && <p role="status" className="sr-only">Continue with customer details and booking summary below.</p>}
           <section className={panel}>
             <h2 className="mb-4 text-xl font-extrabold tracking-tight">Travel plans</h2>
-            <JourneyFields value={journey} change={setJourney} days={rentalDays(trip)} />
+            <JourneyFields value={enteredJourney} change={setJourney} days={rentalDays(trip)} />
           </section>
           <CustomerFields />
           <Extras selected={extras} change={setExtras} days={rentalDays(trip)} />

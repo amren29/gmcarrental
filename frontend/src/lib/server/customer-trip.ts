@@ -1,3 +1,4 @@
+import { areaError, requiresOutside, validAreaQuote } from "../travel-area";
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
@@ -108,6 +109,7 @@ export async function editCustomerTrip(db: Client, body: unknown) {
   const invalid = validateTrip(trip, new Date(), false, locations);
   if (invalid) throw new RequestError(400, invalid);
   const days = rentalDays(trip);
+  if (!outsideSandakan && requiresOutside(destination)) throw new RequestError(400, areaError);
   if (outsideSandakan && days < 2) throw new RequestError(400, "Trips outside Sandakan require at least two rental days.");
   const car = await getCar(db, vehicleId);
   if (!car || !supportsTrip(car, trip)) throw new RequestError(409, "Choose a listed car that serves both locations.");
@@ -159,6 +161,7 @@ export async function decideTripChange(db: Client, reference: string, id: string
   const proposed = current?.details.proposedTrip;
   if (!current || current.collected || current.status !== "confirmed" || !proposed || proposed.id !== id) return "stale";
   if (decision === "approve") {
+    if (!validAreaQuote(proposed)) return "area";
     return await applyTrip(db, current, proposed, false) ? "approved" : "conflict";
   }
   const result = await db.execute({

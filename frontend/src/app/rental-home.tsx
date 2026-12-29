@@ -12,15 +12,22 @@ import type { FleetCar } from "@/lib/fleet-fields";
 import { formatCurrency } from "@/lib/utils";
 import { tripQuery, withDuration, supportsTrip, type Trip } from "@/lib/rental";
 
-// These wide illustrations match only the original two listings and cover photos.
+// Only use an illustration while its original vehicle and cover photo match.
+// If staff replace a car or cover, display their own photo instead.
+const banners = [
+  ["v6", "Proton", "X50", "proton-x50", "x50"],
+  ["v2", "Honda", "CR-V", "honda-cr-v", "drive"],
+  ["v1", "Toyota", "Vios", "toyota-vios", "toyota-vios"],
+  ["v3", "Perodua", "Myvi", "perodua-myvi", "perodua-myvi"],
+  ["v4", "BMW", "5 Series", "bmw-5-series", "bmw-5-series"],
+] as const;
+
 function landscape(car: FleetCar) {
-  if (car.id === "v6" && car.brand === "Proton" && car.model === "X50" && car.images[0] === "/fleet/proton-x50.jpg") {
-    return "/sabah-x50.png";
-  }
-  if (car.id === "v2" && car.brand === "Honda" && car.model === "CR-V" && car.images[0] === "/fleet/honda-cr-v.jpg") {
-    return "/sabah-drive.png";
-  }
+  const banner = banners.find(([id, brand, model, photo]) => car.id === id &&
+    car.brand === brand && car.model === model && car.images[0] === `/fleet/${photo}.jpg`);
+  return banner && `/sabah-${banner[4]}.png`;
 }
+
 const rates = [
   { label: "Daily", days: 1 }, { label: "Weekly", days: 7 }, { label: "Monthly", days: 30 },
 ] as const;
@@ -32,7 +39,7 @@ export function RentalHome({ vehicles, initial, today }: { vehicles: FleetCar[];
   const [period, setPeriod] = useState<1 | 7 | 30>(1);
   const available = vehicles.filter(v => supportsTrip(v, trip));
   const selection = available.slice().sort((a, b) => featured.indexOf(a.id) - featured.indexOf(b.id)).slice(0, 4);
-  const primary = ["v6", "v2"].flatMap(id => available.filter(car => car.id === id && car.images.length));
+  const primary = banners.flatMap(([id]) => available.filter(car => car.id === id && car.images.length));
   const otherCars = available.filter(car => car.images.length && !primary.includes(car));
   const scenes = [...primary, ...otherCars].slice(0, 5);
   const current = slide < scenes.length ? slide : 0;

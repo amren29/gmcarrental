@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Check, CheckCircle2, RefreshCw, RotateCcw } from "lucide-react";
 import {
-  formatSen, parseSen, paymentKinds, paymentLimit, paymentMethods,
+  formatSen, parseSen, paymentKinds, paymentLimit, paymentMethods, refundRestriction,
   type PaymentBooking, type PaymentDetailData, type PaymentKind, type PaymentMethod,
 } from "@/lib/payments";
 import { malaysiaToday } from "@/lib/rental";
@@ -28,7 +28,7 @@ const uncertain = "We couldn’t verify this entry. Retry the same entry or refr
 
 export function PaymentForm({ booking, version, notice, clearNotice, recorded }: Props) {
   const { reference, summary } = booking;
-  const allowed = types.filter(kind => paymentLimit(summary, kind) > 0);
+  const allowed = types.filter(kind => paymentLimit(booking, kind) > 0);
   const [kind, setKind] = useState<PaymentKind>(() => {
     if (summary.balance > 0) return "rental";
     if (summary.credit > 0) return "refund";
@@ -43,7 +43,7 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
   const [phase, setPhase] = useState<"idle" | "saving" | "retry" | "stale">("idle");
   const inFlight = useRef(false);
   const pending = useRef<string | null>(null);
-  const limit = paymentLimit(summary, kind);
+  const limit = paymentLimit(booking, kind);
   const outgoing = kind === "refund" || kind === "release";
   const sen = parseSen(amount);
   const exceeds = sen !== null && sen > limit;
@@ -105,6 +105,11 @@ export function PaymentForm({ booking, version, notice, clearNotice, recorded }:
   return (
     <section aria-labelledby="entry-heading" className="min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 text-sm sm:p-6">
       <h2 id="entry-heading" className="text-xl font-extrabold tracking-tight">Record a transaction</h2>
+      {booking.refundRestricted && summary.paid > 0 && (
+        <p className="mt-3 rounded-xl bg-amber-50 p-3 font-medium leading-relaxed text-amber-950">
+          {refundRestriction} You can still return the separate security deposit.
+        </p>
+      )}
       {allowed.length === 0 ? (
         <p className="mt-3 text-[#52695f]">There is no outstanding balance or money to return for this booking.</p>
       ) : (

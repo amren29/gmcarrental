@@ -1,5 +1,7 @@
 "use client";
 
+import { requiresOutside } from "@/lib/travel-area";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Pencil } from "lucide-react";
@@ -40,7 +42,9 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
   const [vehicleId, chooseVehicle] = useState(options.vehicleId);
   const [trip, setTrip] = useState(options.trip);
   const [destination, setDestination] = useState(options.destination);
-  const [outsideSandakan, setOutside] = useState(options.outsideSandakan);
+  const [selectedArea, setOutside] = useState(options.outsideSandakan);
+  const outsideRequired = requiresOutside(destination);
+  const outsideSandakan = outsideRequired || selectedArea;
   const [review, setReview] = useState<TripReview | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -159,12 +163,13 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
           <fieldset className="grid min-w-0 gap-2 min-[490px]:grid-cols-2">
             <legend className="mb-2">Where will you drive?</legend>
             {[false, true].map(outside => <label key={String(outside)}
-              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--line)] px-3 has-checked:border-[#819c38] has-checked:bg-[#f1fad8]">
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--line)] px-3 has-disabled:cursor-not-allowed has-disabled:opacity-55 has-checked:border-[#819c38] has-checked:bg-[#f1fad8]">
               <input type="radio" className="size-4 accent-[#102e26]" name="area"
-                checked={outsideSandakan === outside} onChange={() => setOutside(outside)} />
+                disabled={!outside && outsideRequired} checked={outsideSandakan === outside} onChange={() => setOutside(outside)} />
               {outside ? "Outside Sandakan" : "Sandakan"}
             </label>)}
           </fieldset>
+          {outsideRequired && <p role="status" className="mt-2 text-sm font-bold">Outside Sandakan is selected for this destination.</p>}
           <p className="text-sm font-medium leading-relaxed text-[var(--muted)]">
             Travel outside Sandakan costs RM{OUTSIDE_DAILY_FEE} extra per rental day, with a two-day minimum.
           </p>

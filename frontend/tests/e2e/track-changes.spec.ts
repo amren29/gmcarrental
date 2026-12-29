@@ -39,7 +39,8 @@ test("mobile trip edits go to staff for confirmed bookings and WhatsApp drafts r
   await page.getByRole("combobox", { name: "Drop-off location", exact: true }).selectOption("9");
   await dropOff.fill(revised.returnDate);
   await page.getByLabel("Destination", { exact: true }).fill("Lahad Datu");
-  await page.getByRole("radio", { name: "Outside Sandakan" }).check();
+  await expect(page.getByRole("radio", { name: "Outside Sandakan" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Sandakan", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Review changes" }).tap();
   // Four days at RM85 plus RM50 per day outside Sandakan.
   await expect(page.getByRole("main")).toContainText("RM 540");
