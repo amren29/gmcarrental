@@ -1,4 +1,5 @@
 import { areaError, requiresOutside } from "../travel-area";
+import { samePickupPin } from "../airport-pickup";
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
@@ -79,7 +80,8 @@ async function checkEdit(db: Client, body: unknown, canReduce: boolean) {
   const sameCar = vehicleId === booking.vehicleId;
   const [start, end] = tripRange(trip);
   const [oldStart, oldEnd] = tripRange(booking.trip);
-  if (trip.pickup !== booking.trip.pickup || trip.return !== booking.trip.return) {
+  if (trip.pickup !== booking.trip.pickup || trip.return !== booking.trip.return ||
+      !samePickupPin(trip.pickupPin, booking.trip.pickupPin) || !samePickupPin(trip.returnPin, booking.trip.returnPin)) {
     throw new RequestError(400, "Keep the original pickup and return locations.");
   }
   const journey = {
@@ -100,7 +102,9 @@ async function checkEdit(db: Client, body: unknown, canReduce: boolean) {
     if (!operatingHours) throw new RequestError(409, "The original location hours are unavailable. Check this booking.");
     return { id, name, operatingHours, type: "city" as const, address: "", city: "" };
   });
-  const problem = validateTrip(trip, new Date(), active, stops);
+  // The pins above are locked to the stored quote. Only check dates and
+  // agreed opening hours, even if the airport fee is no longer configured.
+  const problem = validateTrip({ ...trip, pickupPin: undefined, returnPin: undefined }, new Date(), active, stops);
   if (problem) throw new RequestError(400, problem);
   const car = await getCar(db, vehicleId);
   if (!car || car.revision !== data.revision) {

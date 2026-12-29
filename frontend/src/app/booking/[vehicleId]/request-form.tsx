@@ -6,15 +6,18 @@ import { validBookingPhone } from "@/lib/booking-phone";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CircleCheck, MapPin, RefreshCw, X } from "lucide-react";
-import { LocationOptions } from "@/components/booking/location-options";
+import { ArrowLeft, ArrowRight, CircleCheck, RefreshCw, X } from "lucide-react";
+import { StopPicker } from "@/components/booking/stop-picker";
+import { PickupLink } from "@/components/booking/pickup-link";
+import { pickupName, returnName, pinError, AIRPORT_ID } from "@/lib/airport-pickup";
 import { RentalSteps } from "@/components/booking/rental-steps";
 import { Summary } from "@/components/booking/summary";
+import { reselectMessage, useMapDraft } from "@/components/booking/map-draft";
 import { useRequestDraft } from "@/components/booking/request-draft";
 import { useSettings } from "@/components/site-settings";
 import { formatCurrency } from "@/lib/utils";
 import { estimate, isOpen, OUTSIDE_DAILY_FEE, tripQuery, type Trip } from "@/lib/rental";
-import { dayLabel, timeLabel, tripLines } from "@/lib/format-trip";
+import { tripLines } from "@/lib/format-trip";
 import { isReceipt, rememberReference, RequestDetails, type CustomerRequest } from "@/app/request-status/request-details";
 import type { FleetCar } from "@/lib/fleet-fields";
 
@@ -64,10 +67,17 @@ export function BookingHeader({ vehicle, trip, onBack }: BookingProps & {
 export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
   const { initial, save, clear } = useRequestDraft();
   const { locations, revision: settingsRevision } = useSettings();
-  const [dropOff, setDropOff] = useState(initialTrip.return);
+  const pins = useMapDraft();
+  const [choices, setTrip] = useState(() => pins.restore(initialTrip));
+  // Strip the tab's navigation key before sending the booking to the server.
+  const { pinKey, ...trip } = choices;
+  const linkTrip = { ...trip, pinKey, pickup: trip.pickup || AIRPORT_ID, return: trip.return || AIRPORT_ID };
   const stops = locations.filter(stop => stop.active !== false && vehicle.pickupLocations.includes(stop.id));
-  const selected = stops.find(stop => stop.id === dropOff && isOpen(stop, initialTrip.returnTime));
-  const trip = { ...initialTrip, return: selected?.id ?? "" };
+  const pickup = stops.find(stop => stop.id === trip.pickup && isOpen(stop, trip.pickupTime));
+  const dropOff = stops.find(stop => stop.id === trip.return && isOpen(stop, trip.returnTime));
+  const stopProblem = !trip.pickup || !trip.return ? reselectMessage
+    : !pickup || !dropOff ? "Choose open locations or change your search."
+    : (trip.pickupPin && pinError(trip.pickupPin, pickup, "pickup")) || (trip.returnPin && pinError(trip.returnPin, dropOff, "drop-off"));
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const version = vehicle.revision + "/" + settingsRevision;
@@ -88,15 +98,16 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
   const quote = estimate(vehicle, trip, [], locations, outsideSandakan);
   const tooShort = outsideSandakan && quote.days < 2;
 
-  function changeDropOff(value: string) {
-    const next = stops.find(stop => stop.id === value);
-    if (!next || !isOpen(next, trip.returnTime)) return;
-    setDropOff(value);
-    setError("");
-    // Keep the reviewed itinerary on a reload without losing the contact form.
+  function changeStop(next: Trip) {
+    const selection = pins.remember(next);
+    setTrip(selection);
     const url = new URL(window.location.href);
-    url.searchParams.set("return", value);
+    if (selection.pinKey) url.searchParams.set("pinned", selection.pinKey);
+    else url.searchParams.delete("pinned");
+    url.searchParams.set("pickup", next.pickup || AIRPORT_ID);
+    url.searchParams.set("return", next.return || AIRPORT_ID);
     window.history.replaceState(null, "", url);
+    setError("");
   }
 
   function saveForSearch(event: { preventDefault: () => void }) {
@@ -105,9 +116,9 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
   }
 
   function refreshEstimate() {
-    // An edited return changes the URL. Refreshing then mounts the form
+    // An edited stop changes the URL. Refreshing then mounts the form
     // with the new trip key, so carry the same in-memory draft as Change search.
-    if (form.current && dropOff !== initialTrip.return) {
+    if (form.current && tripQuery(choices) !== tripQuery(initialTrip)) {
       save({ ...readFields(form.current), outsideSandakan });
     }
     startRefresh(() => router.refresh());
@@ -115,7 +126,7 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
 
   function reviewRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || refreshing || stale || !selected || tooShort || outsideSandakan === undefined) return;
+    if (pending || refreshing || stale || !!stopProblem || tooShort || outsideSandakan === undefined) return;
     const fields = readFields(event.currentTarget);
     if (fields.name.length < 2) return setError("Enter your full name.");
     if (!validBookingPhone(fields.phone)) {
@@ -133,7 +144,7 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accepted || !review || pending || refreshing || stale || !selected || tooShort || outsideSandakan === undefined) return;
+    if (!accepted || !review || pending || refreshing || stale || !!stopProblem || tooShort || outsideSandakan === undefined) return;
     setPending(true);
     setChanged(null);
     setError("");
@@ -159,11 +170,12 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
       }
       if (!isReceipt(result)) throw new Error("Invalid receipt");
       clear();
+      pins.clear();
       rememberReference(result.reference);
       setReceipt({
         ...result, vehicleName: vehicle.brand + " " + vehicle.model, trip, extras: [], quote,
-        pickupLocation: locations.find(item => item.id === trip.pickup)?.name ?? "Pickup",
-        returnLocation: locations.find(item => item.id === trip.return)?.name ?? "Return",
+        pickupLocation: pickupName(trip, locations),
+        returnLocation: returnName(trip, locations),
       });
       window.scrollTo({ top: 0, behavior: "instant" });
     } catch {
@@ -181,7 +193,7 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
 
   return (
     <>
-      <BookingHeader vehicle={vehicle} trip={trip} onBack={saveForSearch} />
+      <BookingHeader vehicle={vehicle} trip={linkTrip} onBack={saveForSearch} />
       <form ref={form} method="post" onSubmit={reviewRequest} className="detail-grid request-form">
         <div>
           <h1 className="page-heading">Request a car</h1>
@@ -200,24 +212,9 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
           </fieldset>
           <fieldset className="request-fields" disabled={pending}>
             <legend>Trip details</legend>
-            <div className="min-w-0 sm:col-span-2">
-              <label className="block">Drop-off location
-                <span className="relative mt-2 block">
-                  <MapPin size={18} className="pointer-events-none absolute left-4 top-4 text-[#386554]" aria-hidden="true" />
-                  <select aria-label="Drop-off location" name="return" required value={trip.return}
-                    aria-describedby="return-help" className="h-[50px] w-full rounded-xl border border-[#cbd6ce] bg-white pl-11 text-base font-semibold"
-                    onChange={event => changeDropOff(event.target.value)}>
-                    <option value="" disabled>Select a drop-off location</option>
-                    <LocationOptions places={stops} pickup={false} at={trip.returnTime} />
-                  </select>
-                </span>
-              </label>
-              <p id="return-help" className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
-                Return the car here on {dayLabel(trip.returnDate)} at {timeLabel(trip.returnTime)}.
-                {!!quote.returnFee && <> The {formatCurrency(quote.returnFee)} return fee is included.</>}
-              </p>
-              {!selected && <p role="alert" className="field-error">Choose an open drop-off location or change your search.</p>}
-            </div>
+            <StopPicker trip={choices} stop="pickup" places={stops} at={trip.pickupTime} onChange={changeStop} />
+            <StopPicker trip={choices} stop="return" places={stops} at={trip.returnTime} onChange={changeStop} />
+            {stopProblem && <p className="field-error sm:col-span-2" role="alert">{stopProblem}</p>}
             <label>Destination<input name="destination" value={destination} onChange={event => setDestination(event.target.value)} placeholder="Town or area" required minLength={2} maxLength={120} /></label>
             <label>Rental purpose<input name="purpose" defaultValue={initial?.purpose} placeholder="Holiday, work or family visit" required minLength={2} maxLength={120} /></label>
           </fieldset>
@@ -251,7 +248,7 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
           </div>
         </div>
         <div className="review-side">
-          <Summary vehicle={vehicle} trip={trip} outsideSandakan={outsideSandakan} onChangeSearch={saveForSearch} />
+          <Summary vehicle={vehicle} trip={choices} outsideSandakan={outsideSandakan} onChangeSearch={saveForSearch} />
           <div className="mt-5 text-sm leading-6 text-[var(--muted)]">
             We’ll use your contact details to follow up on your request. Read the{" "}
             <Link href="/privacy" target="_blank" className="underline">privacy notice</Link> and{" "}
@@ -268,7 +265,7 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
             {changed && <p role="status" className="mt-4 rounded-xl p-4 text-sm bg-[#eff9d8]">
               Your updated estimate is <strong>{formatCurrency(quote.total)}</strong>. Please check the trip and price before sending.
             </p>}
-            <button className="action lime search-cta w-full mt-5" type="submit" aria-haspopup="dialog" disabled={pending || refreshing || !selected || tooShort}>
+            <button className="action lime search-cta w-full mt-5" type="submit" aria-haspopup="dialog" disabled={pending || refreshing || !!stopProblem || tooShort}>
               Review request <ArrowRight size={18} />
             </button>
           </>}
@@ -287,11 +284,15 @@ export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
           <div className="mt-4 space-y-1 rounded-2xl bg-[var(--soft)] p-4 text-sm leading-relaxed">
             <p className="font-extrabold">{vehicle.brand} {vehicle.model} · {review?.destination}</p>
             <dl className="my-3 space-y-2 border-y border-[var(--line)] py-3">
-              {tripLines(trip, locations).map(stop => <div key={stop.label} className="grid grid-cols-[4.5rem_1fr] gap-2">
+              {tripLines(trip, locations).map((stop, index) => <div key={stop.label} className="grid grid-cols-[4.5rem_1fr] gap-2">
                 <dt className="text-[var(--muted)]">{stop.label}</dt>
-                <dd className="min-w-0 wrap-anywhere"><strong>{stop.place}</strong><br />{stop.date} · {stop.time}</dd>
+                <dd className="min-w-0 wrap-anywhere"><strong>{stop.place}</strong><br />{stop.date} · {stop.time}
+                  <PickupLink pin={index === 0 ? trip.pickupPin : trip.returnPin} label={stop.label} />
+                </dd>
               </div>)}
             </dl>
+            {!!quote.pickupFee && <p>Pickup fee · {formatCurrency(quote.pickupFee)}</p>}
+            {!!quote.returnFee && <p>Return fee · {formatCurrency(quote.returnFee)}</p>}
             <p className="font-bold">Estimated total {formatCurrency(quote.total)} · Separate deposit {formatCurrency(quote.deposit)}</p>
           </div>
           <div className="mt-5 space-y-3 text-sm leading-relaxed text-[var(--muted)]">

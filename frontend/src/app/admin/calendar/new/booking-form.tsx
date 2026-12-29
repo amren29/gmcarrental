@@ -177,7 +177,7 @@ export function BookingForm({ canReduce, initial, fleet, preselected, now, missi
               </div>
             </div>
             <dl>{tripLines(trip, locations).map(stop => <div className="stop" key={stop.label}>
-              <dt>{stop.label}</dt><dd>{stop.date} · {stop.time}<br />{stop.place}</dd>
+              <dt>{stop.label}</dt><dd className="min-w-0 wrap-anywhere">{stop.date} · {stop.time}<br />{stop.place}</dd>
             </div>)}</dl>
             <fieldset disabled={saving} className="border-t border-[#e5ece7] pt-4 text-sm font-bold">
               <div className="grid min-w-0 grid-cols-2 gap-3">

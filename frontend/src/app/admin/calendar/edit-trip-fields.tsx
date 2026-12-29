@@ -1,3 +1,4 @@
+import { PickupLink } from "@/components/booking/pickup-link";
 import { LockKeyhole, MapPin } from "lucide-react";
 import type { EditBooking } from "@/lib/booking-edit";
 import { extendReturnDate, malaysiaToday, movePickup, type Trip } from "@/lib/rental";
@@ -48,6 +49,7 @@ export function EditTripFields({ trip, booking, change }: {
                 {hours && <span className="block">{hours}</span>}
               </span>
             </p>
+            <PickupLink pin={pickup ? trip.pickupPin : trip.returnPin} label={label} />
             {locked && (
               <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[#52695f]">
                 <LockKeyhole size={14} aria-hidden="true" /> Pick-up locked for an active rental

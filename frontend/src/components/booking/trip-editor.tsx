@@ -2,16 +2,21 @@
 
 import { useState, type ReactNode } from "react";
 import { tripQuery, type Trip } from "@/lib/rental";
+import { reselectMessage, useMapDraft } from "./map-draft";
+import { samePickupPin } from "@/lib/airport-pickup";
 import { SearchForm } from "./search-form";
 import { RentalSteps } from "./rental-steps";
 
-export function TripEditor({ trip, savedOnly, error, children }: {
+export function TripEditor({ trip: initial, savedOnly, error, children }: {
   trip: Trip; savedOnly?: boolean; error?: string | null; children: ReactNode;
 }) {
+  const trip = useMapDraft().restore(initial);
+  const expired = !trip.pickup || !trip.return;
   const [edited, setEdited] = useState(false);
   const [reset, setReset] = useState(0);
   const search = (
-    <SearchForm key={reset} initial={trip} onTripChange={next => setEdited(tripQuery(next) !== tripQuery(trip))}
+    <SearchForm key={reset} initial={trip} onTripChange={next => setEdited(tripQuery(next) !== tripQuery(trip) ||
+      !samePickupPin(trip.pickupPin, next.pickupPin) || !samePickupPin(trip.returnPin, next.returnPin))}
       target={savedOnly ? "/vehicles?saved=1" : "/vehicles"} />
   );
   const notice = edited && (
@@ -31,10 +36,11 @@ export function TripEditor({ trip, savedOnly, error, children }: {
           </div>
           {search}
           {notice}
+          {expired && !edited && <p role="alert" className="field-error">{reselectMessage}</p>}
           {!edited && error && <p className="field-error" role="alert">{error}</p>}
         </div>
       </div>
-      <div hidden={edited}>{children}</div>
+      <div hidden={edited || expired}>{children}</div>
     </>
   );
 }

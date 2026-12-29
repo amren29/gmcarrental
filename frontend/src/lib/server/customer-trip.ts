@@ -1,9 +1,10 @@
 import { areaError, requiresOutside, validAreaQuote } from "../travel-area";
+import { pickupName, returnName, samePickupPin } from "../airport-pickup";
 import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
 import type { ProposedTrip, TripOptions, TripReview } from "../customer-trip";
-import { estimate, rentalDays, supportsTrip, validateTrip } from "../rental";
+import { estimate, rentalDays, supportsTrip, tripQuery, validateTrip } from "../rental";
 import { busyPeriods, getUnavailableVehicleIds, malaysiaNow, tripRange } from "./availability";
 import { getCar, listFleet } from "./fleet";
 import { activeSettings, getSettings } from "./locations";
@@ -106,7 +107,13 @@ export async function editCustomerTrip(db: Client, body: unknown) {
   }
   if (version !== data.version) throw stale();
   const { trip, vehicleId, outsideSandakan, destination } = data;
-  const invalid = validateTrip(trip, new Date(), false, locations);
+  // A saved pin can keep its agreed charge even if the rate has since
+  // changed. A different point or label must pass today's distance checks.
+  const samePickup = trip.pickup === details.trip.pickup && samePickupPin(trip.pickupPin, details.trip.pickupPin);
+  const sameReturn = trip.return === details.trip.return && samePickupPin(trip.returnPin, details.trip.returnPin);
+  const invalid = validateTrip({
+    ...trip, pickupPin: samePickup ? undefined : trip.pickupPin, returnPin: sameReturn ? undefined : trip.returnPin,
+  }, new Date(), false, locations);
   if (invalid) throw new RequestError(400, invalid);
   const days = rentalDays(trip);
   if (!outsideSandakan && requiresOutside(destination)) throw new RequestError(400, areaError);
@@ -118,8 +125,11 @@ export async function editCustomerTrip(db: Client, body: unknown) {
   const dropOff = locations.find(place => place.id === trip.return)!;
   const sameCar = vehicleId === current.vehicleId;
   const previous = details.quote;
-  if (sameCar && Object.keys(trip).every(key => trip[key as keyof typeof trip] === details.trip[key as keyof typeof trip])
-      && pickup.name === details.pickupLocation && dropOff.name === details.returnLocation
+  const pickupLocation = pickupName(trip, locations);
+  const returnLocation = returnName(trip, locations);
+  const keepPickup = samePickup && pickupLocation === details.pickupLocation;
+  const keepReturn = sameReturn && returnLocation === details.returnLocation;
+  if (sameCar && keepPickup && keepReturn && tripQuery(trip) === tripQuery(details.trip)
       && destination === details.destination && outsideSandakan === !!details.outsideSandakan) {
     throw new RequestError(400, "Change at least one trip detail before reviewing.");
   }
@@ -129,22 +139,22 @@ export async function editCustomerTrip(db: Client, body: unknown) {
     quote.rental = revisedRental(car, details, days, quote.rental);
     quote.deposit = previous.deposit;
   }
-  if (trip.pickup === details.trip.pickup && pickup.name === details.pickupLocation) {
+  if (keepPickup) {
     if (previous.pickupFee) quote.pickupFee = previous.pickupFee;
     else delete quote.pickupFee;
   }
-  if (trip.return === details.trip.return && dropOff.name === details.returnLocation) {
+  if (keepReturn) {
     if (previous.returnFee) quote.returnFee = previous.returnFee;
     else delete quote.returnFee;
   }
   quote.extras = Math.round(previous.extras / previous.days * days);
   quote.total = quote.rental + quote.extras + (quote.pickupFee ?? 0) + (quote.returnFee ?? 0) + (quote.outsideFee ?? 0);
-  const plan = { vehicleName: car.brand + " " + car.model, pickupLocation: pickup.name, returnLocation: dropOff.name,
+  const plan = { vehicleName: car.brand + " " + car.model, pickupLocation, returnLocation,
     vehicleId, trip, destination, outsideSandakan, quote, pickupHours: pickup.operatingHours, returnHours: dropOff.operatingHours,
     carRevision: car.revision, settingsRevision: settings.revision };
   const reviewId = stamp([version, plan]);
   if (data.action === "review") {
-    return { reviewId, quote, vehicleName: plan.vehicleName, pickupLocation: pickup.name, returnLocation: dropOff.name } satisfies TripReview;
+    return { reviewId, quote, vehicleName: plan.vehicleName, pickupLocation, returnLocation } satisfies TripReview;
   }
   if (data.reviewId !== reviewId) throw new RequestError(409, "The trip or rate changed. Review the updated estimate again.");
   const proposal = { ...plan, id: randomUUID(), requestedAt: new Date().toISOString() };

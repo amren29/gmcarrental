@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Client, Row, Transaction } from "@libsql/client";
 import { z } from "zod";
 import { normalizedPhone, validBookingPhone } from "../booking-phone";
+import { pickupName, returnName } from "../airport-pickup";
 import { ADD_ONS } from "../catalogue";
 import type { ProposedTrip } from "../customer-trip";
 import { activeSettings, getSettings } from "./locations";
@@ -87,6 +88,11 @@ export function toStaffRequest(row: Row): StaffRequest {
 const phoneSchema = z.string().trim().refine(validBookingPhone);
 export const referenceSchema = z.string().trim().toUpperCase().regex(/^GM-[A-F0-9]{12}$/);
 const journeyText = z.string().trim().min(2).max(120).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u);
+const pinSchema = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  label: journeyText.max(90),
+});
 const commonSchema = z.strictObject({
   requestId: z.uuid(),
   name: z.string().trim().min(2).max(100).regex(/^[^\p{Cc}]+$/u),
@@ -98,6 +104,7 @@ const commonSchema = z.strictObject({
   addOnIds: z.array(z.string().max(32)).max(ADD_ONS.length),
   trip: z.strictObject({
     pickup: z.string(), return: z.string(),
+    pickupPin: pinSchema.optional(), returnPin: pinSchema.optional(),
     pickupDate: z.string(), pickupTime: z.string(),
     returnDate: z.string(), returnTime: z.string(),
   }),
@@ -210,8 +217,8 @@ async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.i
       agreedDeposit: manual.depositOverride !== undefined,
     }),
     vehicleName: `${vehicle.brand} ${vehicle.model}`,
-    pickupLocation: pickup.name, pickupHours: pickup.operatingHours,
-    returnLocation: dropOff.name, returnHours: dropOff.operatingHours,
+    pickupLocation: pickupName(trip, locations), pickupHours: pickup.operatingHours,
+    returnLocation: returnName(trip, locations), returnHours: dropOff.operatingHours,
     quote,
   };
   const reference = "GM-" + randomBytes(6).toString("hex").toUpperCase();

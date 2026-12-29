@@ -85,7 +85,7 @@ test("an admin cannot disable the last location, and staff cannot update setting
   const { db, save, read } = await fixture(t);
   const locations = DEFAULT_SETTINGS.locations;
   for (const [index, place] of locations.entries()) {
-    const update = save(location({ id: place.id, revision: String(index), name: place.name, active: "no" }));
+    const update = save(location({ id: place.id, revision: String(index), name: place.name, type: place.type, active: "no" }));
     if (index === locations.length - 1) await assert.rejects(update, /at least one/);
     else await update;
   }

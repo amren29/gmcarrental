@@ -143,6 +143,7 @@ export interface Location {
   address: string;
   city: string;
   coordinates?: { lat: number; lng: number };
+  airportPickupFee?: number;
   operatingHours: string;
   pickupFee?: number;
   returnFee?: number;

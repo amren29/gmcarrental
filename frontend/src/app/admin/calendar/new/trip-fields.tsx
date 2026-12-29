@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
-import { LocationOptions } from "@/components/booking/location-options";
+import { StopPicker } from "@/components/booking/stop-picker";
 import { useSettings } from "@/components/site-settings";
 import type { FleetCar } from "@/lib/fleet-fields";
 import { estimate, movePickup, rentalDays, type Trip } from "@/lib/rental";
@@ -25,20 +25,16 @@ export function TripFields({ trip, today, change }: {
           const date = pickup ? "pickupDate" : "returnDate";
           const time = pickup ? "pickupTime" : "returnTime";
           const location = locations.find(item => item.id === trip[key]);
-          const fee = (pickup ? location?.pickupFee : location?.returnFee) ?? 0;
           return (
             <div key={key} className="min-w-0">
-              <label className="block">{label} location
-                <select required className={field} value={location?.id ?? ""} onChange={e => {
-                  const samePlace = pickup && trip.pickup === trip.return;
-                  change({ ...trip, [key]: e.target.value, ...(samePlace && { return: e.target.value }) });
-                }}>
-                  {!location && <option value="" disabled>Select a location</option>}
-                  <LocationOptions places={locations} pickup={pickup} />
-                </select>
-              </label>
+              <StopPicker trip={trip} stop={key} places={locations} onChange={next => {
+                // Pins share the airport ID. Never silently copy a charged pin or replace one.
+                const followPickup = pickup && trip.pickup === trip.return &&
+                  !trip.pickupPin && !trip.returnPin && !next.pickupPin;
+                change(followPickup ? { ...next, return: next.pickup } : next);
+              }} />
               {location && <p className="mt-1.5 text-xs font-medium text-[#52695f]">
-                {location.operatingHours} · {fee > 0 ? formatCurrency(fee) + " fee" : "No fee"}
+                Open {location.operatingHours}
               </p>}
               <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-2 max-[375px]:grid-cols-1">
                 <label className="min-w-0">{label} date

@@ -1,3 +1,4 @@
+import { PickupLink } from "@/components/booking/pickup-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -38,9 +39,13 @@ function SavedDetails({ booking, close }: { booking: EditBooking; close: () => v
         <h3 className="my-3 text-xl font-extrabold wrap-anywhere">{booking.vehicleName}</h3>
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="text-xs text-[#52695f]">Pick-up</dt>
-            <dd className="font-bold">{dayLabel(trip.pickupDate)} · {trip.pickupTime}</dd><dd>{booking.pickupLocation}</dd></div>
+            <dd className="font-bold">{dayLabel(trip.pickupDate)} · {trip.pickupTime}</dd>
+            <dd className="wrap-anywhere">{booking.pickupLocation}<PickupLink pin={trip.pickupPin} label="Pick-up" /></dd>
+          </div>
           <div><dt className="text-xs text-[#52695f]">Return</dt>
-            <dd className="font-bold">{dayLabel(trip.returnDate)} · {trip.returnTime}</dd><dd>{booking.returnLocation}</dd></div>
+            <dd className="font-bold">{dayLabel(trip.returnDate)} · {trip.returnTime}</dd>
+            <dd className="wrap-anywhere">{booking.returnLocation}<PickupLink pin={trip.returnPin} label="Return" /></dd>
+          </div>
         </dl>
         {booking.destination && <p className="mt-3 text-sm wrap-anywhere">Destination · {booking.destination}</p>}
         {booking.purpose && <p className="mt-1 text-sm wrap-anywhere">Rental purpose · {booking.purpose}</p>}

@@ -1,4 +1,5 @@
 import type { Client } from "@libsql/client";
+import type { PickupPin } from "../airport-pickup";
 import { malaysiaToday } from "../rental";
 import { tripRange } from "./availability";
 import { database } from "./database";
@@ -10,6 +11,7 @@ export type ScheduleEvent = {
   vehicleId: string;
   name: string;
   location: string;
+  pin?: PickupPin;
   kind: "Pick-up" | "Return";
   at: string;
   overdue: boolean;
@@ -36,11 +38,11 @@ export async function getSchedule(now = new Date(), client?: Client) {
     const common = { reference: item.reference, vehicle: item.vehicleName, vehicleId: item.vehicleId, name: item.name };
     const isDue = (date: string) => new Date(date + ":00+08:00") <= now;
     if (!item.pickup) {
-      events.push({ ...common, location: item.pickupLocation, kind: "Pick-up", at: start, overdue: isDue(start) });
+      events.push({ ...common, location: item.pickupLocation, pin: item.trip.pickupPin, kind: "Pick-up", at: start, overdue: isDue(start) });
     }
     // Plan for a confirmed car's return, but only flag it overdue when it went out.
     if (end < until && (item.pickup || !isDue(end))) {
-      events.push({ ...common, location: item.returnLocation, kind: "Return", at: end, overdue: isDue(end) });
+      events.push({ ...common, location: item.returnLocation, pin: item.trip.returnPin, kind: "Return", at: end, overdue: isDue(end) });
     }
   }
   events.sort((a, b) => a.at.localeCompare(b.at));

@@ -1,3 +1,4 @@
+import { pickupName, returnName } from "./airport-pickup";
 import { LOCATIONS } from "./catalogue";
 import type { Trip } from "./rental";
 import type { VehicleCategory } from "../types";
@@ -25,7 +26,7 @@ export function timeLabel(time: string) {
 
 export function tripLines(trip: Trip, locations = LOCATIONS) {
   return [
-    { label: "Pick-up", place: locationName(trip.pickup, locations), date: dayLabel(trip.pickupDate), time: timeLabel(trip.pickupTime) },
-    { label: "Drop-off", place: locationName(trip.return, locations), date: dayLabel(trip.returnDate), time: timeLabel(trip.returnTime) },
+    { label: "Pick-up", place: pickupName(trip, locations), date: dayLabel(trip.pickupDate), time: timeLabel(trip.pickupTime) },
+    { label: "Drop-off", place: returnName(trip, locations), date: dayLabel(trip.returnDate), time: timeLabel(trip.returnTime) },
   ];
 }

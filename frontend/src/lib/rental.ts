@@ -1,7 +1,10 @@
+import { feeForPoint, pinError, type PickupPin } from "./airport-pickup";
 import type { Location, Vehicle } from "../types";
 import { ADD_ONS, LOCATIONS } from "./catalogue";
 
 export type Trip = {
+  pickupPin?: PickupPin;
+  returnPin?: PickupPin;
   pickup: string;
   return: string;
   pickupDate: string;
@@ -92,9 +95,14 @@ export function readTrip(params: URLSearchParams, now = new Date(), locations = 
   };
 }
 
-export function tripQuery(trip: Trip): string {
+// Public navigation only. Never attach this transient key to a booking.
+export type DraftTrip = Trip & { pinKey?: string };
+
+export function tripQuery(trip: DraftTrip): string {
   const { pickup, return: dropOff, pickupDate, pickupTime, returnDate, returnTime } = trip;
-  return new URLSearchParams({ pickup, return: dropOff, pickupDate, pickupTime, returnDate, returnTime }).toString();
+  const query = new URLSearchParams({ pickup, return: dropOff, pickupDate, pickupTime, returnDate, returnTime });
+  if (trip.pinKey) query.set("pinned", trip.pinKey);
+  return query.toString();
 }
 
 function timestamp(date: string, time: string): number {
@@ -123,6 +131,9 @@ export function validateTrip(trip: Trip, now = new Date(), inProgress = false, l
   const dropOff = locations.find(l => l.active !== false && l.id === trip.return);
   if (!pickup) return "Choose a pickup location from the list.";
   if (!dropOff) return "Choose a return location from the list.";
+  const invalidPin = (trip.pickupPin && pinError(trip.pickupPin, pickup, "pickup"))
+    || (trip.returnPin && pinError(trip.returnPin, dropOff, "drop-off"));
+  if (invalidPin) return invalidPin;
   const start = timestamp(trip.pickupDate, trip.pickupTime);
   const end = timestamp(trip.returnDate, trip.returnTime);
   if (!Number.isFinite(start)) return "Choose a valid pickup date and time.";
@@ -160,8 +171,10 @@ export function rentalCost(vehicle: Pick<Vehicle, "dailyPrice" | "weeklyPrice" |
 }
 
 export function locationFees(trip: Trip, locations: Location[]) {
-  const pickupFee = locations.find(place => place.id === trip.pickup)?.pickupFee ?? 0;
-  const returnFee = locations.find(place => place.id === trip.return)?.returnFee ?? 0;
+  const pickup = locations.find(place => place.id === trip.pickup);
+  const dropOff = locations.find(place => place.id === trip.return);
+  const pickupFee = (trip.pickupPin ? feeForPoint(trip.pickupPin, pickup?.airportPickupFee) : pickup?.pickupFee) ?? 0;
+  const returnFee = (trip.returnPin ? feeForPoint(trip.returnPin, dropOff?.airportPickupFee) : dropOff?.returnFee) ?? 0;
   return { pickupFee, returnFee };
 }
 

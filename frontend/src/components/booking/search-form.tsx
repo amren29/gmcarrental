@@ -2,29 +2,47 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronDown, Clock3, MapPin, Plane, Search, Timer } from "lucide-react";
+import { CalendarDays, ChevronDown, Clock3, MapPin, MapPinned, Plane, Search, Timer } from "lucide-react";
+import { MapDialog } from "./stop-picker";
+import { useMapDraft } from "./map-draft";
+import { AIRPORT_ID, formatDistance, type PickupPin } from "@/lib/airport-pickup";
 import { LocationOptions } from "./location-options";
 import { useSettings } from "@/components/site-settings";
 import { dayLabel, timeLabel, locationName } from "@/lib/format-trip";
 import { TIME_SLOTS as slots, locationFees, tripQuery, validateTrip, rentalDays, malaysiaToday, isOpen, movePickup, type Trip } from "@/lib/rental";
 
-function PlaceField({ pickup = false, value, change }: { pickup?: boolean; value: string; change: (id: string) => void }) {
+function PlaceField({ pickup = false, value, change, pin }: {
+  pickup?: boolean; value: string; change: (id: string, pin?: PickupPin) => void; pin?: PickupPin;
+}) {
+  const [open, setOpen] = useState(false);
   const { locations } = useSettings();
   const hoursId = useId();
   const label = pickup ? "Pick-up location" : "Drop-off location";
   const selected = locations.find(p => p.id === value);
-  const Icon = selected?.type === "airport" ? Plane : MapPin;
+  const Icon = !pin && selected?.type === "airport" ? Plane : MapPin;
+  const airport = locations.find(item => item.id === AIRPORT_ID && item.type === "airport");
+  const stop = pickup ? "pick-up" : "drop-off";
   return (
-    <label className="rental-field">
-      <span>{label}</span>
-      <span className="rental-value" aria-hidden="true"><Icon /><b>{locationName(value, locations)}</b><ChevronDown /></span>
-      {selected && <span id={hoursId} className="stop-hours">Open {selected.operatingHours}</span>}
-      <select aria-label={label} name={pickup ? "pickup" : "return"} required aria-describedby={selected ? hoursId : undefined} className="overlay-input"
-        value={value} onChange={event => change(event.target.value)}>
-        <option value="" disabled>Select a location</option>
-        <LocationOptions places={locations} pickup={pickup} />
-      </select>
-    </label>
+    <div className="relative min-w-0">
+      {airport && <button type="button" aria-label={(pin ? "Edit " : "Choose ") + stop + " on map"}
+        aria-haspopup="dialog" onClick={() => setOpen(true)}
+        className="absolute -top-2 right-0 z-1 inline-flex h-8 items-center gap-1 rounded-md bg-white px-1 text-xs font-extrabold text-[#176146] hover:underline">
+        <MapPinned size={14} aria-hidden="true" />{pin ? "Edit pin" : "Choose on map"}
+      </button>}
+      {airport && open && <MapDialog airport={airport} label={pickup ? "Pick-up" : "Drop-off"}
+        initial={pin} apply={point => change(AIRPORT_ID, point)} close={() => setOpen(false)} />}
+      <label className="rental-field">
+        <span>{label}</span>
+        <span className="rental-value" aria-hidden="true"><Icon /><b>{pin?.label ?? locationName(value, locations)}</b><ChevronDown /></span>
+        {selected && <span id={hoursId} className="stop-hours">{pin ? formatDistance(pin) + " from Sandakan Airport" : "Open " + selected.operatingHours}</span>}
+        <select aria-label={label} name={pickup ? "pickup" : "return"} required aria-describedby={selected ? hoursId : undefined} className="overlay-input"
+          value={pin ? "map" : value} onChange={event => change(event.target.value)}>
+          <option value="" disabled>Select a location</option>
+          {pin && <option value="map" disabled>Pin · {pin.label}</option>}
+          <LocationOptions places={locations} pickup={pickup} />
+        </select>
+      </label>
+    </div>
   );
 }
 
@@ -59,9 +77,10 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
   initial: Trip; today?: string; target?: string; action?: string; onTripChange?: (trip: Trip) => void;
   layout?: "hero" | "bar";
 }) {
+  const { remember } = useMapDraft();
   const [trip, setTrip] = useState(initial);
-  const [followPickup, setFollowPickup] = useState(initial.pickup === initial.return);
-  const different = trip.pickup !== trip.return;
+  const [followPickup, setFollowPickup] = useState(initial.pickup === initial.return && !initial.pickupPin && !initial.returnPin);
+  const different = trip.pickup !== trip.return || !!trip.pickupPin || !!trip.returnPin;
   const [message, setMessage] = useState("");
   const [loading, start] = useTransition();
   const router = useRouter();
@@ -73,8 +92,9 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
   function change(update: Partial<Trip>) {
     setMessage("");
     const next = update.pickupDate ? movePickup(trip, update.pickupDate) : { ...trip, ...update };
-    setTrip(next);
-    onTripChange?.(next);
+    const selection = layout === "hero" ? remember(next) : next;
+    setTrip(selection);
+    onTripChange?.(selection);
   }
 
   return (
@@ -82,16 +102,19 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
       event.preventDefault();
       const error = validateTrip(trip, new Date(), false, locations);
       if (error) { setMessage(error); return; }
-      start(() => router.push(target + (target.includes("?") ? "&" : "?") + tripQuery(trip)));
+      const selection = remember(trip);
+      start(() => router.push(target + (target.includes("?") ? "&" : "?") + tripQuery(selection)));
     }}>
       <div className="pick-up">
-        <PlaceField pickup value={trip.pickup}
-          change={pickup => change(followPickup ? { pickup, return: pickup } : { pickup })} />
+        <PlaceField pickup value={trip.pickup} pin={trip.pickupPin} change={(pickup, pickupPin) => {
+          if (pickupPin) setFollowPickup(false);
+          change({ pickup, pickupPin, ...(followPickup && !pickupPin && { return: pickup }) });
+        }} />
       </div>
       <div className="drop-off">
-        <PlaceField value={trip.return} change={id => {
-          setFollowPickup(id === trip.pickup);
-          change({ return: id });
+        <PlaceField value={trip.return} pin={trip.returnPin} change={(id, returnPin) => {
+          setFollowPickup(!returnPin && !trip.pickupPin && id === trip.pickup);
+          change({ return: id, returnPin });
         }} />
       </div>
       <DateField label="Pick-up" place={trip.pickup} min={min} date={trip.pickupDate} time={trip.pickupTime}
@@ -108,6 +131,11 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
           {trip.return && (pickupFee || returnFee || different) ? <p className="mt-3 text-sm font-semibold text-[#435f54]">
             {pickupFee || returnFee ? "Pickup RM " + pickupFee + " · Return RM " + returnFee + " · Included in the estimate" : "No extra fee for these locations."}
           </p> : different && <p className="mt-3 text-sm font-semibold text-[#435f54]">Choose a return point to check any location fees.</p>}
+          {trip.pickupPin && !trip.returnPin && <button type="button"
+            className="mt-2 min-h-9 text-sm font-bold text-[#176146] underline underline-offset-4"
+            onClick={() => change({ return: AIRPORT_ID, returnPin: trip.pickupPin })}>
+            Use pick-up pin for drop-off
+          </button>}
           {message && <p className="field-error" role="alert">{message}</p>}
         </div>
       )}

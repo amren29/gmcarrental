@@ -16,6 +16,15 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
+          <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">Optional map pins</h2>
+          <p>
+            Choose a listed stop or add a pin. Opening the map loads the area you view from OpenStreetMap.
+            “Use my location” requests your device location only when you tap it.
+            When you submit a pinned stop, we store its coordinates and meeting point to calculate the
+            fee and arrange pickup or return. Opening a Google Maps link shares the coordinates with Google.
+          </p>
+        </section>
+        <section>
           <h2 className="mb-2 text-xl font-bold tracking-tight text-[#102e26]">How staff use your details</h2>
           <p>
             Staff review your trip, check the car’s availability and use your contact details to discuss

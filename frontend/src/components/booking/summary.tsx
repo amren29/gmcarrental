@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { ArrowRight, Search } from "lucide-react";
+import { reselectMessage, useMapDraft } from "./map-draft";
+import { AIRPORT_ID, pinError } from "@/lib/airport-pickup";
 import { estimate, OUTSIDE_DAILY_FEE, tripQuery, type Trip } from "@/lib/rental";
 import { formatCurrency } from "@/lib/utils";
 import { tripLines } from "@/lib/format-trip";
@@ -9,13 +11,20 @@ import type { Vehicle } from "@/types";
 import { useSettings } from "@/components/site-settings";
 import { VehiclePhoto } from "../vehicles/vehicle-photo";
 
-export function Summary({ vehicle, trip, outsideSandakan, error, onChangeSearch }: {
+export function Summary({ vehicle, trip: initial, outsideSandakan, error: originalError, onChangeSearch }: {
   vehicle: Vehicle; trip: Trip; outsideSandakan?: boolean; error?: string | null;
   onChangeSearch?: (event: { preventDefault: () => void }) => void;
 }) {
   const { locations } = useSettings();
+  const { restore } = useMapDraft();
+  const trip = onChangeSearch ? initial : restore(initial);
+  const base = locations.find(place => place.id === AIRPORT_ID);
+  const stopError = !trip.pickup || !trip.return ? reselectMessage :
+    base && ((trip.pickupPin && pinError(trip.pickupPin, base, "pickup")) ||
+      (trip.returnPin && pinError(trip.returnPin, base, "drop-off")));
+  const error = originalError || (!onChangeSearch && stopError);
   const quote = estimate(vehicle, trip, [], locations, outsideSandakan);
-  const query = tripQuery(trip);
+  const query = tripQuery({ ...trip, pickup: trip.pickup || AIRPORT_ID, return: trip.return || AIRPORT_ID });
   return (
     <aside className="summary">
       {onChangeSearch && <div className="flex items-center gap-4 mb-6">
@@ -31,7 +40,7 @@ export function Summary({ vehicle, trip, outsideSandakan, error, onChangeSearch 
       <dl>
         {tripLines(trip, locations).map(stop => <div className="stop" key={stop.label}>
           <dt>{stop.label}</dt>
-          <dd>{stop.place}<br />{stop.date} · {stop.time}</dd>
+          <dd className="min-w-0 wrap-anywhere">{stop.place}<br />{stop.date} · {stop.time}</dd>
         </div>)}
       </dl>
       <dl className="totals">
@@ -39,7 +48,7 @@ export function Summary({ vehicle, trip, outsideSandakan, error, onChangeSearch 
         {!!quote.pickupFee && <div><dt>Pickup fee</dt><dd>{formatCurrency(quote.pickupFee)}</dd></div>}
         {!!quote.returnFee && <div><dt>Return fee</dt><dd>{formatCurrency(quote.returnFee)}</dd></div>}
         {!!quote.outsideFee && <div><dt>Outside Sandakan · {quote.days} × RM{OUTSIDE_DAILY_FEE}</dt><dd>{formatCurrency(quote.outsideFee)}</dd></div>}
-        <div className="total gap-2"><dt>Estimated total</dt><dd>{formatCurrency(quote.total)}</dd></div>
+        <div className="total gap-2"><dt>Estimated total</dt><dd>{stopError ? "Choose stops" : formatCurrency(quote.total)}</dd></div>
         <div><dt>Separate deposit</dt><dd>{formatCurrency(quote.deposit)}</dd></div>
       </dl>
       {!onChangeSearch && <p className="sample-note">Driving outside Sandakan costs RM{OUTSIDE_DAILY_FEE} extra per rental day, with a two-day minimum.</p>}

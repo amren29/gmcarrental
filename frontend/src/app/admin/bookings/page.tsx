@@ -1,3 +1,4 @@
+import { PickupLink } from "@/components/booking/pickup-link";
 import { needsAreaReview, validAreaQuote } from "@/lib/travel-area";
 import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import Link from "next/link";
@@ -59,8 +60,8 @@ function inboxUrl(filter: Filter, page = 1, reference = "") {
   return `/admin/bookings?${query}`;
 }
 
-function TripStop({ label, location, date, time }: {
-  label: string; location: string; date: string; time: string;
+function TripStop({ label, location, date, time, pin }: {
+  label: string; location: string; date: string; time: string; pin?: StaffRequest["trip"]["pickupPin"];
 }) {
   const timestamp = `${date}T${time}:00+08:00`;
   return (
@@ -69,6 +70,7 @@ function TripStop({ label, location, date, time }: {
       <dd>
         <time dateTime={timestamp} className="block font-semibold">{localTime.format(new Date(timestamp))}</time>
         <span className="text-[#52695f]">{location}</span>
+        <PickupLink pin={pin} label={label} />
       </dd>
     </div>
   );
@@ -198,8 +200,8 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
             <div>
               <h3 className="text-base font-bold">{item.vehicleName} · {quote.days} {quote.days === 1 ? "day" : "days"} · {item.vehicleId.toUpperCase()}</h3>
               <dl className="mt-2 grid gap-3 sm:grid-cols-2">
-                <TripStop label="Pick-up" date={trip.pickupDate} time={trip.pickupTime} location={item.pickupLocation} />
-                <TripStop label="Return" date={trip.returnDate} time={trip.returnTime} location={item.returnLocation} />
+                <TripStop label="Pick-up" date={trip.pickupDate} time={trip.pickupTime} location={item.pickupLocation} pin={trip.pickupPin} />
+                <TripStop label="Return" date={trip.returnDate} time={trip.returnTime} location={item.returnLocation} pin={trip.returnPin} />
               </dl>
               {item.destination && <p className="mt-3"><strong>Destination</strong> · {item.destination}</p>}
               {item.purpose && <p><strong>Rental purpose</strong> · {item.purpose}</p>}
@@ -229,8 +231,8 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
                 <div>
                   <p className="text-base font-bold">{proposal.vehicleName} · {proposal.quote.days} {proposal.quote.days === 1 ? "day" : "days"} · {proposal.vehicleId.toUpperCase()}</p>
                   <dl className="mt-2 grid gap-3 sm:grid-cols-2">
-                    <TripStop label="New pick-up" date={proposal.trip.pickupDate} time={proposal.trip.pickupTime} location={proposal.pickupLocation} />
-                    <TripStop label="New return" date={proposal.trip.returnDate} time={proposal.trip.returnTime} location={proposal.returnLocation} />
+                    <TripStop label="New pick-up" date={proposal.trip.pickupDate} time={proposal.trip.pickupTime} location={proposal.pickupLocation} pin={proposal.trip.pickupPin} />
+                    <TripStop label="New return" date={proposal.trip.returnDate} time={proposal.trip.returnTime} location={proposal.returnLocation} pin={proposal.trip.returnPin} />
                   </dl>
                   <p className="mt-3"><strong>Destination</strong> · {proposal.destination}</p>
                   {canApprove && needsAreaReview(proposal) && <p className="my-1 text-sm font-bold text-amber-900">{areaReview}</p>}

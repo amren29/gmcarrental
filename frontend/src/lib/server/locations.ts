@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
 import type { Location } from "../../types";
+import { AIRPORT_ID, airportLocation, parseCoordinates } from "../airport-pickup";
 import { DEFAULT_SETTINGS, type SiteSettings } from "../site-settings";
 import { timeLabel } from "../format-trip";
 import { whatsAppNumber } from "../whatsapp";
@@ -19,7 +20,12 @@ const locationSchema = z.strictObject({
   name: plain(90), address: plain(180), city: plain(80),
   type: z.enum(["airport", "city", "hotel", "station"]),
   open: time, close: time,
+  coordinates: z.string().max(200).trim().optional(),
   pickupFee: fee, returnFee: fee, active: z.enum(["yes", "no"]),
+});
+const airportSchema = z.strictObject({
+  kind: z.literal("airport"), revision,
+  airportPickupFee: z.string().regex(/^(?:[1-9]\d{0,4})?$/),
 });
 const contactSchema = z.strictObject({
   kind: z.literal("contacts"), revision,
@@ -34,7 +40,9 @@ export async function getSettings(db: Client): Promise<SiteSettings> {
 }
 
 export function activeSettings(settings: SiteSettings): SiteSettings {
-  return { ...settings, locations: settings.locations.filter(location => location.active !== false) };
+  const locations = settings.locations.filter(location => location.active !== false)
+    .map(place => airportLocation(place, settings.airportPickupFee));
+  return { ...settings, locations };
 }
 
 export async function publicSettings(): Promise<SiteSettings> {
@@ -62,6 +70,16 @@ function updateContacts(current: SiteSettings, input: unknown) {
   return { ...current, revision, phone: phoneNumber(phone), whatsapp: number ? "+" + number : "", email };
 }
 
+function updateAirport(current: SiteSettings, input: unknown): SiteSettings {
+  const result = airportSchema.safeParse(input);
+  if (!result.success) throw new SettingsError("Enter a whole-ringgit fee from RM1 to RM99,999 or leave it blank to turn off the rule.");
+  const { revision, airportPickupFee } = result.data;
+  const next = { ...current, revision };
+  if (airportPickupFee) next.airportPickupFee = Number(airportPickupFee);
+  else delete next.airportPickupFee;
+  return next;
+}
+
 function updateLocation(current: SiteSettings, input: unknown) {
   const result = locationSchema.safeParse(input);
   if (!result.success) throw new SettingsError("Check the location details, opening hours and whole-ringgit fees.");
@@ -69,13 +87,19 @@ function updateLocation(current: SiteSettings, input: unknown) {
   if (close !== "00:00" && close <= open) {
     throw new SettingsError("Closing time must be after opening time. Set both times to midnight for 24 hours.");
   }
-  if (id && !current.locations.some(place => place.id === id)) throw new SettingsError("Location not found. Refresh before editing.");
+  const existing = current.locations.find(place => place.id === id);
+  if (id && !existing) throw new SettingsError("Location not found. Refresh before editing.");
+  const point = result.data.coordinates;
+  if (id === AIRPORT_ID && (point || type !== "airport")) throw new SettingsError("Sandakan Airport is the fixed centre of the pickup area.");
+  const coordinates = point === undefined ? existing?.coordinates : point ? parseCoordinates(point) : undefined;
+  if (point && !coordinates) throw new SettingsError("Check the coordinates. Enter latitude and longitude separated by a comma.");
   const normalized = (text: string) => text.replace(/\s+/g, " ").toLowerCase();
   if (current.locations.some(place => place.id !== id && normalized(place.name) === normalized(name))) {
     throw new SettingsError("This location name is already in use. Edit the existing location or choose a different name.");
   }
   const location: Location = {
     id: id || "l" + randomBytes(8).toString("hex"), name, address, city, type, pickupFee, returnFee,
+    ...(coordinates && { coordinates }),
     active: active === "yes",
     operatingHours: open === close ? "24 hours" : [open, close].map(value => timeLabel(value).toUpperCase()).join(" - "),
   };
@@ -88,12 +112,12 @@ function updateLocation(current: SiteSettings, input: unknown) {
 // the revision the administrator reviewed. Booking snapshots are never rewritten.
 export async function saveSettings(db: Client, admin: { id: string; revision: number }, form: FormData) {
   if (!(form instanceof FormData) || new Set(form.keys()).size !== Array.from(form).length) {
-    throw new SettingsError("Use the location or customer service form.");
+    throw new SettingsError("Use the location, airport fee or customer service form.");
   }
   const current = await getSettings(db);
   const input = Object.fromEntries(form);
-  const { revision: expected, ...details } = input.kind === "contacts"
-    ? updateContacts(current, input) : updateLocation(current, input);
+  const update = input.kind === "contacts" ? updateContacts : input.kind === "airport" ? updateAirport : updateLocation;
+  const { revision: expected, ...details } = update(current, input);
   const stale = new SettingsError("Settings or account permissions changed. Refresh and review the latest details before saving.");
   if (expected !== current.revision) throw stale;
   const result = await db.execute({

@@ -3,6 +3,7 @@ import { LOCATIONS } from "./catalogue";
 
 export type SiteSettings = {
   locations: Location[];
+  airportPickupFee?: number;
   phone: string;
   whatsapp: string;
   email: string;

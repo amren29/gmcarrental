@@ -1,5 +1,6 @@
 "use client";
 
+import { useMapDraft } from "@/components/booking/map-draft";
 import { useSettings } from "@/components/site-settings";
 
 import { useState } from "react";
@@ -12,10 +13,11 @@ import { categories } from "@/lib/format-trip";
 import { Compare } from "./compare";
 import type { Vehicle } from "@/types";
 
-export function Fleet({ vehicles, trip, savedOnly, category, emptyFleet }: {
+export function Fleet({ vehicles, trip: initial, savedOnly, category, emptyFleet }: {
   vehicles: Vehicle[]; trip: Trip; savedOnly: boolean; category: string; emptyFleet: boolean;
 }) {
   const { locations } = useSettings();
+  const trip = useMapDraft().restore(initial);
   const { saved } = useSaved();
   const [group, setGroup] = useState(category);
   const [sort, setSort] = useState("default");

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Clock3, Headphones, Hotel, MapPin, Pencil, Plane, Plus, Train } from "lucide-react";
 import type { Location } from "@/types";
 import type { SiteSettings } from "@/lib/site-settings";
+import { AIRPORT_ID, FREE_RADIUS_KM, airportLocation, formatDistance, googleMapsUrl, locationPoint } from "@/lib/airport-pickup";
 import { formatCurrency } from "@/lib/utils";
 import { timeLabel } from "@/lib/format-trip";
 import { TIME_SLOTS as times } from "@/lib/rental";
@@ -24,6 +25,8 @@ function openingHours(location?: Location) {
 
 function LocationFields({ location }: { location?: Location }) {
   const [open, close] = openingHours(location);
+  const coordinates = location?.coordinates;
+  const suggested = location && locationPoint({ ...location, coordinates: undefined });
   return (
     <div className="grid min-w-0 gap-4 text-sm font-bold sm:grid-cols-2 [&>label]:min-w-0">
       <input name="kind" type="hidden" value="location" />
@@ -31,20 +34,36 @@ function LocationFields({ location }: { location?: Location }) {
       <label className="sm:col-span-2">Location name
         <input name="name" defaultValue={location?.name} maxLength={90} required className={field} />
       </label>
-      <label>Location type
+      {location?.id === AIRPORT_ID ? <div>
+        <input name="type" type="hidden" value="airport" />
+        <p>Airport base</p>
+        <p className={help + " mt-1"}>Fixed at Sandakan Airport for all map stops. Add a separate location for any other address.</p>
+      </div> : <label>Location type
         <select className={field} name="type" defaultValue={location?.type ?? "city"}>
           <option value="city">City or town</option>
           <option value="airport">Airport</option>
           <option value="hotel">Hotel</option>
           <option value="station">Station</option>
         </select>
-      </label>
+      </label>}
       <label>City or town
         <input name="city" defaultValue={location?.city ?? "Sandakan"} maxLength={80} required className={field} />
       </label>
       <label className="sm:col-span-2">Address or meeting point
         <input name="address" defaultValue={location?.address} maxLength={180} required className={field} />
       </label>
+      {location?.id !== AIRPORT_ID && <div className="sm:col-span-2">
+        <label>Coordinates (optional)
+          <input name="coordinates" type="text" maxLength={200} className={field}
+            defaultValue={coordinates ? coordinates.lat + ", " + coordinates.lng : ""}
+            placeholder={suggested ? suggested.lat + ", " + suggested.lng : "5.84000, 118.12000"}
+            aria-describedby="coordinate-help" />
+        </label>
+        <p id="coordinate-help" className={help + " mt-1"}>
+          Paste the latitude and longitude from Google Maps for the exact meeting point.
+          {suggested && " Blank uses the approximate point only for the original name and address. If you change either, add coordinates or the manual fees will apply."}
+        </p>
+      </div>}
       {(["open", "close"] as const).map(key => <label key={key}>{key === "open" ? "Opens" : "Closes"}
         <select name={key} defaultValue={key === "open" ? open : close} className={field} required>
           {times.map(value => <option key={value} value={value}>{timeLabel(value)}</option>)}
@@ -59,7 +78,10 @@ function LocationFields({ location }: { location?: Location }) {
         <input name="returnFee" type="number" inputMode="numeric" min={0} max={99999} step={1} required
           defaultValue={location?.returnFee ?? 0} className={field} />
       </label>
-      <p className={help + " sm:col-span-2"}>Each fee applies once, even when both stops are here. Enter 0 for a free pickup or return.</p>
+      <p className={help + " sm:col-span-2"}>
+        These fees apply when the airport rule is off or this stop has no coordinates.
+        Pickup and return are charged separately. Enter 0 for a free stop.
+      </p>
       <label className="sm:col-span-2">Availability
         <select name="active" className={field} defaultValue={location?.active === false ? "no" : "yes"}>
           <option value="yes">Available for new bookings</option>
@@ -70,7 +92,9 @@ function LocationFields({ location }: { location?: Location }) {
   );
 }
 
-function LocationRow({ place, edit, disabled }: { place: Location; edit: () => void; disabled: boolean }) {
+function LocationRow({ place, rate, edit, disabled }: { place: Location; rate?: number; edit: () => void; disabled: boolean }) {
+  const effective = airportLocation(place, rate);
+  const point = locationPoint(place);
   const Icon = { airport: Plane, hotel: Hotel, city: MapPin, station: Train }[place.type];
   return (
     <div className="flex min-w-0 flex-wrap items-start gap-3 p-5 sm:p-6">
@@ -83,7 +107,14 @@ function LocationRow({ place, edit, disabled }: { place: Location; edit: () => v
         <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-[#52695f]">
           <Clock3 size={14} aria-hidden="true" />{place.operatingHours}
         </p>
-        <p className="mt-2 text-sm font-bold">Pickup {formatCurrency(place.pickupFee ?? 0)} · Return {formatCurrency(place.returnFee ?? 0)}</p>
+        <p className="mt-2 text-sm font-bold">Pickup {formatCurrency(effective.pickupFee ?? 0)} · Return {formatCurrency(effective.returnFee ?? 0)}</p>
+        <p className="mt-1 text-xs font-semibold text-[#52695f]">
+          {place.id === AIRPORT_ID ? "Airport base" : !point ? "No coordinates" : formatDistance(point) + " from the airport"}
+          {point && place.id !== AIRPORT_ID && !place.coordinates && " · Approximate"}
+          {rate && (point ? " · Airport rule" : " · Manual fees")}
+          {point && <> · <a className="underline underline-offset-2" target="_blank" rel="noopener noreferrer"
+            aria-label={"Check " + place.name + " in Google Maps"} href={googleMapsUrl(point)}>Check in Google Maps</a></>}
+        </p>
       </div>
       <button className={secondary} type="button" onClick={edit} disabled={disabled} aria-label={"Edit " + place.name}>
         <Pencil size={15} aria-hidden="true" /> Edit
@@ -103,15 +134,17 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const area = form.get("kind") === "contacts" ? "contacts" : String(form.get("id"));
+    const kind = form.get("kind");
+    const area = kind === "location" ? String(form.get("id")) : String(kind);
     form.set("revision", String(settings.revision));
     setSaving(true);
     setNotice(null);
     try {
       const error = await updateSettings(form);
       if (error) return setNotice({ area, message: error, error: true });
-      if (area !== "contacts") setEditing(null);
+      if (kind === "location") setEditing(null);
       const message = area === "contacts" ? "Customer service contacts saved." :
+        area === "airport" ? "Airport fee settings saved." :
         area ? "Location updated." : "Location added. Assign cars to it in Fleet.";
       setNotice({ area, message, error: false });
     } catch {
@@ -140,6 +173,33 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
   }
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
+      <form id="airport-fee" method="post" onSubmit={save} autoComplete="off"
+        className={panel + " grid min-w-0 items-center gap-4 p-5 sm:p-6 lg:col-span-2 lg:grid-cols-[1fr_auto] lg:gap-x-8"}>
+        <div>
+          <h2 className="flex flex-wrap items-center gap-2 text-xl font-extrabold tracking-tight">
+            <Plane size={20} aria-hidden="true" /> Airport radius fee
+            <span className="rounded-full bg-[#edf4ef] px-2.5 py-1 text-xs font-bold tracking-normal">
+              {settings.airportPickupFee ? formatCurrency(settings.airportPickupFee) + " beyond " + FREE_RADIUS_KM + " km" : "Rule off"}
+            </span>
+          </h2>
+          <p className={help + " mt-2"}>
+            When enabled, mapped stops within {FREE_RADIUS_KM} km of Sandakan Airport are free. We measure in a straight line.
+            Beyond that radius, this fee replaces the listed fee for each pickup and drop-off. Two outside stops incur two fees.
+          </p>
+          <p className={help + " mt-1"}>
+            Check the approximate points below before enabling. Leave blank to keep each listed stop’s fees and limit custom pins to {FREE_RADIUS_KM} km.
+          </p>
+        </div>
+        <fieldset className="grid min-w-0 items-end gap-2 text-sm font-bold sm:grid-cols-[minmax(0,1fr)_auto]" disabled={saving}>
+          <input name="kind" type="hidden" value="airport" />
+          <label className="min-w-0">Fee per stop beyond {FREE_RADIUS_KM} km (RM)
+            <input className={field} type="number" name="airportPickupFee" inputMode="numeric"
+              min={1} max={99999} step={1} defaultValue={settings.airportPickupFee ?? ""} placeholder="Off" />
+          </label>
+          <button type="submit" className={button}>Save airport fee</button>
+        </fieldset>
+        {notice?.area === "airport" && <div className="lg:col-span-2">{feedback("airport")}</div>}
+      </form>
       <section className={panel + " overflow-hidden"}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dce5df] p-5 sm:p-6">
           <h2 className="text-xl font-extrabold tracking-tight">Pickup and return points</h2>
@@ -151,7 +211,7 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
         <ul className="divide-y divide-[#dce5df]">
           {settings.locations.map(place => <li key={place.id}>
             {editing === place.id ? editor(place) : <>
-              <LocationRow place={place} disabled={saving || editing !== null} edit={() => edit(place.id)} />
+              <LocationRow place={place} rate={settings.airportPickupFee} disabled={saving || editing !== null} edit={() => edit(place.id)} />
               {notice?.area === place.id && <div className="px-5 pb-5">{feedback(place.id)}</div>}
             </>}
           </li>)}

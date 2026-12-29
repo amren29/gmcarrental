@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
+import { MapDraftProvider } from "@/components/booking/map-draft";
 import { RequestDraftProvider } from "@/components/booking/request-draft";
 import { Navbar } from "./navbar";
 import { Footer } from "./footer";
@@ -27,7 +28,9 @@ export function ConditionalLayout({ children, staffPreview }: {
       )}
       <Navbar />
       <main className="flex-1">
-        {inRentalFlow ? <RequestDraftProvider>{children}</RequestDraftProvider> : children}
+        {inRentalFlow || pathname === "/" ? (
+          <MapDraftProvider>{inRentalFlow ? <RequestDraftProvider>{children}</RequestDraftProvider> : children}</MapDraftProvider>
+        ) : children}
       </main>
       <Footer />
     </>

@@ -28,7 +28,10 @@ export default function TermsPage() {
             </li>
             <li>
               <strong>Pickup and return.</strong> Your estimate includes any pickup fee at your starting point
-              and any return fee at your chosen drop-off point. See the{" "}
+              and any return fee at your chosen drop-off point. Each map pin within 5 km of Sandakan Airport
+              is free. Beyond that straight-line radius, the flat fee applies once for each stop,
+              even when pickup and drop-off use the same pin. Staff will confirm access to your meeting point.
+              See the{" "}
               <Link href="/contact" className="font-bold underline underline-offset-4">location fees and hours</Link>.
               All times are in Malaysia time (UTC+8).
             </li>

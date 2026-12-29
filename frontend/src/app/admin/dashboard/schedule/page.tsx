@@ -1,3 +1,4 @@
+import { PickupLink } from "@/components/booking/pickup-link";
 import { DeleteRecord, ListWorkspace } from "@/app/admin/cleanup/delete-record";
 import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
@@ -22,10 +23,10 @@ function EventList({ title, events, empty, canDelete }: {
       ) : (
         <ul className="divide-y divide-[#dce5df] overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
           {events.map(event => (
-            <li key={event.reference + event.kind} className="flex items-center">
+            <li key={event.reference + event.kind} className="grid grid-cols-[minmax(0,1fr)_auto] items-center">
               <Link
                 href={`/admin/bookings?reference=${event.reference}`}
-                className="grid min-w-0 flex-1 gap-3 p-5 text-sm hover:bg-[#f7faee] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
+                className="grid min-w-0 gap-3 p-5 text-sm hover:bg-[#f7faee] focus-visible:outline-offset-[-4px] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:gap-6"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${event.overdue
@@ -40,13 +41,16 @@ function EventList({ title, events, empty, canDelete }: {
                   <p className="font-bold">{event.vehicle} · {event.vehicleId.toUpperCase()}</p>
                   <p className="mt-1 text-[#52695f]">{event.name}</p>
                 </div>
-                <p>{event.location}</p>
+                <p className="wrap-anywhere">{event.location}</p>
                 <div className="flex items-center justify-between gap-2 font-mono font-semibold md:justify-end">
                   <span>{event.reference}</span>
                   <ArrowRight size={16} aria-hidden="true" />
                 </div>
               </Link>
               {canDelete && <div className="mr-3"><DeleteRecord kind="booking" id={event.reference} label={event.reference} compact /></div>}
+              {event.pin && <div className="col-span-full -mt-3 px-5 pb-3">
+                <PickupLink pin={event.pin} label={event.kind + " at " + event.location} />
+              </div>}
             </li>
           ))}
         </ul>

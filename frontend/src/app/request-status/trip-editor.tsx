@@ -1,6 +1,8 @@
 "use client";
 
-import { LocationOptions } from "@/components/booking/location-options";
+import { StopPicker } from "@/components/booking/stop-picker";
+import { PickupLink } from "@/components/booking/pickup-link";
+import { samePickupPin } from "@/lib/airport-pickup";
 import { requiresOutside } from "@/lib/travel-area";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -57,6 +59,8 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
   const days = rentalDays(trip);
   const short = outsideSandakan && days === 1;
   const today = malaysiaToday();
+  const originalPickup = trip.pickup === options.trip.pickup && samePickupPin(trip.pickupPin, options.trip.pickupPin);
+  const originalReturn = trip.return === options.trip.return && samePickupPin(trip.returnPin, options.trip.returnPin);
 
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
@@ -67,7 +71,11 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (controller.current || (review && !accepted)) return;
-    const invalid = validateTrip(trip, new Date(), false, places);
+    const invalid = validateTrip({
+      ...trip,
+      pickupPin: originalPickup ? undefined : trip.pickupPin,
+      returnPin: originalReturn ? undefined : trip.returnPin,
+    }, new Date(), false, places);
     if (invalid) return setError(invalid);
     if (short) return setError("Choose at least two rental days for travel outside Sandakan.");
     if (destination.trim().length < 2) return setError("Enter your destination.");
@@ -135,13 +143,8 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
             const date = key === "pickup" ? "pickupDate" : "returnDate";
             const time = key === "pickup" ? "pickupTime" : "returnTime";
             return <div key={key} className="grid min-w-0 gap-3 border-t border-[var(--line)] pt-4">
-              <label>{label} location
-                <select aria-label={label + " location"} className={field} value={place?.id ?? ""} required
-                  onChange={event => setTrip({ ...trip, [key]: event.target.value })}>
-                  <option value="" disabled>Choose a location</option>
-                  <LocationOptions places={places} pickup={key === "pickup"} />
-                </select>
-              </label>
+              <StopPicker trip={trip} stop={key} places={places} onChange={setTrip}
+                saved={key === "pickup" ? originalPickup : originalReturn} />
               <div className="grid min-w-0 gap-3 min-[440px]:grid-cols-[1.2fr_1fr]">
                 <label className="min-w-0">{label} date
                   <input className={field} type="date" value={trip[date]} required max="9999-12-31"
@@ -180,8 +183,10 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
             <p className="text-base font-extrabold">{review.vehicleName}</p>
             <p className="font-medium">{destination.trim()} · {outsideSandakan ? "Outside Sandakan" : "Sandakan"}</p>
             <p className="mt-3">Pick-up · {review.pickupLocation}</p>
+            <PickupLink pin={trip.pickupPin} label="Pick-up" />
             <p className="font-medium">{dayLabel(trip.pickupDate)} · {timeLabel(trip.pickupTime)}</p>
             <p className="mt-2">Drop-off · {review.returnLocation}</p>
+            <PickupLink pin={trip.returnPin} label="Drop-off" />
             <p className="font-medium">{dayLabel(trip.returnDate)} · {timeLabel(trip.returnTime)}</p>
           </div>
           <dl className="totals mt-0! pt-0! border-0!">

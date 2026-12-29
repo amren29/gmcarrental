@@ -7,13 +7,14 @@ const questions = [
     answer: (
       <>
         See the <Link href="/contact" className="font-bold underline underline-offset-4">pickup points in Sandakan</Link>{" "}
-        for addresses, opening hours and fees. We’ll confirm the exact meeting point with you.
+        for addresses, opening hours and fees. For a hotel or another meeting point, use “Choose on map” in the search or on the request form. The first 5 km from the airport are free
+        for custom pins. We’ll confirm access with you.
       </>
     ),
   },
   {
     question: "Can I return the car somewhere else?",
-    answer: "Yes. Choose your drop-off location when you search or change it on the request form. The estimate includes any pickup and return fees.",
+    answer: "Yes. Choose your drop-off location when you search or change it on the request form. You can also pin the drop-off on the request form. Pickup and return fees are calculated separately.",
   },
   {
     question: "Can I drive outside Sandakan?",
