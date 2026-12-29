@@ -53,6 +53,19 @@ export async function initialize(db: Client, initialHash = "") {
       created_at TEXT NOT NULL
     )`,
     "CREATE INDEX IF NOT EXISTS enquiries_by_status ON enquiries(status, created_at DESC, reference DESC)",
+    // The recipient is separate from public customer-service settings.
+    `CREATE TABLE IF NOT EXISTS enquiry_alert_settings (
+      id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL DEFAULT 0,
+      number TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+      changed_by TEXT, changed_at TEXT, CHECK(enabled = 0 OR number <> '')
+    )`,
+    "INSERT OR IGNORE INTO enquiry_alert_settings(id) VALUES (1)",
+    `CREATE TABLE IF NOT EXISTS enquiry_alerts (
+      reference TEXT PRIMARY KEY REFERENCES enquiries(reference) ON DELETE CASCADE,
+      settings_revision INTEGER NOT NULL, created_at INTEGER NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('pending','sending','skipped','uncertain','failed','accepted')),
+      attempted_at INTEGER, provider_id TEXT
+    )`,
     `CREATE TABLE IF NOT EXISTS rental_requests (
       reference TEXT PRIMARY KEY,
       request_id TEXT UNIQUE NOT NULL,

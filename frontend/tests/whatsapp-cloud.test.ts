@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { CloudError, cloudMode, sendCloudDocument } from "../src/lib/server/whatsapp-cloud";
+import { CloudError, cloudMode, enquiryCloudReady, sendCloudDocument, sendEnquiryAlert } from "../src/lib/server/whatsapp-cloud";
 
 const input = {
   kind: "invoice" as const,
@@ -23,7 +23,7 @@ const qr = {
 
 // The Node test runner isolates this file. Never use inherited credentials or a real transport.
 function clearSettings() {
-  for (const name of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT", "TEMPLATE_QR"]) {
+  for (const name of ["TOKEN", "PHONE_ID", "API_VERSION", "LANGUAGE", "TEMPLATE_REQUEST", "TEMPLATE_INVOICE", "TEMPLATE_RECEIPT", "TEMPLATE_QR", "TEMPLATE_ENQUIRY"]) {
     delete process.env["GM_WHATSAPP_" + name];
   }
 }
@@ -251,5 +251,85 @@ test("explicit rejection is distinct from an unknown send outcome and neither tr
       return calls === 1 ? Response.json({ id: "987654" }) : reply();
     }), safeError(uncertain));
     assert.equal(calls, 2);
+  }
+});
+
+const enquiry = { number: input.number, reference: "EN-ABCDEF123456" };
+
+test("enquiry alerts require a dedicated template even if customer session messaging is available", async () => {
+  const { calls, transport } = fakeGraph();
+  for (const [key, invalid] of [
+    ["TOKEN", ""], ["PHONE_ID", ""], ["API_VERSION", "invalid"], ["LANGUAGE", "bad/locale"],
+    ["TEMPLATE_ENQUIRY", ""], ["TEMPLATE_ENQUIRY", "invalid name"],
+    ...["QR", "REQUEST", "INVOICE", "RECEIPT"].map(kind => ["TEMPLATE_" + kind, "admin_enquiry"]),
+  ]) {
+    clearSettings();
+    configure();
+    process.env.GM_WHATSAPP_TEMPLATE_ENQUIRY = "admin_enquiry";
+    process.env["GM_WHATSAPP_" + key] = invalid;
+    assert.equal(enquiryCloudReady(), false);
+    await assert.rejects(sendEnquiryAlert(enquiry, transport), safeError(false));
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("an enquiry sends only the reference in one template body and never uploads a file", async () => {
+  configure();
+  process.env.GM_WHATSAPP_TEMPLATE_ENQUIRY = "admin_enquiry";
+  process.env.GM_WHATSAPP_LANGUAGE = "ms";
+  process.env.GM_WHATSAPP_API_VERSION = "v26.0";
+  assert.equal(enquiryCloudReady(), true);
+  const { calls, transport } = fakeGraph();
+  const extra = { ...enquiry, name: "Private", contact: "renter@example.test", message: "Private details" };
+  assert.deepEqual(await sendEnquiryAlert(extra, transport), { messageId: "wamid.example+123=" });
+  assert.equal(calls.length, 1);
+  const [{ url, init }] = calls;
+  assert.equal(url, "https://graph.facebook.com/v26.0/123456789/messages");
+  assert.equal(init.method, "POST");
+  assert.equal(init.redirect, "error");
+  assert.equal(init.cache, "no-store");
+  assert.ok(init.signal instanceof AbortSignal);
+  assert.equal(new Headers(init.headers).get("authorization"), "Bearer stub-only-token");
+  assert.equal(new Headers(init.headers).get("content-type"), "application/json");
+  assert.deepEqual(JSON.parse(String(init.body)), {
+    messaging_product: "whatsapp", recipient_type: "individual", to: enquiry.number, type: "template",
+    template: {
+      name: "admin_enquiry", language: { code: "ms" },
+      components: [{ type: "body", parameters: [{ type: "text", text: enquiry.reference }] }],
+    },
+  });
+});
+
+test("enquiry alerts reject malformed references and unnormalised or invalid recipients before sending", async () => {
+  configure();
+  process.env.GM_WHATSAPP_TEMPLATE_ENQUIRY = "admin_enquiry";
+  const { calls, transport } = fakeGraph();
+  for (const number of ["", "111111111", "601111", "60312345678", "0120009999", "+60120009999", "6012 000 9999"]) {
+    await assert.rejects(sendEnquiryAlert({ ...enquiry, number }, transport), safeError(false));
+  }
+  for (const reference of ["EN-abcdef123456", "EN-ABCDEF12345", "EN-ABCDEF1234567", input.reference]) {
+    await assert.rejects(sendEnquiryAlert({ ...enquiry, reference }, transport), safeError(false));
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("enquiry provider failures are redacted and ambiguous outcomes never retry", async () => {
+  configure();
+  process.env.GM_WHATSAPP_TEMPLATE_ENQUIRY = "admin_enquiry";
+  for (const [uncertain, reply] of [
+    [false, () => Response.json({ error: "secret provider detail" }, { status: 400 })],
+    [false, () => new Response(null, { status: 429 })],
+    [true, () => new Response(null, { status: 408 })],
+    [true, () => new Response(null, { status: 503 })],
+    [true, () => { throw new DOMException("secret provider detail", "TimeoutError"); }],
+    [true, () => new Response("not JSON")],
+    [true, () => Response.json({ messages: [] })],
+  ] as const) {
+    let count = 0;
+    await assert.rejects(sendEnquiryAlert(enquiry, async () => {
+      count++;
+      return reply();
+    }), safeError(uncertain));
+    assert.equal(count, 1);
   }
 });

@@ -20,7 +20,8 @@ export default function PrivacyPage() {
           <p>
             When you use the contact form, we store your name, phone number or email, message,
             enquiry reference and submission time. Our rental staff use these details to reply
-            and track whether your enquiry has been resolved. Please keep banking and identity
+            and track whether your enquiry has been resolved. For WhatsApp alerts to our team, we share only the
+            enquiry reference with WhatsApp. Please keep banking and identity
             details out of your message.
           </p>
         </section>

@@ -4,8 +4,10 @@ import { StaffHeader } from "@/app/admin/bookings/staff-header";
 import { validBookingPhone } from "@/lib/booking-phone";
 import { database } from "@/lib/server/database";
 import { listEnquiries, type Enquiry, type EnquiryStatus } from "@/lib/server/enquiries";
+import { alertSetupHint, getAlertSettings } from "@/lib/server/enquiry-alerts";
 import { requireStaff } from "@/lib/server/staff";
 import { whatsAppNumber } from "@/lib/whatsapp";
+import { AlertSettings } from "./alert-settings";
 import { EnquiryActions } from "./enquiry-actions";
 
 export const metadata = { title: "Enquiries", robots: { index: false, follow: false } };
@@ -22,7 +24,17 @@ function inboxLink(status: EnquiryStatus, page = 1) {
   return "/admin/enquiries" + (query.size ? "?" + query : "");
 }
 
-function EnquiryRow({ item, open, canDelete }: { item: Enquiry; open: boolean; canDelete: boolean }) {
+const alerts = {
+  pending: "WhatsApp pending",
+  accepted: "WhatsApp accepted",
+  failed: "WhatsApp failed",
+  uncertain: "WhatsApp unconfirmed",
+  skipped: "WhatsApp skipped",
+} as const;
+
+function EnquiryRow({ item, open, canDelete, admin }: {
+  item: Enquiry; open: boolean; canDelete: boolean; admin: boolean;
+}) {
   const { reference, name, contact, createdAt, message } = item;
   const chat = whatsAppNumber(contact);
   const phone = validBookingPhone(contact) ? contact.replace(/[ ()-]/g, "") : null;
@@ -45,6 +57,12 @@ function EnquiryRow({ item, open, canDelete }: { item: Enquiry; open: boolean; c
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#52695f]">
           <span className="font-mono">{reference}</span>
           <time dateTime={createdAt}>{time.format(new Date(createdAt))}</time>
+          {admin && item.alertStatus && (
+            <span className={item.alertStatus === "accepted" ? "text-[#176146]" : "text-amber-900"}
+              title={item.alertStatus === "accepted" ? "WhatsApp accepted the alert. Delivery is unverified." : undefined}>
+              {alerts[item.alertStatus]}
+            </span>
+          )}
         </div>
         <p className="mt-2 leading-relaxed whitespace-pre-wrap wrap-anywhere">{message}</p>
       </div>
@@ -61,7 +79,12 @@ export default async function EnquiriesPage({ searchParams }: {
   const query = await searchParams;
   const status = query.status === "resolved" ? "resolved" : "open";
   const page = typeof query.page === "string" && /^[1-9]\d{0,5}$/.test(query.page) ? Number(query.page) : 1;
-  const data = await database().then(db => listEnquiries(db, status, page)).catch(() => null);
+  const admin = staff.role === "admin";
+  const db = await database().catch(() => null);
+  const [data, settings] = await Promise.all([
+    db ? listEnquiries(db, status, page).catch(() => null) : null,
+    db && admin ? getAlertSettings(db).catch(() => null) : null,
+  ]);
   const open = status === "open";
 
   return (
@@ -81,6 +104,13 @@ export default async function EnquiriesPage({ searchParams }: {
         <p className="mt-1 text-sm text-[#52695f]">
           Messages from the Contact Us form. Reply directly, then mark the enquiry resolved. Times are local to Sabah.
         </p>
+        {admin && (settings ? (
+          <AlertSettings {...settings} setupHint={settings.ready ? "" : alertSetupHint()} />
+        ) : (
+          <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+            Couldn’t load WhatsApp alert settings. Refresh to try again.
+          </p>
+        ))}
         <div className="staff-list-tools">
           <nav aria-label="Enquiry status">
             <Link href={inboxLink("open")} prefetch={false} aria-label="Open" aria-current={open ? "page" : undefined}>
@@ -101,7 +131,7 @@ export default async function EnquiriesPage({ searchParams }: {
           </div>
         ) : (
           <div className="divide-y divide-[#dce5df] rounded-2xl border border-[#dce5df] bg-white">
-            {data.items.map(item => <EnquiryRow key={item.reference} item={item} open={open} canDelete={canDelete} />)}
+            {data.items.map(item => <EnquiryRow key={item.reference} item={item} open={open} canDelete={canDelete} admin={admin} />)}
           </div>
         )}
         {data && data.pages > 1 && (

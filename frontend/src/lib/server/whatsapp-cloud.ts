@@ -1,5 +1,6 @@
 import { env } from "node:process";
 import { z } from "zod";
+import { whatsAppNumber } from "../whatsapp";
 
 type Kind = "request" | "invoice" | "receipt";
 type CloudKind = Kind | "qr";
@@ -21,7 +22,7 @@ export class CloudError extends Error {
   }
 }
 
-function configuration(kind: CloudKind) {
+function configuration(kind: CloudKind | "enquiry") {
   if (typeof window !== "undefined") return null;
   const token = env.GM_WHATSAPP_TOKEN?.trim();
   const phoneId = env.GM_WHATSAPP_PHONE_ID?.trim();
@@ -35,7 +36,15 @@ function configuration(kind: CloudKind) {
   if (kind === "qr" && template && ["REQUEST", "INVOICE", "RECEIPT"].some(
     suffix => env["GM_WHATSAPP_TEMPLATE_" + suffix]?.trim() === template,
   )) return null;
+  // Automatic alerts have no customer-initiated session or document header.
+  if (kind === "enquiry" && (!template || ["REQUEST", "INVOICE", "RECEIPT", "QR"].some(
+    suffix => env["GM_WHATSAPP_TEMPLATE_" + suffix]?.trim() === template,
+  ))) return null;
   return { token, template, language, base: "https://graph.facebook.com/" + version + "/" + phoneId };
+}
+
+export function enquiryCloudReady(): boolean {
+  return configuration("enquiry") !== null;
 }
 
 export function cloudMode(kind: CloudKind): "off" | "session" | "template" {
@@ -60,7 +69,62 @@ function validImage(bytes: Uint8Array) {
 function failure(uncertain: boolean) {
   return uncertain
     ? new CloudError("WhatsApp did not confirm the result. Check the chat before sending again.", true)
-    : new CloudError("WhatsApp couldn’t accept the document. Check the connection and account settings.");
+    : new CloudError("WhatsApp couldn’t accept the message. Check the connection and account settings.");
+}
+
+type Config = NonNullable<ReturnType<typeof configuration>>;
+
+async function post(
+  { base, token }: Config, transport: Transport, endpoint: "media" | "messages", body: FormData | string,
+): Promise<unknown> {
+  const sending = endpoint === "messages";
+  let response: Response;
+  try {
+    response = await transport(base + "/" + endpoint, {
+      method: "POST", body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12_000),
+      headers: { Authorization: "Bearer " + token, ...(sending && { "Content-Type": "application/json" }) },
+    });
+  } catch {
+    // A timed-out send may already have reached the recipient. Never retry automatically.
+    throw failure(sending);
+  }
+  if (!response.ok) {
+    const rejected = response.status >= 400 && response.status < 500 && response.status !== 408;
+    throw failure(sending && !rejected);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw failure(sending);
+  }
+}
+
+async function sendMessage(config: Config, transport: Transport, number: string, message: object) {
+  const sent = messageResult.safeParse(await post(config, transport, "messages", JSON.stringify({
+    messaging_product: "whatsapp", recipient_type: "individual", to: number, ...message,
+  })));
+  if (!sent.success) throw failure(true);
+  return { messageId: sent.data.messages[0].id };
+}
+
+export async function sendEnquiryAlert(
+  { number, reference }: { number: string; reference: string },
+  transport: Transport = fetch,
+): Promise<{ messageId: string }> {
+  const config = configuration("enquiry");
+  if (!config) throw new CloudError("WhatsApp enquiry alerts aren’t configured.");
+  if (typeof number !== "string" || whatsAppNumber(number) !== number ||
+      typeof reference !== "string" || !/^EN-[A-F0-9]{12}$/.test(reference)) {
+    throw new CloudError("Check the admin WhatsApp number and enquiry reference.");
+  }
+  return sendMessage(config, transport, number, {
+    type: "template",
+    template: {
+      name: config.template,
+      language: { code: config.language },
+      components: [{ type: "body", parameters: [{ type: "text", text: reference }] }],
+    },
+  });
 }
 
 export async function sendCloudDocument(input: CloudDocument, transport: Transport = fetch): Promise<{ messageId: string }> {
@@ -77,36 +141,13 @@ export async function sendCloudDocument(input: CloudDocument, transport: Transpo
     throw new CloudError("Check the phone number and document details before sending.");
   }
 
-  const { token, template, base, language } = config;
-  async function post(endpoint: "media" | "messages", body: FormData | string): Promise<unknown> {
-    const sending = endpoint === "messages";
-    let response: Response;
-    try {
-      response = await transport(base + "/" + endpoint, {
-        method: "POST", body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12_000),
-        headers: { Authorization: "Bearer " + token, ...(sending && { "Content-Type": "application/json" }) },
-      });
-    } catch {
-      // A timed-out send may already have reached the customer. Never retry automatically.
-      throw failure(sending);
-    }
-    if (!response.ok) {
-      const rejected = response.status >= 400 && response.status < 500 && response.status !== 408;
-      throw failure(sending && !rejected);
-    }
-    try {
-      return await response.json();
-    } catch {
-      throw failure(sending);
-    }
-  }
-
+  const { template, language } = config;
   const media = new FormData();
   const contentType = image ? "image/png" : "application/pdf";
   media.set("messaging_product", "whatsapp");
   media.set("type", contentType);
   media.set("file", new Blob([new Uint8Array(bytes)], { type: contentType }), input.filename);
-  const upload = uploadResult.safeParse(await post("media", media));
+  const upload = uploadResult.safeParse(await post(config, transport, "media", media));
   if (!upload.success) throw failure(false);
 
   const type = image ? "image" : "document";
@@ -122,9 +163,5 @@ export async function sendCloudDocument(input: CloudDocument, transport: Transpo
       ],
     },
   } : { type, [type]: { ...attachment, caption: input.caption } };
-  const sent = messageResult.safeParse(await post("messages", JSON.stringify({
-    messaging_product: "whatsapp", recipient_type: "individual", to: input.number, ...message,
-  })));
-  if (!sent.success) throw failure(true);
-  return { messageId: sent.data.messages[0].id };
+  return sendMessage(config, transport, input.number, message);
 }

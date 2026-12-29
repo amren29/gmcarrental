@@ -73,7 +73,7 @@ For multiple records, open **Rental requests → Bulk delete** (`/admin/cleanup`
 - Leaflet loads [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/) on demand. The search keeps unsent pins in tab memory. Reloading requires reselecting the stops. Saved requests contain coordinates and a meeting point for each custom pin. Google Maps links open only when clicked.
 - Under **Locations**, enter customer service details to enable public phone, WhatsApp and email links. The dashboard reminds administrators when no contact method has been set up.
 - Customers can always send a message at `/contact` and receive an enquiry reference. The dashboard links to open messages in **Enquiries** (`/admin/enquiries`). Staff can follow up manually and mark messages resolved or reopen them. Only Super Admin can permanently delete an enquiry. The form does not create a booking or send automatic replies. Pickup points and fees are listed at `/locations`.
-- Use the status filters, exact reference search and Refresh button in the inbox. New requests do not send email, WhatsApp or SMS notifications.
+- Use the status filters, exact reference search and Refresh button in the inbox. Rental requests do not send automatic notifications. The optional WhatsApp alert below applies to Contact enquiries only.
 
 ## Staff payment records
 
@@ -128,6 +128,14 @@ Leave the following server environment variables unset to keep direct sending di
 - For QR images, use a separate approved image header template in `GM_WHATSAPP_TEMPLATE_QR` with the booking reference in `{{1}}`. Without this template the same 24-hour session check applies.
 - **Send QR image via WhatsApp** or **Send PDF via WhatsApp** immediately uploads the selected file to Meta and submits a message to the number on the booking. Acceptance does not establish delivery. Check the customer conversation after an uncertain response. The app never retries automatically. It rejects reused attempt IDs and suppresses equivalent sends for two minutes unless the prior attempt failed definitively.
 - Back up `payment_settings` and `whatsapp_sends` with the private rental database. These contain the saved merchant information and a send log with booking references, fingerprints, times, status and provider message IDs. Generated files are never published on the rental site.
+
+## WhatsApp alerts for Contact enquiries
+
+1. Configure the WhatsApp Business Cloud sender on the correct Vercel project and environment using the private `GM_WHATSAPP_TOKEN` and numeric `GM_WHATSAPP_PHONE_ID` above. Keep access tokens out of the browser, chat and Git.
+2. In WhatsApp Manager, request approval of a dedicated body-only template with one positional variable, for example **GM Car Rental received enquiry {{1}}. Open Admin → Enquiries to read it and reply.** Use a sample reference such as `EN-123456ABCDEF`. Set `GM_WHATSAPP_TEMPLATE_ENQUIRY` to the approved template name, match `GM_WHATSAPP_LANGUAGE` to its language, then redeploy. Avoid changing the language of existing document templates.
+3. In **Admin → Enquiries → WhatsApp alerts**, enter the consenting administrator’s WhatsApp number, separate from the sender. Select **Enable WhatsApp alerts** and save. An Admin or Super Admin can update it or turn alerts off. Public phone and WhatsApp settings are independent.
+4. The app stores the enquiry before attempting the alert. With alerts enabled, missing configuration is shown as **Setup required**. New messages still reach the inbox. Old enquiries are never sent retroactively. When configured, each alert uses the reference alone. Customer names, numbers and messages stay out of the WhatsApp alert.
+5. The inbox shows the latest attempt status on refresh. **Accepted** means Meta accepted the request. **Unconfirmed** means the result is unknown. Check the inbox directly in case of skipped, failed or interrupted alerts. A claimed send is never retried automatically. The private tables `enquiry_alert_settings` and `enquiry_alerts` store the preference and send outcomes. Deleting an enquiry removes its alert log.
 
 ## Verification
 

@@ -69,6 +69,10 @@ test("admin controls a staff account while staff can change only their own passw
     for (const format of ["pdf", "xlsx"]) {
       expect((await staff.request.get("/admin/reports/export?format=" + format, { maxRedirects: 0 })).status()).toBe(403);
     }
+    await staff.goto("/admin/enquiries");
+    await expect(staff.getByRole("heading", { name: "Enquiries", exact: true })).toBeVisible();
+    await expect(staff.getByText("WhatsApp alerts", { exact: false })).toHaveCount(0);
+    await expect(staff.locator("input[name=number]")).toHaveCount(0);
     await staff.goto("/admin/locations");
     await expect(staff).toHaveURL("/admin/payments");
     await expect(staff.getByLabel("WhatsApp number")).toHaveCount(0);

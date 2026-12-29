@@ -114,3 +114,59 @@ test("a lost response preserves the message and lets the customer retry without 
   await page.getByRole("button", { name: "Send another message" }).click();
   await expect(message).toHaveValue("");
 });
+
+test("WhatsApp alerts have private, editable admin settings and a missing sender never blocks the form", async ({ page, browser, baseURL }) => {
+  await page.goto("/admin/login");
+  await submitLogin(page);
+  await expect(page).toHaveURL("/admin/dashboard");
+  await page.goto("/admin/enquiries");
+  const summary = page.locator("summary").filter({ hasText: "WhatsApp alerts" });
+  await expect(summary).toContainText("Off");
+  await summary.click();
+  const panel = page.locator("details").filter({ has: summary });
+  await expect(panel.getByText("WhatsApp alerts cannot send yet.")).toBeVisible();
+  const enabled = panel.getByLabel("Enable WhatsApp alerts");
+  const number = panel.getByLabel("Admin WhatsApp number");
+  const save = panel.getByRole("button", { name: "Save alert settings" });
+  await enabled.check();
+  await save.click();
+  await expect(panel.getByRole("alert")).toContainText("valid WhatsApp number");
+  await number.fill("012 345 6789");
+  await save.click();
+  await expect(panel.getByText("Alert settings saved.")).toBeVisible();
+  await expect(summary).toContainText("Setup required");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.reload();
+  await summary.click();
+  await expect(number).toHaveValue("+60123456789");
+  await expect(enabled).toBeChecked();
+  await fits(page);
+
+  const guest = await browser.newPage({ baseURL });
+  try {
+    await guest.goto("/contact");
+    expect(await guest.content()).not.toContain("60123456789");
+    await guest.getByLabel("Your name").fill("Private alert test");
+    await guest.getByLabel("Phone number or email").fill("guest@example.test");
+    await guest.getByLabel("Message", { exact: true }).fill("Can we meet at the terminal?");
+    const sent = guest.waitForResponse(res => res.url().endsWith("/api/enquiries"));
+    await guest.getByRole("button", { name: "Send message" }).click();
+    const result = await (await sent).json();
+    expect(result).toEqual({ reference: expect.stringMatching(/^EN-[A-F0-9]{12}$/) });
+    await expect(guest.getByText(result.reference)).toBeVisible();
+    await page.reload();
+    const row = page.getByRole("article").filter({ hasText: result.reference });
+    await expect(row).toContainText("WhatsApp skipped");
+    await summary.click();
+    await enabled.uncheck();
+    await number.clear();
+    await save.click();
+    await expect(summary).toContainText("Off");
+    await page.reload();
+    await summary.click();
+    await expect(number).toHaveValue("");
+    await expect(enabled).not.toBeChecked();
+  } finally {
+    await guest.close();
+  }
+});

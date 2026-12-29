@@ -36,6 +36,8 @@ export default defineConfig({
       VERCEL: "",
       TURSO_DATABASE_URL: "",
       TURSO_AUTH_TOKEN: "",
+      GM_WHATSAPP_TOKEN: "",
+      GM_WHATSAPP_TEMPLATE_ENQUIRY: "",
       GM_LOCAL_DB: process.env.GM_E2E_DB,
       GM_LOCAL_ADMIN_PASSWORD: process.env.GM_E2E_PASSWORD,
     },
