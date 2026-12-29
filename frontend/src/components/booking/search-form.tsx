@@ -19,7 +19,7 @@ function PlaceField({ pickup = false, value, change }: { pickup?: boolean; value
       <span>{label}</span>
       <span className="rental-value" aria-hidden="true"><Icon /><b>{locationName(value, locations)}</b><ChevronDown /></span>
       {selected && <span id={hoursId} className="stop-hours">Open {selected.operatingHours}</span>}
-      <select aria-label={label} aria-describedby={selected ? hoursId : undefined} className="overlay-input"
+      <select aria-label={label} name={pickup ? "pickup" : "return"} required aria-describedby={selected ? hoursId : undefined} className="overlay-input"
         value={value} onChange={event => change(event.target.value)}>
         <option value="" disabled>Select a location</option>
         <LocationOptions places={locations} pickup={pickup} />
@@ -60,7 +60,8 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
   layout?: "hero" | "bar";
 }) {
   const [trip, setTrip] = useState(initial);
-  const [different, setDifferent] = useState(initial.pickup !== initial.return);
+  const [followPickup, setFollowPickup] = useState(initial.pickup === initial.return);
+  const different = trip.pickup !== trip.return;
   const [message, setMessage] = useState("");
   const [loading, start] = useTransition();
   const router = useRouter();
@@ -85,18 +86,14 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
     }}>
       <div className="pick-up">
         <PlaceField pickup value={trip.pickup}
-          change={pickup => change(different ? { pickup } : { pickup, return: pickup })} />
+          change={pickup => change(followPickup ? { pickup, return: pickup } : { pickup })} />
       </div>
-      <label className="one-way">
-        <input className="check-input" type="checkbox" checked={different} onChange={event => {
-          setDifferent(event.target.checked);
-          change({ return: event.target.checked ? "" : trip.pickup });
+      <div className="drop-off">
+        <PlaceField value={trip.return} change={id => {
+          setFollowPickup(id === trip.pickup);
+          change({ return: id });
         }} />
-        Return to a different location
-      </label>
-      {different && <div className="drop-off">
-        <PlaceField value={trip.return} change={id => change({ return: id })} />
-      </div>}
+      </div>
       <DateField label="Pick-up" place={trip.pickup} min={min} date={trip.pickupDate} time={trip.pickupTime}
         onDate={pickupDate => change({ pickupDate })} onTime={pickupTime => change({ pickupTime })} />
       <DateField label="Drop-off" place={trip.return} min={trip.pickupDate || min} date={trip.returnDate} time={trip.returnTime}

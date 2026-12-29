@@ -13,7 +13,7 @@ const questions = [
   },
   {
     question: "Can I return the car somewhere else?",
-    answer: "Yes. Select “Return to a different location” when you search. We’ll show cars that serve both points and include any pickup and return fees in the estimate.",
+    answer: "Yes. Choose your drop-off location when you search or change it on the request form. The estimate includes any pickup and return fees.",
   },
   {
     question: "Can I drive outside Sandakan?",

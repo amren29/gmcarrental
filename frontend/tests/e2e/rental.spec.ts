@@ -38,11 +38,14 @@ test("customer pages and the mobile menu keep staff access separate", async ({ p
 
 test("a staff confirmation reserves the requested car and updates the customer tracker", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("checkbox", { name: "Return to a different location" }).check();
-  await page.getByLabel("Drop-off location").selectOption("9");
+  const dropOff = page.getByRole("combobox", { name: "Drop-off location", exact: true });
+  await expect(dropOff).toBeVisible();
+  await expect(dropOff).toHaveValue("5");
+  await dropOff.selectOption("9");
   await page.getByLabel("Pick-up time").selectOption("11:30");
   await page.getByRole("button", { name: "Search cars" }).click();
   await expect(page).toHaveURL(/\/vehicles\?/);
+  await expect(dropOff).toHaveValue("9");
   const results = new URL(page.url());
   expect(results.searchParams.get("return")).toBe("9");
   expect(results.searchParams.get("pickupTime")).toBe("11:30");
@@ -52,17 +55,29 @@ test("a staff confirmation reserves the requested car and updates the customer t
   await expect(page).toHaveURL(/\/booking\/v3\?/);
   const booking = new URL(page.url());
   expect(booking.search).toBe(results.search);
+  await expect(dropOff).toBeVisible();
+  await expect(dropOff).toHaveAttribute("required", "");
+  await expect(dropOff).toHaveValue("9");
 
   await page.getByLabel("Full name").fill("Sample Renter");
   await page.getByLabel("Phone number").fill(phone);
   await expect(page.getByRole("checkbox", { name: /Child Seat/i })).toHaveCount(0);
   await fillTrip(page, true);
+  // Correct the return point on the request itself, after entering customer details.
+  await dropOff.selectOption("10");
+  const returnSummary = page.locator(".stop").filter({ hasText: "Drop-off" });
+  await expect(returnSummary).toContainText("Bandar Indah");
   await expect(page.locator(".totals .total")).toContainText("RM 405");
   await reviewRequest(page);
+  const review = page.getByRole("dialog", { name: "Review your request" });
+  await expect(review).toContainText("Sandakan Airport (SDK)");
+  await expect(review).toContainText("Bandar Indah");
+  await expect(review).not.toContainText("Sandakan City Centre");
   await page.getByRole("button", { name: "Send request" }).click();
   const referenceText = page.getByText(/^GM-[A-F0-9]{12}$/);
   await expect(referenceText).toBeVisible();
   await expect(page.getByText("No payment has been taken.")).toBeVisible();
+  await expect(returnSummary).toContainText("Bandar Indah");
   await expect(page.locator(".totals .total")).toContainText("RM 405");
   await expect(page.locator(".totals")).toContainText("RM 150");
   const reference = await referenceText.innerText();
@@ -84,7 +99,8 @@ test("a staff confirmation reserves the requested car and updates the customer t
   await expect(card).toContainText("Family visit");
   await expect(card).toContainText("Terms accepted");
   await expect(card).toContainText("RM 405");
-  await expect(card).toContainText("Sandakan City Centre");
+  await expect(card.locator("dt").filter({ hasText: /^Return$/ }).locator("..")).toContainText("Bandar Indah");
+  await expect(card.locator("dt").filter({ hasText: /^Pick-up$/ }).locator("..")).toContainText("Sandakan Airport (SDK)");
   await card.getByRole("button", { name: "Confirm" }).click();
   await expect(card).toContainText("confirmed");
   await expect(card.getByRole("button", { name: "Send via WhatsApp", exact: true })).toBeVisible();
@@ -95,6 +111,7 @@ test("a staff confirmation reserves the requested car and updates the customer t
   await checkStatus(page, reference, "Confirmed");
   await expect(page.getByText("Perodua Myvi", { exact: true })).toHaveCount(0);
   await showTrip(page, phone);
+  await expect(returnSummary).toContainText("Bandar Indah");
   await expect(page.locator(".totals .total")).toContainText("RM 405");
   await expect(page.locator(".totals")).toContainText("RM 150");
   await expect(page.getByRole("button", { name: /Download invoice/i })).toBeVisible();
@@ -115,8 +132,14 @@ test.describe("phone layout", () => {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const dropOff = page.getByRole("combobox", { name: "Drop-off location", exact: true });
+    await expect(dropOff).toBeVisible();
+    await expect(dropOff).toHaveValue("5");
     await page.getByRole("button", { name: "Search cars" }).tap();
     await expect(page).toHaveURL(/\/vehicles\?/);
+    await expect(dropOff).toHaveValue("5");
+    const query = new URL(page.url()).searchParams;
+    expect(query.get("return")).toBe(query.get("pickup"));
     await page.getByRole("button", { name: "Save Toyota Vios", exact: true }).tap();
     await page.getByRole("link", { name: "Saved cars, 1" }).tap();
     await expect(page.getByRole("heading", { name: "Saved cars", exact: true })).toBeVisible();

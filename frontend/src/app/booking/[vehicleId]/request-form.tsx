@@ -6,13 +6,15 @@ import { validBookingPhone } from "@/lib/booking-phone";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, CircleCheck, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheck, MapPin, RefreshCw, X } from "lucide-react";
+import { LocationOptions } from "@/components/booking/location-options";
+import { RentalSteps } from "@/components/booking/rental-steps";
 import { Summary } from "@/components/booking/summary";
 import { useRequestDraft } from "@/components/booking/request-draft";
 import { useSettings } from "@/components/site-settings";
 import { formatCurrency } from "@/lib/utils";
-import { estimate, OUTSIDE_DAILY_FEE, tripQuery, type Trip } from "@/lib/rental";
-import { dayLabel, timeLabel } from "@/lib/format-trip";
+import { estimate, isOpen, OUTSIDE_DAILY_FEE, tripQuery, type Trip } from "@/lib/rental";
+import { dayLabel, timeLabel, tripLines } from "@/lib/format-trip";
 import { isReceipt, rememberReference, RequestDetails, type CustomerRequest } from "@/app/request-status/request-details";
 import type { FleetCar } from "@/lib/fleet-fields";
 
@@ -44,9 +46,28 @@ function readFields(form: HTMLFormElement) {
   };
 }
 
-export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }) {
+type BookingProps = { vehicle: FleetCar; trip: Trip };
+
+export function BookingHeader({ vehicle, trip, onBack }: BookingProps & {
+  onBack?: (event: { preventDefault: () => void }) => void;
+}) {
+  return (
+    <div className="mb-7 flex flex-wrap gap-4 items-center justify-between">
+      <Link className="text-link" onNavigate={onBack} href={"/vehicles/" + vehicle.id + "?" + tripQuery(trip)}>
+        <ArrowLeft size={17} /> Back to {vehicle.brand} {vehicle.model}
+      </Link>
+      <RentalSteps step={3} />
+    </div>
+  );
+}
+
+export function RequestForm({ vehicle, trip: initialTrip }: BookingProps) {
   const { initial, save, clear } = useRequestDraft();
   const { locations, revision: settingsRevision } = useSettings();
+  const [dropOff, setDropOff] = useState(initialTrip.return);
+  const stops = locations.filter(stop => stop.active !== false && vehicle.pickupLocations.includes(stop.id));
+  const selected = stops.find(stop => stop.id === dropOff && isOpen(stop, initialTrip.returnTime));
+  const trip = { ...initialTrip, return: selected?.id ?? "" };
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const version = vehicle.revision + "/" + settingsRevision;
@@ -67,14 +88,34 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
   const quote = estimate(vehicle, trip, [], locations, outsideSandakan);
   const tooShort = outsideSandakan && quote.days < 2;
 
+  function changeDropOff(value: string) {
+    const next = stops.find(stop => stop.id === value);
+    if (!next || !isOpen(next, trip.returnTime)) return;
+    setDropOff(value);
+    setError("");
+    // Keep the reviewed itinerary on a reload without losing the contact form.
+    const url = new URL(window.location.href);
+    url.searchParams.set("return", value);
+    window.history.replaceState(null, "", url);
+  }
+
   function saveForSearch(event: { preventDefault: () => void }) {
     if (pending || !form.current) return event.preventDefault();
     save({ ...readFields(form.current), outsideSandakan });
   }
 
+  function refreshEstimate() {
+    // An edited return changes the URL. Refreshing then mounts the form
+    // with the new trip key, so carry the same in-memory draft as Change search.
+    if (form.current && dropOff !== initialTrip.return) {
+      save({ ...readFields(form.current), outsideSandakan });
+    }
+    startRefresh(() => router.refresh());
+  }
+
   function reviewRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || refreshing || stale || tooShort || outsideSandakan === undefined) return;
+    if (pending || refreshing || stale || !selected || tooShort || outsideSandakan === undefined) return;
     const fields = readFields(event.currentTarget);
     if (fields.name.length < 2) return setError("Enter your full name.");
     if (!validBookingPhone(fields.phone)) {
@@ -92,7 +133,7 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accepted || !review || pending || refreshing || stale || tooShort || outsideSandakan === undefined) return;
+    if (!accepted || !review || pending || refreshing || stale || !selected || tooShort || outsideSandakan === undefined) return;
     setPending(true);
     setChanged(null);
     setError("");
@@ -133,10 +174,14 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
     }
   }
 
-  if (receipt) return <ReceiptView request={receipt} />;
+  if (receipt) return <>
+    <BookingHeader vehicle={vehicle} trip={trip} />
+    <ReceiptView request={receipt} />
+  </>;
 
   return (
     <>
+      <BookingHeader vehicle={vehicle} trip={trip} onBack={saveForSearch} />
       <form ref={form} method="post" onSubmit={reviewRequest} className="detail-grid request-form">
         <div>
           <h1 className="page-heading">Request a car</h1>
@@ -155,6 +200,24 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
           </fieldset>
           <fieldset className="request-fields" disabled={pending}>
             <legend>Trip details</legend>
+            <div className="min-w-0 sm:col-span-2">
+              <label className="block">Drop-off location
+                <span className="relative mt-2 block">
+                  <MapPin size={18} className="pointer-events-none absolute left-4 top-4 text-[#386554]" aria-hidden="true" />
+                  <select aria-label="Drop-off location" name="return" required value={trip.return}
+                    aria-describedby="return-help" className="h-[50px] w-full rounded-xl border border-[#cbd6ce] bg-white pl-11 text-base font-semibold"
+                    onChange={event => changeDropOff(event.target.value)}>
+                    <option value="" disabled>Select a drop-off location</option>
+                    <LocationOptions places={stops} pickup={false} at={trip.returnTime} />
+                  </select>
+                </span>
+              </label>
+              <p id="return-help" className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
+                Return the car here on {dayLabel(trip.returnDate)} at {timeLabel(trip.returnTime)}.
+                {!!quote.returnFee && <> The {formatCurrency(quote.returnFee)} return fee is included.</>}
+              </p>
+              {!selected && <p role="alert" className="field-error">Choose an open drop-off location or change your search.</p>}
+            </div>
             <label>Destination<input name="destination" value={destination} onChange={event => setDestination(event.target.value)} placeholder="Town or area" required minLength={2} maxLength={120} /></label>
             <label>Rental purpose<input name="purpose" defaultValue={initial?.purpose} placeholder="Holiday, work or family visit" required minLength={2} maxLength={120} /></label>
           </fieldset>
@@ -198,14 +261,14 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
           {stale ? <>
             <p className="field-error" role="alert">{changed.message}</p>
             <button type="button" className="action lime search-cta w-full mt-5" disabled={refreshing}
-              onClick={() => startRefresh(() => router.refresh())}>
+              onClick={refreshEstimate}>
               {refreshing ? "Refreshing…" : "Refresh estimate"} <RefreshCw size={18} />
             </button>
           </> : <>
             {changed && <p role="status" className="mt-4 rounded-xl p-4 text-sm bg-[#eff9d8]">
               Your updated estimate is <strong>{formatCurrency(quote.total)}</strong>. Please check the trip and price before sending.
             </p>}
-            <button className="action lime search-cta w-full mt-5" type="submit" aria-haspopup="dialog" disabled={pending || refreshing || tooShort}>
+            <button className="action lime search-cta w-full mt-5" type="submit" aria-haspopup="dialog" disabled={pending || refreshing || !selected || tooShort}>
               Review request <ArrowRight size={18} />
             </button>
           </>}
@@ -223,7 +286,12 @@ export function RequestForm({ vehicle, trip }: { vehicle: FleetCar; trip: Trip }
           </div>
           <div className="mt-4 space-y-1 rounded-2xl bg-[var(--soft)] p-4 text-sm leading-relaxed">
             <p className="font-extrabold">{vehicle.brand} {vehicle.model} · {review?.destination}</p>
-            <p>{dayLabel(trip.pickupDate)}, {timeLabel(trip.pickupTime)} to {dayLabel(trip.returnDate)}, {timeLabel(trip.returnTime)}</p>
+            <dl className="my-3 space-y-2 border-y border-[var(--line)] py-3">
+              {tripLines(trip, locations).map(stop => <div key={stop.label} className="grid grid-cols-[4.5rem_1fr] gap-2">
+                <dt className="text-[var(--muted)]">{stop.label}</dt>
+                <dd className="min-w-0 wrap-anywhere"><strong>{stop.place}</strong><br />{stop.date} · {stop.time}</dd>
+              </div>)}
+            </dl>
             <p className="font-bold">Estimated total {formatCurrency(quote.total)} · Separate deposit {formatCurrency(quote.deposit)}</p>
           </div>
           <div className="mt-5 space-y-3 text-sm leading-relaxed text-[var(--muted)]">

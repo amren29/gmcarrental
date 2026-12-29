@@ -85,6 +85,8 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await customer.getByLabel("Phone number").fill(phone);
     const booking = customer.url();
     await fillTrip(customer, true);
+    const dropOff = customer.getByRole("combobox", { name: "Drop-off location", exact: true });
+    await dropOff.selectOption("9");
     const outside = customer.getByRole("radio", { name: "Outside Sandakan" });
     const total = customer.locator(".totals .total");
     await expect(total).toContainText("RM 510");
@@ -105,6 +107,7 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await expect(send).toHaveCount(0);
     await customer.getByRole("button", { name: "Refresh estimate" }).click();
     await expect(total).toContainText("RM 615");
+    await expect(dropOff).toHaveValue("9");
     await expect(customer.getByLabel("Full name")).toHaveValue("Fleet Test Renter");
     await expect(customer.getByLabel("Phone number")).toHaveValue(phone);
     await expect(outside).toBeChecked();

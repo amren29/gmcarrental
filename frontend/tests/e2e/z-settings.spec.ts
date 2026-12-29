@@ -56,15 +56,26 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     const locationOption = (label: string) => customer.getByRole("combobox", { name: label, exact: true })
       .locator("option").filter({ hasText: name });
     await expect(locationOption("Pick-up location")).toHaveAttribute("data-detail", /12:00 pm – 6:00 pm · RM\s*12 fee/);
-    const different = customer.getByRole("checkbox", { name: "Return to a different location" });
-    await different.check();
+    const dropOff = customer.getByRole("combobox", { name: "Drop-off location", exact: true });
+    const hotel = new URL(route!, baseURL).searchParams.get("pickup")!;
+    await expect(dropOff).toBeVisible();
+    await expect(dropOff).toHaveValue(hotel);
     await expect(locationOption("Drop-off location")).toHaveAttribute("data-detail", /12:00 pm – 6:00 pm · RM\s*7 fee/);
-    await different.uncheck();
     await expect(customer.getByLabel("Pick-up time")).toHaveValue("12:00");
     await expect(customer.getByLabel("Drop-off time")).toHaveValue("12:00");
     await customer.getByRole("link", { name: "Toyota Vios", exact: true }).click();
     const totals = customer.locator(".totals");
     await expect(totals).toContainText("Pickup fee");
+    await expect(totals).toContainText("Return fee");
+    await expect(totals.locator(".total")).toContainText(/RM\s*379/);
+
+    await customer.getByRole("link", { name: "Request this car" }).click();
+    await expect(dropOff).toHaveValue(hotel);
+    await dropOff.selectOption("5");
+    await expect(totals).toContainText("Pickup fee");
+    await expect(totals).not.toContainText("Return fee");
+    await expect(totals.locator(".total")).toContainText(/RM\s*372/);
+    await dropOff.selectOption(hotel);
     await expect(totals).toContainText("Return fee");
     await expect(totals.locator(".total")).toContainText(/RM\s*379/);
 
