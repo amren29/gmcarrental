@@ -136,7 +136,7 @@ button:disabled { opacity: .62; }
 .chips button[aria-pressed=false]:hover { background: var(--soft); }
 .refinements { gap: 16px 24px; padding: 20px; background: var(--soft); margin-top: 20px; border-radius: 16px; font-size: 13px; font-weight: 700; }
 .refinements input { width: 17px; height: 17px; accent-color: var(--ink); }
-.refinements select { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+.refinements select { background-color: white; border: 1px solid var(--line); border-radius: 10px; padding: 9px 32px 9px 12px; }
 .detail-grid { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(360px,1fr); gap: clamp(28px, 5.5vw, 82px); align-items: start; }
 .detail-image { margin-top: 25px; padding: clamp(20px, 3vw, 44px); background: var(--soft); border-radius: 22px; aspect-ratio: 1.95; }
 .vehicle-features { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 12px 23px; }

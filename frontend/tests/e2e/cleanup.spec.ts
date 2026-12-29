@@ -326,6 +326,11 @@ test("Super Admin can edit a payment in place and the balance persists across vi
   await edit.click();
   await expect(amount).toHaveValue("30.50");
   await expect(method).toHaveValue("Cash");
+  await method.click();
+  await expect.poll(() => method.evaluate(el => el.matches(":open"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(method).toHaveValue("Cash");
   await amount.fill("80.00");
   await dialog.getByRole("button", { name: "Wrong amount" }).click();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();

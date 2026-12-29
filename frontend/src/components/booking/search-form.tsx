@@ -1,22 +1,28 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, Clock3, MapPin, Plane, Search, Timer } from "lucide-react";
+import { LocationOptions } from "./location-options";
 import { useSettings } from "@/components/site-settings";
 import { dayLabel, timeLabel, locationName } from "@/lib/format-trip";
 import { TIME_SLOTS as slots, locationFees, tripQuery, validateTrip, rentalDays, malaysiaToday, isOpen, movePickup, type Trip } from "@/lib/rental";
 
-function PlaceField({ label, value, change }: { label: string; value: string; change: (id: string) => void }) {
+function PlaceField({ pickup = false, value, change }: { pickup?: boolean; value: string; change: (id: string) => void }) {
   const { locations } = useSettings();
-  const Icon = locations.find(p => p.id === value)?.type === "airport" ? Plane : MapPin;
+  const hoursId = useId();
+  const label = pickup ? "Pick-up location" : "Drop-off location";
+  const selected = locations.find(p => p.id === value);
+  const Icon = selected?.type === "airport" ? Plane : MapPin;
   return (
     <label className="rental-field">
       <span>{label}</span>
-      <span className="rental-value"><Icon /><b>{locationName(value, locations)}</b><ChevronDown /></span>
-      <select aria-label={label} className="overlay-input" value={value} onChange={event => change(event.target.value)}>
+      <span className="rental-value" aria-hidden="true"><Icon /><b>{locationName(value, locations)}</b><ChevronDown /></span>
+      {selected && <span id={hoursId} className="stop-hours">Open {selected.operatingHours}</span>}
+      <select aria-label={label} aria-describedby={selected ? hoursId : undefined} className="overlay-input"
+        value={value} onChange={event => change(event.target.value)}>
         <option value="" disabled>Select a location</option>
-        {locations.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+        <LocationOptions places={locations} pickup={pickup} />
       </select>
     </label>
   );
@@ -39,8 +45,8 @@ function DateField({ label, place, min, date, time, onDate, onTime, earliest }: 
       </label>
       <label className="rental-field">
         <span>Time</span>
-        <span className="rental-value"><Clock3 /><b>{timeLabel(time)}</b><ChevronDown /></span>
-        <select className="overlay-input" aria-label={label + " time"} value={time} onChange={event => onTime(event.target.value)}>
+        <span className="rental-value" aria-hidden="true"><Clock3 /><b>{timeLabel(time)}</b><ChevronDown /></span>
+        <select className="overlay-input time-options" aria-label={label + " time"} value={time} onChange={event => onTime(event.target.value)}>
           {!slots.includes(time) && <option value={time}>{timeLabel(time)}</option>}
           {slots.map(t => <option key={t} value={t} disabled={!!((location && !isOpen(location, t)) || (earliest && t <= earliest))}>{timeLabel(t)}</option>)}
         </select>
@@ -78,7 +84,7 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
       start(() => router.push(target + (target.includes("?") ? "&" : "?") + tripQuery(trip)));
     }}>
       <div className="pick-up">
-        <PlaceField label="Pick-up location" value={trip.pickup}
+        <PlaceField pickup value={trip.pickup}
           change={pickup => change(different ? { pickup } : { pickup, return: pickup })} />
       </div>
       <label className="one-way">
@@ -89,7 +95,7 @@ export function SearchForm({ initial, today, target = "/vehicles", action = "Sea
         Return to a different location
       </label>
       {different && <div className="drop-off">
-        <PlaceField label="Drop-off location" value={trip.return} change={id => change({ return: id })} />
+        <PlaceField value={trip.return} change={id => change({ return: id })} />
       </div>}
       <DateField label="Pick-up" place={trip.pickup} min={min} date={trip.pickupDate} time={trip.pickupTime}
         onDate={pickupDate => change({ pickupDate })} onTime={pickupTime => change({ pickupTime })} />

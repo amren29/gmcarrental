@@ -1,0 +1,205 @@
+/* Single-choice menus share one visual treatment, including inside dialogs.
+   Keep the real select in charge of focus, keyboard navigation and validation. */
+select:not([multiple]) {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23315e4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C/svg%3E");
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline-end: 34px;
+  background-image: var(--chevron);
+  background-position: right 10px center;
+  background-size: 16px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  transition: box-shadow .15s, border-color .15s;
+}
+select:not([multiple]):not(.overlay-input):enabled:hover { border-color: #78998b; }
+select:not([multiple]):not(.overlay-input):focus-visible {
+  border-color: #27694e;
+  outline: 3px solid #4086634a;
+  outline-offset: 1px;
+}
+select:disabled { cursor: not-allowed; opacity: .65; }
+select.overlay-input {
+  /* The transparent search control spans the label, keeping it clear
+     when the menu flips above the field. */
+  padding: 0;
+  background-image: none;
+}
+.stop-hours { display: block; font-weight: 550; font-size: 12px; color: #52695f; margin-top: 5px; }
+.fleet-sort { position: relative; max-width: 100%; }
+.fleet-sort > svg { position: absolute; left: 14px; pointer-events: none; color: #386554; }
+.fleet-sort select {
+  background-color: white;
+  padding-inline-start: 36px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  min-height: 46px;
+  width: 185px;
+  font-weight: 700;
+}
+.fleet-tools { max-width: 100%; }
+@media (max-width: 480px) {
+  .fleet-tools { width: 100%; gap: 8px; }
+  .fleet-tools .action { padding-inline: 12px; font-size: 13px; }
+  .fleet-sort { flex: 1; min-width: 152px; }
+  .fleet-sort select { width: 100%; font-size: 13px; padding-inline: 29px 24px; background-position: right 6px center; }
+  .fleet-sort > svg { left: 9px; }
+  .refinements label:has(select) { width: 100%; justify-content: space-between; }
+  .refinements select { width: 59%; min-height: 44px; }
+}
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  /* Hours are already visible on each option in browsers with custom pickers.
+     Keep the description available to assistive technology when closed. */
+  .stop-hours { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  select:not([multiple]), select:not([multiple])::picker(select) { appearance: base-select; }
+  select:not([multiple]) {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--ink);
+  }
+  select:not([multiple])::picker-icon { display: none; }
+  select:open:not(.overlay-input) {
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23315e4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath%20d%3D%22m6%2015%206-6%206%206%22%2F%3E%3C/svg%3E");
+    border-color: #397b5c;
+    box-shadow: 0 0 0 3px #27694e20;
+  }
+  .rental-field:has(select:open) .rental-value {
+    background: white;
+    border-color: #297553;
+    box-shadow: 0 0 0 3px #27694e25;
+  }
+  .rental-field:has(select:open) .rental-value svg:last-child { transform: rotate(180deg); }
+
+  select:not([multiple])::picker(select) {
+    margin-block: 6px;
+    box-sizing: border-box;
+    /* Never grow past the space on the larger side of the control.
+       Long lists scroll independently of the page. */
+    inline-size: max(anchor-size(width), min(176px, 50dvw));
+    min-inline-size: 0;
+    max-inline-size: calc(100dvw - 20px);
+    max-block-size: min(336px, 50dvh - 50px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 6px;
+    padding: 6px;
+    border-radius: 15px;
+    border: 1px solid #d6e2db;
+    box-shadow: 0 14px 35px -6px #09271d30, 0 2px 7px #09271d0d;
+    background: #fff;
+    color: var(--ink);
+    font: 600 14px/1.4 "Manrope Variable", Arial, sans-serif;
+    letter-spacing: -.012em;
+    text-align: left;
+    scrollbar-width: thin;
+    scrollbar-color: #aabfb5 transparent;
+    color-scheme: light;
+  }
+  select:not([multiple]) option {
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 8px;
+    min-height: 43px;
+    border-radius: 9px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    color: #213c32;
+    font: inherit;
+  }
+  select:not([multiple]) option::checkmark {
+    content: "";
+    order: 1;
+    flex: none;
+    height: 19px;
+    width: 19px;
+    margin-inline-start: auto;
+    border-radius: 50%;
+    background: #19543e url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath%20d%3D%22m5%2012%204%204%2010-10%22%2F%3E%3C/svg%3E") center / 14px no-repeat;
+  }
+  select:not([multiple]) option:not(:checked)::checkmark { visibility: hidden; }
+  select:not([multiple]) option:enabled:hover { background-color: #f0f5f2; }
+  select:not([multiple]) option:checked {
+    background-color: #eff9d4;
+    color: #123928;
+    font-weight: 750;
+  }
+  select:not([multiple]) option:disabled { cursor: default; color: #829087; }
+  select:not([multiple]) option[value=""]:disabled { display: none; }
+  select:not([multiple]) option:focus-visible { outline: 2px solid #458665; outline-offset: -2px; }
+  select.time-options::picker(select) {
+    inline-size: max(anchor-size(width), min(144px, 50dvw));
+    /* Keep the selected time centered between whole rows on small screens. */
+    max-block-size: min(315px, 50dvh - 50px);
+    font-variant-numeric: tabular-nums;
+  }
+  select.time-options option:disabled:not(:checked) { display: none; }
+
+  /* Location options show the configured fees and hours, with the
+     transport icon separate from the right-hand selection indicator. */
+  select:has(option[data-stop])::picker(select) {
+    inline-size: max(anchor-size(width), min(300px, 50dvw));
+    max-block-size: min(370px, 50dvh - 50px);
+  }
+  select:not([multiple]) option[data-stop] {
+    --stop-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23265746' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath%20d%3D%22M20%2010c0%206-8%2012-8%2012S4%2016%204%2010a8%208%200%201%201%2016%200Z%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2210%22%20r%3D%222.8%22%2F%3E%3C/svg%3E");
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 20px;
+    gap: 2px 11px;
+    padding: 11px;
+    min-height: 65px;
+    font-weight: 700;
+  }
+  select option[data-stop="airport"] {
+    --flight: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23265746' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath%20d%3D%22m22%202-2.5.5-6.7%206.2-8-2.4-2%202%206.4%204.1-4.5%205-2-.3-1%201%203.2%201.7%201.7%203.2%201-1-.3-2%205-4.5%204.1%206.4%202-2-2.4-8%206.2-6.7Z%22%2F%3E%3C/svg%3E");
+  }
+  select:not([multiple]) option[data-stop]::before {
+    content: "";
+    grid-area: 1 / 1 / span 2 / 2;
+    height: 34px;
+    width: 34px;
+    border-radius: 10px;
+    background: #edf4f0 var(--flight, var(--stop-icon)) center / 19px no-repeat;
+  }
+  select:not([multiple]) option[data-stop]:checked::before { background-color: #fff; }
+  select:not([multiple]) option[data-stop]::after {
+    content: attr(data-detail);
+    grid-area: 2 / 2;
+    font-size: 12px;
+    line-height: 1.35;
+    font-weight: 550;
+    color: #51665d;
+    letter-spacing: 0;
+  }
+  select:not([multiple]) option[data-stop]::checkmark { grid-area: 1 / 3 / span 2 / 4; }
+  @media (pointer: coarse) {
+    select:not([multiple]) option { min-height: 46px; }
+    select.time-options::picker(select) { max-block-size: min(336px, 50dvh - 50px); }
+  }
+  @media (pointer: coarse) and (max-height: 772px) {
+    select.time-options::picker(select) { max-block-size: min(244px, 50dvh - 50px); }
+  }
+  @media (max-width: 375px) {
+    select:not([multiple]) option[data-stop] {
+      grid-template-columns: 27px minmax(0, 1fr) 19px;
+      gap: 2px 7px;
+      padding: 9px 7px;
+      font-size: 13px;
+      min-height: 60px;
+    }
+    select:not([multiple]) option[data-stop]::before { height: 27px; width: 27px; background-size: 16px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    select:not([multiple])::picker(select) { animation: menu-appear .14s ease-out; }
+    @keyframes menu-appear { from { opacity: .3; } to { opacity: 1; } }
+  }
+}
+@media (forced-colors: active) {
+  select:not([multiple]) { appearance: auto; background-image: none; }
+  select:not([multiple])::picker(select) { appearance: auto; }
+}

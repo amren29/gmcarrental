@@ -50,10 +50,9 @@
 .dash-title a:hover, .dash-empty a:hover { text-decoration: underline; }
 .dash-title label { position: relative; }
 .dash-title select {
-  appearance: none; background: white; border-radius: 9px; border: 1px solid #becdc6; color: var(--dim);
+  background-color: white; border-radius: 9px; border: 1px solid #becdc6; color: var(--dim);
   padding: 0 29px 0 11px; font: inherit; font-size: 12px; font-weight: 650; height: 36px;
 }
-.dash-title label svg { position: absolute; right: 9px; top: 11px; pointer-events: none; }
 .dash-fleet .dash-title a { border-radius: 9px; background: #edf4ef; width: 34px; justify-content: center; }
 .dash-fleet .dash-title a:hover { background: #e3eed1; }
 .dash-fleet-body { display: flex; flex-direction: column; align-items: center; gap: 17px; padding-top: 13px; }
@@ -146,8 +145,7 @@
   .dash-metrics i { position: absolute; right: 12px; bottom: 12px; width: 34px; height: 34px; border-radius: 10px; }
   .dash-metrics i svg { width: 19px; height: 19px; }
   .dash-title h2 { font-size: 16px; }
-  .dash-title select { font-size: 11px; padding-left: 8px; padding-right: 23px; }
-  .dash-title label svg { right: 7px; }
+  .dash-title select { font-size: 11px; padding-left: 8px; padding-right: 28px; }
   .dash-fleet-body { gap: 7%; }
   .dash-ring { width: 42%; }
   .dash-ring strong { font-size: 26px; }

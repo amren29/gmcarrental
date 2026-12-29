@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { VehiclePhoto } from "@/components/vehicles/vehicle-photo";
+import { LocationOptions } from "@/components/booking/location-options";
 import { useSettings } from "@/components/site-settings";
 import type { FleetCar } from "@/lib/fleet-fields";
 import { estimate, movePickup, rentalDays, type Trip } from "@/lib/rental";
@@ -32,8 +33,8 @@ export function TripFields({ trip, today, change }: {
                   const samePlace = pickup && trip.pickup === trip.return;
                   change({ ...trip, [key]: e.target.value, ...(samePlace && { return: e.target.value }) });
                 }}>
-                  {!location && <option value="">Select a location</option>}
-                  {locations.map(place => <option key={place.id} value={place.id}>{place.name}</option>)}
+                  {!location && <option value="" disabled>Select a location</option>}
+                  <LocationOptions places={locations} pickup={pickup} />
                 </select>
               </label>
               {location && <p className="mt-1.5 text-xs font-medium text-[#52695f]">

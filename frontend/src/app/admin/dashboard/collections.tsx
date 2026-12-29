@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
 import type { Overview } from "@/lib/server/overview";
 import { dayLabel } from "@/lib/format-trip";
 import { formatSen } from "@/lib/payments";
@@ -45,7 +44,6 @@ export function Collections({ days }: { days: Overview["collections"] }) {
         }}>
           {[7, 14, 30].map(n => <option key={n} value={n}>Last {n} days</option>)}
         </select>
-        <ChevronDown size={14} />
       </label>
     </div>
     <p className="dash-amount">{formatSen(total)}</p>

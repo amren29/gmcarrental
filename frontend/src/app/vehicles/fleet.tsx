@@ -55,11 +55,11 @@ export function Fleet({ vehicles, trip, savedOnly, category, emptyFleet }: {
           {Object.entries(categories).filter(([id]) => pool.some(v => v.category === id)).map(([id, title]) =>
             <button key={id} aria-pressed={id === group} onClick={() => setGroup(id === group ? "" : id)}>{title}</button>)}
         </div>
-        <div className="flex gap-3 items-center">
+        <div className="fleet-tools flex flex-wrap gap-3 items-center">
           <button className="action outline-btn text-sm" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
             <SlidersHorizontal size={16} />Filters {refinements > 0 ? "(" + refinements + ")" : ""}
           </button>
-          <label className="inline-flex items-center gap-2 text-sm font-bold"><ArrowUpDown size={15} />
+          <label className="fleet-sort inline-flex items-center text-sm font-bold"><ArrowUpDown size={15} />
             <select aria-label="Sort cars" value={sort} onChange={e => setSort(e.target.value)}>
               <option value="default">Recommended</option>
               <option value="asc">Lowest price</option>

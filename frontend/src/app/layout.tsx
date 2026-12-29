@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@fontsource-variable/manrope/wght.css";
 import "./globals.css";
 import "./rental.css";
+import "./dropdowns.css";
 import { ConditionalLayout } from "@/components/layout/conditional-layout";
 
 export const metadata: Metadata = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { LocationOptions } from "@/components/booking/location-options";
 import { requiresOutside } from "@/lib/travel-area";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -138,7 +139,7 @@ export function TripEditor({ options, phone, onClose, onSaved }: Props) {
                 <select aria-label={label + " location"} className={field} value={place?.id ?? ""} required
                   onChange={event => setTrip({ ...trip, [key]: event.target.value })}>
                   <option value="" disabled>Choose a location</option>
-                  {places.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  <LocationOptions places={places} pickup={key === "pickup"} />
                 </select>
               </label>
               <div className="grid min-w-0 gap-3 min-[440px]:grid-cols-[1.2fr_1fr]">
