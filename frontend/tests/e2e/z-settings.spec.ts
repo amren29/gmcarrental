@@ -38,13 +38,16 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     await expect(edit).toBeVisible();
 
     await customer.goto("/contact");
+    await expect(customer.getByRole("heading", { name: "Contact us" })).toBeVisible();
     const spot = customer.getByRole("link", { name: new RegExp(name) });
-    await expect(spot).toContainText(/Pickup RM\s*12 · Return RM\s*7/);
     const links = customer.locator("#support");
     await expect(links.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", "https://wa.me/60123456789");
     await expect(links.getByRole("link", { name: /Call/ })).toHaveAttribute("href", "tel:+6089123456");
     await expect(links.getByRole("link", { name: /Email/ })).toHaveAttribute("href", "mailto:desk@example.test");
 
+    await customer.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Locations", exact: true }).click();
+    await expect(customer).toHaveURL("/locations");
+    await expect(spot).toContainText(/Pickup RM\s*12 · Return RM\s*7/);
     await admin.goto("/admin/vehicles/v1");
     await admin.getByRole("checkbox", { name }).check();
     await admin.getByRole("button", { name: "Save car" }).click();
@@ -84,7 +87,7 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     await admin.getByLabel("Availability").selectOption("no");
     await admin.getByRole("button", { name: "Save location" }).click();
     await expect(admin.getByText("Location updated.")).toBeVisible();
-    await customer.goto("/contact");
+    await customer.goto("/locations");
     await expect(customer.getByRole("heading", { name: "Pickup locations" })).toBeVisible();
     await expect(spot).toHaveCount(0);
     await admin.goto("/admin/dashboard");

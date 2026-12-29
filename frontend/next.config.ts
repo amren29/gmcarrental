@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      { source: "/contact-us", destination: "/contact", permanent: false },
       ...["customers", "pricing", "reviews", "settings"]
         .map(page => ({ source: "/admin/" + page, destination: "/admin/bookings", permanent: false })),
       ...["login", "register", "forgot-password", "dashboard", "confirmation", "checkout/:path*"]

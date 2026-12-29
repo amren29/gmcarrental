@@ -8,8 +8,8 @@ import { Logo } from "./logo";
 import { useSaved } from "@/components/vehicles/saved";
 
 const pages = [
-  ["Home", "/"], ["Rental cars", "/vehicles"], ["Locations", "/contact"],
-  ["How it works", "/about"], ["FAQs", "/faq"], ["Contact", "/contact#support"],
+  ["Home", "/"], ["Rental cars", "/vehicles"], ["Locations", "/locations"],
+  ["How it works", "/about"], ["FAQs", "/faq"], ["Contact", "/contact"],
 ];
 
 function SavedLink() {

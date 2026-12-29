@@ -29,6 +29,7 @@ test("a cleared fleet and ledger give a complete, empty 30-day Sabah overview", 
   await db.execute("DELETE FROM fleet_cars");
   const result = await getOverview(now, db);
   assert.equal(result.today, "2030-01-02");
+  assert.equal(result.openEnquiries, 0);
   assert.deepEqual(result.fleet, { total: 0, available: 0, rented: 0, unavailable: 0 });
   assert.deepEqual([result.pending, result.changes, result.confirmed, result.active], [0, 0, 0, 0]);
   assert.deepEqual(result.recent, []);

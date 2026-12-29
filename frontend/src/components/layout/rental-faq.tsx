@@ -6,7 +6,7 @@ const questions = [
     question: "Where can I pick up my car?",
     answer: (
       <>
-        See the <Link href="/contact" className="font-bold underline underline-offset-4">pickup points in Sandakan</Link>{" "}
+        See the <Link href="/locations" className="font-bold underline underline-offset-4">pickup points in Sandakan</Link>{" "}
         for addresses, opening hours and fees. For a hotel or another meeting point, use “Choose on map” in the search or on the request form. The first 5 km from the airport are free
         for custom pins. We’ll confirm access with you.
       </>

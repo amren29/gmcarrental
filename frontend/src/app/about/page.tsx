@@ -56,7 +56,7 @@ export default function AboutPage() {
         </p>
         <p>
           We cannot accept cancellations or issue refunds for confirmed bookings within 24 hours of pickup.
-          Contact us earlier to discuss your options.
+          <Link href="/contact" className="font-bold underline underline-offset-4">Contact us</Link> earlier to discuss your options.
         </p>
         <Link href="/terms" className="inline-block font-bold underline underline-offset-4">Read the full rental terms</Link>
       </section>
@@ -64,7 +64,7 @@ export default function AboutPage() {
         <Link href="/vehicles" className="inline-flex items-center gap-3 rounded-full bg-[#d3fa62] px-6 py-3.5 hover:bg-[#c5ef50]">
           Browse cars <ArrowRight aria-hidden="true" size={17} />
         </Link>
-        <Link href="/contact" className="underline underline-offset-4">View pickup locations</Link>
+        <Link href="/locations" className="underline underline-offset-4">View pickup locations</Link>
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ export default function FaqPage() {
         <Link href="/about" className="inline-flex items-center gap-3 rounded-full bg-[#d3fa62] px-6 py-3.5 text-sm font-bold hover:bg-[#c5ef50]">
           How it works <ArrowRight aria-hidden="true" size={17} />
         </Link>
-        <Link href="/contact#support" className="text-sm font-bold underline underline-offset-4">Contact customer service</Link>
+        <Link href="/contact" className="text-sm font-bold underline underline-offset-4">Contact customer service</Link>
       </div>
     </div>
   );

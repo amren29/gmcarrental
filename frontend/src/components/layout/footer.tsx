@@ -9,9 +9,9 @@ export function Footer() {
           <Logo />
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold">
             <Link href="/vehicles">Rental cars</Link>
-            <Link href="/contact">Pickup locations</Link>
+            <Link href="/locations">Pickup locations</Link>
             <Link href="/about">How it works</Link>
-            <Link href="/contact#support">Customer service</Link>
+            <Link href="/contact">Customer service</Link>
             <Link href="/faq">FAQs</Link>
             <Link href="/request-status">Track a request</Link>
           </nav>

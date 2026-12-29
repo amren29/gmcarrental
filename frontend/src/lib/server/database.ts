@@ -46,6 +46,13 @@ export async function initialize(db: Client, initialHash = "") {
     `CREATE TRIGGER IF NOT EXISTS skip_legacy_fleet_seed BEFORE INSERT ON fleet_cars
       WHEN NEW.id GLOB 'v[1-8]' AND NEW.revision = 0 AND NEW.last_edit IS NULL
       BEGIN SELECT RAISE(IGNORE); END`,
+    `CREATE TABLE IF NOT EXISTS enquiries (
+      reference TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL, contact TEXT NOT NULL, message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved')),
+      created_at TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS enquiries_by_status ON enquiries(status, created_at DESC, reference DESC)",
     `CREATE TABLE IF NOT EXISTS rental_requests (
       reference TEXT PRIMARY KEY,
       request_id TEXT UNIQUE NOT NULL,

@@ -2,7 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Client, Transaction } from "@libsql/client";
 
 export const SESSION_LIFETIME = 8 * 60 * 60;
-const maxAttempts = { signins: 60, login: 8, password: 8, request: 20, lookup: 30, edit: 15 } as const;
+const maxAttempts = { signins: 60, login: 8, password: 8, request: 20, enquiry: 10, lookup: 30, edit: 15 } as const;
 
 export function digest(input: string) {
   return createHash("sha256").update(input).digest();

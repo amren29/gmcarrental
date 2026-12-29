@@ -7,6 +7,7 @@ import { staffSelect, type Status } from "./requests";
 export type Overview = {
   today: string;
   hasContacts: boolean;
+  openEnquiries: number;
   pending: number;
   changes: number;
   confirmed: number;
@@ -28,6 +29,7 @@ export async function getOverview(now = new Date(), client?: Client): Promise<Ov
     malaysiaToday(new Date(now.getTime() - (29 - index) * 86_400_000)));
   const [requests, inventory, receipts, recent] = await db.batch([
     `SELECT
+       (SELECT COUNT(*) FROM enquiries WHERE status = 'open') AS open_enquiries,
        EXISTS (SELECT 1 FROM site_settings WHERE id = 1 AND
          (json_extract(details, '$.phone') != '' OR json_extract(details, '$.whatsapp') != ''
           OR json_extract(details, '$.email') != '')) AS has_contacts,
@@ -68,6 +70,7 @@ export async function getOverview(now = new Date(), client?: Client): Promise<Ov
   const rented = Number(fleet.rented);
   const amounts = new Map(receipts.rows.map(row => [String(row.paid_on), Number(row.amount)]));
   return {
+    openEnquiries: Number(counts.open_enquiries),
     today, hasContacts: Boolean(counts.has_contacts), pending: Number(counts.pending), changes: Number(counts.changes),
     confirmed: Number(counts.confirmed), active: Number(counts.active),
     fleet: { total, available, rented, unavailable: total - available - rented },

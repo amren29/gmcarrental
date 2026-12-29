@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   ArrowUpRight, ChartNoAxesCombined, CalendarDays, CalendarClock, CarFront, CreditCard, Globe, Inbox, LayoutDashboard,
-  LogOut, MapPin, Menu, PanelLeftClose, PanelLeftOpen, Search, UsersRound, UserRound, X,
+  LogOut, Mail, MapPin, Menu, PanelLeftClose, PanelLeftOpen, Search, UsersRound, UserRound, X,
 } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
 import { logout } from "@/lib/server/actions";
@@ -13,6 +13,7 @@ const sections = [
   { label: "Operations", items: [
     { id: "dashboard", title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
     { id: "bookings", title: "Rental requests", href: "/admin/bookings", icon: Inbox },
+    { id: "enquiries", title: "Enquiries", href: "/admin/enquiries", icon: Mail },
     { id: "calendar", title: "Calendar", href: "/admin/calendar", icon: CalendarDays },
     { id: "schedule", title: "Schedule", href: "/admin/dashboard/schedule", icon: CalendarClock },
     { id: "payments", title: "Payments", href: "/admin/payments", icon: CreditCard },

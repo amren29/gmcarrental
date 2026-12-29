@@ -32,7 +32,7 @@ export default function TermsPage() {
               is free. Beyond that straight-line radius, the flat fee applies once for each stop,
               even when pickup and drop-off use the same pin. Staff will confirm access to your meeting point.
               See the{" "}
-              <Link href="/contact" className="font-bold underline underline-offset-4">location fees and hours</Link>.
+              <Link href="/locations" className="font-bold underline underline-offset-4">location fees and hours</Link>.
               All times are in Malaysia time (UTC+8).
             </li>
             <li>
@@ -58,7 +58,7 @@ export default function TermsPage() {
             with your reference and the phone number you provided. Before pickup, you can also request
             changes to a confirmed booking there. Your current booking and charges stay in place until staff
             approve the new trip. For a confirmed cancellation, contact{" "}
-            <Link href="/contact#support" className="font-bold underline underline-offset-4">customer service</Link>{" "}
+            <Link href="/contact" className="font-bold underline underline-offset-4">customer service</Link>{" "}
             more than 24 hours before pickup to discuss any refund.
           </p>
           <p className="mt-3 font-semibold text-[#102e26]">

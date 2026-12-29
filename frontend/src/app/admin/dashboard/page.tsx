@@ -121,9 +121,17 @@ export default async function Dashboard() {
           <Link href="/admin/calendar/new"><Plus size={18} strokeWidth={2.3} /> Add booking</Link>
         </div>
       </div>
+      {!!data?.openEnquiries && (
+        <Link href="/admin/enquiries" prefetch={false}
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#cee1ac] bg-[#f3fade] px-5 py-4 text-sm font-extrabold hover:bg-[#eaf7c0]">
+          <Inbox size={19} aria-hidden="true" />
+          {data.openEnquiries} open {data.openEnquiries === 1 ? "enquiry" : "enquiries"}
+          <span className="ml-auto inline-flex items-center gap-1">View inbox <ArrowRight size={16} aria-hidden="true" /></span>
+        </Link>
+      )}
       {data && user.role === "admin" && !data.hasContacts && (
         <aside className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-2xl border border-[#dce5df] bg-white px-5 py-3 text-sm">
-          <p>Customers have no direct contact option on the website yet.</p>
+          <p>Customers can use the contact form. Add phone, WhatsApp or email for direct replies.</p>
           <Link className="inline-flex min-h-10 items-center gap-1 font-bold text-[#155239] underline underline-offset-4"
             href="/admin/locations#customer-service">
             Set up customer contacts <ArrowRight size={15} aria-hidden="true" />
