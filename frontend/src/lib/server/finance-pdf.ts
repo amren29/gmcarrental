@@ -26,7 +26,7 @@ export async function financePdf(report: FinanceReport): Promise<Uint8Array> {
     names.add(entry.customer);
     names.add(entry.vehicle);
   }
-  const { text, wrap } = await typography(pdf, Array.from(names));
+  const { text, wrap, characterNote } = await typography(pdf, Array.from(names));
   const period = from === to ? dayLabel(from) : dayLabel(from) + " to " + dayLabel(to);
   function newPage() {
     const p = pdf.addPage([width, height]);
@@ -150,6 +150,7 @@ export async function financePdf(report: FinanceReport): Promise<Uint8Array> {
 
   const pages = pdf.getPages();
   pages.forEach((p, index) => {
+    characterNote(p, left, 832);
     block(p, left, 798, span, 0.7, line);
     text(p, "GM Car Rental   /   Internal use only   /   Generated " + dayLabel(today) + " in Sabah", left, 816, 8.5, false, muted);
     text(p, (index + 1) + " / " + pages.length, right, 816, 9, true, muted, true);

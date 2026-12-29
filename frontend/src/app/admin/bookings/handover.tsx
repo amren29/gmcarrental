@@ -1,4 +1,5 @@
 import { saveHandover } from "@/lib/server/actions";
+import { formatSen, type PaymentSummary } from "@/lib/payments";
 import type { StaffRequest } from "@/lib/server/requests";
 
 export const localTime = new Intl.DateTimeFormat("en-GB", {
@@ -7,6 +8,7 @@ export const localTime = new Intl.DateTimeFormat("en-GB", {
 
 type BookingContext = {
   reference: string;
+  staffVersion: string;
   referenceFilter: string;
   page: number;
   filter: string;
@@ -16,6 +18,7 @@ export function BookingFields({ context }: { context: BookingContext }) {
   return (
     <>
       <input type="hidden" name="reference" value={context.reference} />
+      <input type="hidden" name="staffVersion" value={context.staffVersion} />
       <input type="hidden" name="referenceFilter" value={context.referenceFilter} />
       <input type="hidden" name="filter" value={context.filter} />
       <input type="hidden" name="page" value={context.page} />
@@ -51,9 +54,10 @@ export function HandoverHistory({ item }: { item: StaffRequest }) {
 const field = "mt-1 block min-h-11 w-full rounded-xl border border-[#becdc6] bg-white px-3 py-2 text-base font-medium";
 
 export function HandoverForm({ item, context, early }: {
-  item: StaffRequest; context: BookingContext; early: boolean;
+  item: StaffRequest & { payment: PaymentSummary | null }; context: BookingContext; early: boolean;
 }) {
   const pickup = item.status === "confirmed";
+  const payment = item.payment;
   return (
     <details className="group mt-4 rounded-xl bg-[#f4f7f5]">
       <summary className="cursor-pointer rounded-xl bg-[#d3fa62] px-4 py-3 font-bold hover:bg-[#c4ed48] group-open:rounded-b-none">
@@ -62,6 +66,20 @@ export function HandoverForm({ item, context, early }: {
       <form action={saveHandover} className="space-y-4 p-4" aria-label={`Handover for ${item.reference}`}>
         <BookingFields context={context} />
         <input type="hidden" name="action" value={pickup ? "pickup" : "return"} />
+        <p className="font-extrabold">{item.vehicleName} · Fleet ID {item.vehicleId.toUpperCase()}</p>
+        {pickup && item.proposedTrip && (
+          <p className="rounded-xl bg-amber-100 p-3 text-amber-950">
+            The customer requested changes. Review them before pickup. Checking out now keeps the current booking and closes the change request.
+          </p>
+        )}
+        {pickup && payment && (payment.balance > 0 || payment.depositDue > 0) && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">
+            <p className="font-bold">Check payment before handing over the keys</p>
+            {payment.balance > 0 && <p>Rental balance due · {formatSen(payment.balance)}</p>}
+            {payment.depositDue > 0 && <p>Security deposit due · {formatSen(payment.depositDue)}</p>}
+            <p className="mt-1 text-xs">Record any money received under Manage payments. Check-out does not record payment.</p>
+          </div>
+        )}
         {pickup && early && (
           <div className="rounded-xl bg-amber-100 p-3 text-amber-950">
             <p>This handover is before the scheduled pick-up time. Recording it marks the car as out now.</p>

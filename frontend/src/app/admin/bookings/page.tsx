@@ -40,7 +40,7 @@ const notices = new Map([
   ["return", "Return recorded. The car is checked in."],
   ["conflict", "This car is unavailable. Check other bookings, active rentals and fleet blocks."],
   ["invalid", "Check the odometer, fuel level and notes. Early pick-up requires confirmation."],
-  ["stale", "The request changed or the pick-up time has passed. Review the latest details."],
+  ["stale", "Nothing saved. The booking or its payments changed, or the pick-up time has passed. Review the current details before trying again."],
   ["offline", "We couldn’t verify the change. Refresh the inbox to check the current status."],
 ]);
 
@@ -94,7 +94,7 @@ function ChangeUpdate({ item, now, banner = false }: { item: StaffRequest; now: 
         <p className="font-extrabold">{approved ? "Changes approved" : "Changes declined. The original booking remains confirmed."}</p>
         {banner && <p className="mt-1">
           <Link href={inboxUrl("all", 1, reference)} className="font-mono font-bold underline underline-offset-2">{reference}</Link>
-          {" · "}{item.name} · {item.vehicleName} · {formatCurrency(item.quote.total)}
+          {" · "}{item.name} · {item.vehicleName} ({item.vehicleId.toUpperCase()}) · {formatCurrency(item.quote.total)}
         </p>}
         <p className="mt-1 text-xs leading-relaxed">
           {!share ? "Check the booking status before contacting the customer." : !number
@@ -117,10 +117,10 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
   canDelete: boolean;
   expanded: boolean;
   showingUpdate: boolean;
-  item: StaffRequest & { payment: PaymentSummary | null }; filter: Filter; page: number; reference: string; now: Date;
+  item: StaffRequest & { payment: PaymentSummary | null; staffVersion: string }; filter: Filter; page: number; reference: string; now: Date;
 }) {
   const { trip, quote, status } = item;
-  const context = { reference: item.reference, referenceFilter: reference, filter, page };
+  const context = { reference: item.reference, staffVersion: item.staffVersion, referenceFilter: reference, filter, page };
   const beforePickup = now < new Date(`${trip.pickupDate}T${trip.pickupTime}:00+08:00`);
   const pastReturn = now >= new Date(`${trip.returnDate}T${trip.returnTime}:00+08:00`);
   const proposal = status === "confirmed" ? item.proposedTrip : undefined;
@@ -137,7 +137,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           </span>
           <span className="rq-car">
             <strong title={item.vehicleName}>{item.vehicleName}</strong>
-            <small>{quote.days} {quote.days === 1 ? "day" : "days"}</small>
+            <small className="wrap-anywhere">{item.vehicleId.toUpperCase()} · {quote.days} {quote.days === 1 ? "day" : "days"}</small>
           </span>
           <span className="rq-start">
             <span className="rq-label">Pick-up</span>
@@ -184,7 +184,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
               )}
             </div>
             <div>
-              <h3 className="text-base font-bold">{item.vehicleName} · {quote.days} {quote.days === 1 ? "day" : "days"}</h3>
+              <h3 className="text-base font-bold">{item.vehicleName} · {quote.days} {quote.days === 1 ? "day" : "days"} · {item.vehicleId.toUpperCase()}</h3>
               <dl className="mt-2 grid gap-3 sm:grid-cols-2">
                 <TripStop label="Pick-up" date={trip.pickupDate} time={trip.pickupTime} location={item.pickupLocation} />
                 <TripStop label="Return" date={trip.returnDate} time={trip.returnTime} location={item.returnLocation} />
@@ -212,7 +212,7 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
               )}
               <div className="mt-4 grid gap-4 md:grid-cols-[1.5fr_1fr] md:gap-8">
                 <div>
-                  <p className="text-base font-bold">{proposal.vehicleName} · {proposal.quote.days} {proposal.quote.days === 1 ? "day" : "days"}</p>
+                  <p className="text-base font-bold">{proposal.vehicleName} · {proposal.quote.days} {proposal.quote.days === 1 ? "day" : "days"} · {proposal.vehicleId.toUpperCase()}</p>
                   <dl className="mt-2 grid gap-3 sm:grid-cols-2">
                     <TripStop label="New pick-up" date={proposal.trip.pickupDate} time={proposal.trip.pickupTime} location={proposal.pickupLocation} />
                     <TripStop label="New return" date={proposal.trip.returnDate} time={proposal.trip.returnTime} location={proposal.returnLocation} />
@@ -252,14 +252,13 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
           </div>
           <HandoverHistory item={item} />
           {((status === "confirmed" && !pastReturn) || status === "active") && (
-            <HandoverForm key={status} context={context} item={item} early={beforePickup} />
+            <HandoverForm key={item.staffVersion} context={context} item={item} early={beforePickup} />
           )}
           {(status === "pending" || status === "confirmed") && (
             <form action={updateStatus} aria-label={`Update ${item.reference}`} className="mt-5 flex flex-wrap justify-end gap-3">
               <BookingFields context={context} />
               {status === "pending" ? (
                 <>
-                  <input type="hidden" name="customerEditId" value={item.customerEditId ?? ""} />
                   <button name="status" value="declined" className="min-h-11 flex-1 cursor-pointer rounded-xl border border-[#becdc6] px-5 font-semibold hover:bg-rose-50 sm:flex-none">Decline</button>
                   {beforePickup ? (
                     <button name="status" value="confirmed" className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-5 font-bold hover:bg-[#c4ed48] sm:flex-none">
@@ -271,8 +270,10 @@ function RequestRow({ item, filter, page, reference, now, showingUpdate, expande
                 <details className="text-right">
                   <summary className="cursor-pointer py-2 font-medium">Manage booking</summary>
                   {new Date(trip.pickupDate + "T" + trip.pickupTime + ":00+08:00").getTime() - now.getTime() <= 86_400_000 &&
-                    <p className="mb-2 max-w-sm font-semibold text-amber-900">The 24-hour cutoff has passed. Customer cancellations are no longer accepted or refundable. Use this only for an internal correction.</p>}
-                  <p className="mb-3 text-[#52695f]">Cancelling releases the car for these dates.</p>
+                    <p className="mb-2 max-w-sm font-semibold text-amber-900">The 24-hour cutoff has passed. Customer cancellations are non-refundable. Only cancel here to correct a booking error.</p>}
+                  <p className="mb-3 max-w-sm text-[#52695f]">
+                    Cancelling releases the car for these dates. Payments will show any rent paid and security held as due back to the customer. No money is transferred automatically.
+                  </p>
                   <button name="status" value="cancelled" className="min-h-11 cursor-pointer rounded-xl bg-red-800 px-5 font-bold text-white hover:bg-red-900">Cancel booking</button>
                 </details>
               )}
@@ -303,6 +304,10 @@ export default async function AdminBookingsPage({
   const notice = typeof params.notice === "string" ? notices.get(params.notice) : undefined;
   const result = invalid ? null : await listRequests(filter, page, undefined, reference, reference ? "" : term).catch(() => null);
   const selected = reference || referenceSchema.safeParse(params.open).data;
+  const success = params.notice === "updated" || params.notice === "pickup" || params.notice === "return";
+  // A status transition may remove the row from the staff member’s current queue.
+  const moved = (success || params.notice === "stale") && result && selected && !result.items.some(item => item.reference === selected)
+    ? (await listRequests("all", 1, undefined, selected).catch(() => null))?.items[0] : undefined;
   const reviewed = referenceSchema.safeParse(params.reviewed);
   const change = z.uuid().safeParse(params.change);
   const showDecision = reviewed.success && change.success;
@@ -362,9 +367,19 @@ export default async function AdminBookingsPage({
           </p>
         ))}
         {notice && (
-          <p role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${["updated", "pickup", "return"].includes(String(params.notice)) ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
-            {notice}
-          </p>
+          <div role="status" className={`mb-4 rounded-xl p-4 text-sm font-medium ${success ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
+            <p>{notice}</p>
+            {moved && <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Link href={inboxUrl("all", 1, moved.reference)} className="min-w-0 flex-1 basis-64 font-bold underline underline-offset-2 wrap-anywhere">
+                Open {moved.reference} · {moved.vehicleName} ({moved.vehicleId.toUpperCase()}) · {moved.status}
+              </Link>
+              {moved.payment && <Link href={"/admin/payments?reference=" + moved.reference}
+                className="inline-flex min-h-11 items-center font-bold underline underline-offset-2">Manage payments</Link>}
+              {(moved.status === "confirmed" || moved.status === "active") &&
+                now < new Date(moved.trip.returnDate + "T" + moved.trip.returnTime + ":00+08:00") &&
+                <SendWhatsApp reference={moved.reference} />}
+            </div>}
+          </div>
         )}
         {invalid ? (
           <p role="alert" className="rounded-xl bg-amber-100 p-4 text-amber-950">Enter the full reference, including GM- and the 12 characters that follow.</p>

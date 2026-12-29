@@ -16,7 +16,11 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     await admin.goto("/admin/locations");
     await expect(admin).toHaveURL(/\/admin\/login/);
     await signIn(admin);
-    await admin.getByRole("link", { name: "Locations", exact: true }).click();
+    await admin.goto("/admin/dashboard");
+    const setup = admin.getByRole("link", { name: "Set up customer contacts" });
+    await expect(setup).toBeVisible();
+    await setup.click();
+    await expect(admin).toHaveURL(/\/admin\/locations#customer-service$/);
     await admin.getByLabel("Phone number").fill("089 123 456");
     await admin.getByLabel("WhatsApp number").fill("012 345 6789");
     await admin.getByLabel("Email address").fill("desk@example.test");
@@ -25,6 +29,8 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     await admin.getByRole("button", { name: "Add location" }).click();
     await admin.getByLabel("Location name").fill(name);
     await admin.getByLabel("Address or meeting point").fill("Front desk");
+    await admin.getByLabel("Opens").selectOption("12:00");
+    await admin.getByLabel("Closes").selectOption("18:00");
     await admin.getByLabel("Pickup fee (RM)").fill("12");
     await admin.getByLabel("Return fee (RM)").fill("7");
     await admin.getByRole("button", { name: "Save location" }).click();
@@ -47,6 +53,8 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     expect(route).toMatch(/^\/vehicles\?pickup=l[a-f0-9]+$/);
     const { pickupDate } = defaultTrip(new Date(Date.now() + 175 * 86_400_000));
     await customer.goto(route + "&pickupDate=" + pickupDate);
+    await expect(customer.getByLabel("Pick-up time")).toHaveValue("12:00");
+    await expect(customer.getByLabel("Drop-off time")).toHaveValue("12:00");
     await customer.getByRole("link", { name: "Toyota Vios", exact: true }).click();
     const totals = customer.locator(".totals");
     await expect(totals).toContainText("Pickup fee");
@@ -61,6 +69,9 @@ test("admin settings reach the public contact links, fleet selection and fee bre
     await customer.goto("/contact");
     await expect(customer.getByRole("heading", { name: "Pickup locations" })).toBeVisible();
     await expect(spot).toHaveCount(0);
+    await admin.goto("/admin/dashboard");
+    await expect(admin.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+    await expect(setup).toHaveCount(0);
   } finally {
     await guest.close();
   }

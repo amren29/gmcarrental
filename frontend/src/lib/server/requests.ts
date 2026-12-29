@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { z } from "zod";
+import { normalizedPhone, validBookingPhone } from "../booking-phone";
 import { ADD_ONS } from "../catalogue";
 import type { ProposedTrip } from "../customer-trip";
 import { activeSettings, getSettings } from "./locations";
@@ -9,7 +10,7 @@ import { estimate, rentalDays, supportsTrip, validateTrip, type Trip } from "../
 import { busyPeriods, malaysiaNow, tripRange } from "./availability";
 import { database } from "./database";
 import { digest } from "./security";
-import { paymentColumns } from "./payment-sql";
+import { hasPaymentSlip, paymentColumns, paymentRevision } from "./payment-sql";
 import { summarizePayments } from "../payments";
 
 export class RequestError extends Error {
@@ -55,7 +56,7 @@ export type StaffRequest = {
 export const effectiveStatus = `CASE WHEN h.in_at IS NOT NULL THEN 'returned'
   WHEN h.out_at IS NOT NULL THEN 'active' ELSE r.status END`;
 const requestJoin = "rental_requests r LEFT JOIN rental_handovers h ON h.reference = r.reference";
-export const staffSelect = `SELECT r.reference, r.details, r.created_at, r.vehicle_id,
+export const staffSelect = `SELECT r.reference, r.details, r.created_at, r.vehicle_id, r.updated_at,
   ${effectiveStatus} AS status, h.out_at, h.out_km, h.out_fuel, h.out_notes,
   h.in_at, h.in_km, h.in_fuel, h.in_notes FROM ${requestJoin}`;
 
@@ -74,8 +75,7 @@ export function toStaffRequest(row: Row): StaffRequest {
   };
 }
 
-const phoneSchema = z.string().trim().max(32).regex(/^\+?[\d ()-]+$/)
-  .refine(value => /^\d{7,15}$/.test(value.replace(/\D/g, "")));
+const phoneSchema = z.string().trim().refine(validBookingPhone);
 export const referenceSchema = z.string().trim().toUpperCase().regex(/^GM-[A-F0-9]{12}$/);
 const journeyText = z.string().trim().min(2).max(120).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u);
 const commonSchema = z.strictObject({
@@ -223,11 +223,6 @@ async function saveRequest(db: Client, data: z.infer<typeof requestSchema> | z.i
   return { reference: String(saved.reference), status: saved.status as Status };
 }
 
-function normalizedPhone(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return digits.startsWith("0") ? "6" + digits : digits;
-}
-
 const trackingSchema = z.strictObject({ reference: referenceSchema });
 export const statusSchema = z.strictObject({ reference: referenceSchema, phone: phoneSchema });
 
@@ -299,17 +294,36 @@ export async function withdrawRequest(db: Client, body: unknown) {
   return { ...summary, status: "cancelled" as const };
 }
 
-export async function changeStatus(db: Client, reference: string, status: string, expectedEditId?: string) {
+// Exactly the same version is rendered in the inbox and checked within each write.
+// Edit and proposal IDs distinguish changes in the same millisecond. Payment changes
+// matter too, since staff review outstanding rent and security at the handover.
+const staffVersion = `json_array(r.reference, r.vehicle_id, r.status, r.updated_at,
+  json_extract(r.details, '$.editId'), json_extract(r.details, '$.customerEditId'),
+  json_extract(r.details, '$.proposedTrip.id'), json_extract(r.details, '$.changeDecisionId'),
+  ${paymentRevision})`;
+
+// Staff forms always supply a version. Internal callers can still operate on the
+// current state without a form. Never return sensitive booking details as the version.
+function reviewedBooking(reference: string, expectedVersion?: string) {
+  if (expectedVersion === undefined) return { sql: "1", args: [] };
+  return {
+    sql: `(SELECT ${staffVersion} FROM (${staffSelect}) r WHERE r.reference = ?) = ?`,
+    args: [reference, expectedVersion],
+  };
+}
+
+export async function changeStatus(db: Client, reference: string, status: string, expectedVersion?: string) {
   if (!referenceSchema.safeParse(reference).success ||
       !["confirmed", "declined", "cancelled"].includes(status)) return "stale";
 
+  const reviewed = reviewedBooking(reference, expectedVersion);
   const previous = status === "cancelled" ? "confirmed" : "pending";
   // Check and update in one write. Competing staff decisions cannot both win.
   const [update, current] = await db.batch([
     {
       sql: `UPDATE rental_requests AS target SET status = ?, updated_at = ?
             WHERE reference = ? AND status = ?
-              AND (? IS NULL OR COALESCE(json_extract(details, '$.customerEditId'), '') = ?)
+              AND ${reviewed.sql}
               AND NOT EXISTS (SELECT 1 FROM rental_handovers WHERE reference = target.reference)
               AND (? != 'confirmed' OR (
                 starts > ${malaysiaNow} AND
@@ -318,17 +332,16 @@ export async function changeStatus(db: Client, reference: string, status: string
                   AND other.starts < target.ends AND (other.ends IS NULL OR other.ends > target.starts)
                 )
               ))`,
-      args: [status, new Date().toISOString(), reference, previous, expectedEditId ?? null, expectedEditId ?? null, status],
+      args: [status, new Date().toISOString(), reference, previous, ...reviewed.args, status],
     },
     {
-      sql: `SELECT status, COALESCE(json_extract(details, '$.customerEditId'), '') AS edit_id, starts > ${malaysiaNow} AS upcoming
-            FROM rental_requests WHERE reference = ?`,
-      args: [reference],
+      sql: `SELECT status, starts > ${malaysiaNow} AS upcoming
+            FROM rental_requests WHERE reference = ? AND ${reviewed.sql}`,
+      args: [reference, ...reviewed.args],
     },
   ], "write");
   if (update.rowsAffected === 1) return "updated";
   const row = current.rows[0];
-  if (expectedEditId !== undefined && expectedEditId !== row?.edit_id) return "stale";
   return row?.status === "pending" && row.upcoming && status === "confirmed" ? "conflict" : "stale";
 }
 
@@ -344,10 +357,12 @@ export async function recordHandover(
   reference: string,
   action: string,
   body: unknown,
+  expectedVersion?: string,
 ): Promise<"updated" | "invalid" | "stale" | "conflict"> {
   const ref = referenceSchema.safeParse(reference);
   const input = handoverSchema.safeParse(body);
   if (!ref.success || !input.success || !["pickup", "return"].includes(action)) return "invalid";
+  const reviewed = reviewedBooking(ref.data, expectedVersion);
   const { odometer, fuel, notes, early } = input.data;
   const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
@@ -357,26 +372,26 @@ export async function recordHandover(
     sql: `INSERT INTO rental_handovers (reference, out_at, out_km, out_fuel, out_notes)
           SELECT r.reference, ${now}, ?, ?, ? FROM rental_requests r
           WHERE r.reference = ? AND r.status = 'confirmed' AND r.ends > ${malaysiaNow}
-            AND (r.starts <= ${malaysiaNow} OR ? = 1)
+            AND (r.starts <= ${malaysiaNow} OR ? = 1) AND ${reviewed.sql}
             AND NOT EXISTS (
               SELECT 1 FROM (${busyPeriods}) AS busy
               WHERE busy.vehicle_id = r.vehicle_id AND busy.reference IS NOT r.reference
                 AND (busy.active = 1 OR (busy.starts < r.ends AND busy.ends > ${malaysiaNow}))
             )
           ON CONFLICT(reference) DO NOTHING`,
-    args: [odometer, fuel, notes, ref.data, early ? 1 : 0],
+    args: [odometer, fuel, notes, ref.data, early ? 1 : 0, ...reviewed.args],
   } : {
     sql: `UPDATE rental_handovers SET in_at = ${now}, in_km = ?, in_fuel = ?, in_notes = ?
-          WHERE reference = ? AND in_at IS NULL AND out_km <= ?`,
-    args: [odometer, fuel, notes, ref.data, odometer],
+          WHERE reference = ? AND in_at IS NULL AND out_km <= ? AND ${reviewed.sql}`,
+    args: [odometer, fuel, notes, ref.data, odometer, ...reviewed.args],
   };
 
   const [result, current] = await db.batch([
     write,
     {
       sql: `SELECT ${effectiveStatus} AS status, r.starts > ${malaysiaNow} AS early,
-              r.ends <= ${malaysiaNow} AS expired FROM ${requestJoin} WHERE r.reference = ?`,
-      args: [ref.data],
+              r.ends <= ${malaysiaNow} AS expired FROM ${requestJoin} WHERE r.reference = ? AND ${reviewed.sql}`,
+      args: [ref.data, ...reviewed.args],
     },
   ], "write");
   if (result.rowsAffected) return "updated";
@@ -399,7 +414,8 @@ export async function listRequests(
   const query = reference.trim().toUpperCase();
   if (query && !referenceSchema.safeParse(query).success) return { items: [], hasMore: false };
   const { rows } = await db.execute({
-    sql: `SELECT r.*, ${paymentColumns} FROM (${staffSelect}) r
+    sql: `SELECT r.*, ${staffVersion} AS staff_version, ${paymentColumns},
+            ${hasPaymentSlip} AS has_slip FROM (${staffSelect}) r
           WHERE (? = 'all' OR status = ? OR
             (? = 'changes' AND status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object'))
             AND (? = '' OR reference = ?)
@@ -412,9 +428,10 @@ export async function listRequests(
   });
   const items = rows.slice(0, size).map(row => {
     const item = toStaffRequest(row);
-    const track = item.status === "confirmed" || item.status === "active" || item.status === "returned" || Number(row.entry_count) > 0;
+    const track = item.status === "confirmed" || item.status === "active" || item.status === "returned" ||
+      Number(row.entry_count) > 0 || Number(row.has_slip) === 1;
     const payment = track ? summarizePayments(item.status, item.quote, Number(row.paid), Number(row.held)) : null;
-    return { ...item, payment };
+    return { ...item, payment, staffVersion: String(row.staff_version) };
   });
   return { items, hasMore: rows.length > size };
 }

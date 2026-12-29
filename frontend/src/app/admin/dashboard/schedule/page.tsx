@@ -37,7 +37,7 @@ function EventList({ title, events, empty, canDelete }: {
                   </time>
                 </div>
                 <div className="[overflow-wrap:anywhere]">
-                  <p className="font-bold">{event.vehicle}</p>
+                  <p className="font-bold">{event.vehicle} · {event.vehicleId.toUpperCase()}</p>
                   <p className="mt-1 text-[#52695f]">{event.name}</p>
                 </div>
                 <p>{event.location}</p>

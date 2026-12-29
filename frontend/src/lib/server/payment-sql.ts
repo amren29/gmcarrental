@@ -7,6 +7,10 @@ export const paymentColumns = `
     FROM booking_payments WHERE reference = r.reference AND kind IN ('security','release')), 0) AS held,
   (SELECT COUNT(*) FROM booking_payments WHERE reference = r.reference) AS entry_count`;
 
+// A transfer slip is supporting evidence only. Retain its staff link even
+// when a cancellation has no ledger entries, without counting it as money.
+export const hasPaymentSlip = "EXISTS (SELECT 1 FROM booking_payment_slips WHERE reference = r.reference)";
+
 // Active rows = postings - deletions. Add back two per deletion and one
 // per edit so every change advances the receipt and stale-data checks.
 export const paymentRevision = `(

@@ -284,6 +284,7 @@ export async function renderDocument(data: CustomerDocument) {
   const pages = pdf.getPages();
   pages.forEach((sheet, i) => {
     rule(sheet, 766);
+    tools.characterNote(sheet, left, 822);
     tools.text(sheet, data.type === "request" ? "Please send us proof of transfer with your booking reference." :
       data.type === "invoice" ? "Please quote your booking reference when making a payment." :
       "This receipt includes all payments and returns recorded for this booking.", left, 786, 9.5, true);

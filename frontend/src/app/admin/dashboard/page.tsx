@@ -87,7 +87,7 @@ function Handovers({ events, today }: { events: ScheduleEvent[] | null; today: s
         return <li key={event.reference + event.kind}>
           <Link href={"/admin/bookings?reference=" + event.reference} prefetch={false}>
             <i className={event.overdue ? "late" : pickup ? "out" : "in"}><Icon size={17} /></i>
-            <div><strong>{event.kind} · {event.vehicle}</strong>
+            <div><strong>{event.kind} · {event.vehicle} · {event.vehicleId.toUpperCase()}</strong>
               <small>{event.overdue && <b>Overdue · </b>}{event.at.startsWith(today) ? "Today" : dayLabel(event.at.slice(0, 10)).slice(0, -5)} · {timeLabel(event.at.slice(11))}</small>
               <small>{event.location}</small>
             </div>
@@ -101,7 +101,7 @@ function Handovers({ events, today }: { events: ScheduleEvent[] | null; today: s
 }
 
 export default async function Dashboard() {
-  await requireStaff();
+  const user = await requireStaff();
   const now = new Date();
   const [data, schedule] = await Promise.all([
     getOverview(now).catch(() => null), getSchedule(now).catch(() => null),
@@ -121,6 +121,15 @@ export default async function Dashboard() {
           <Link href="/admin/calendar/new"><Plus size={18} strokeWidth={2.3} /> Add booking</Link>
         </div>
       </div>
+      {data && user.role === "admin" && !data.hasContacts && (
+        <aside className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-2xl border border-[#dce5df] bg-white px-5 py-3 text-sm">
+          <p>Customers have no direct contact option on the website yet.</p>
+          <Link className="inline-flex min-h-10 items-center gap-1 font-bold text-[#155239] underline underline-offset-4"
+            href="/admin/locations#customer-service">
+            Set up customer contacts <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        </aside>
+      )}
       {data ? <>
         <div className="dash-metrics">
           {metrics.map(({ key, label, tone, Icon }) => <Link key={key} href={"/admin/bookings?status=" + key}

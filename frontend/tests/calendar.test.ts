@@ -65,7 +65,9 @@ test("staff entries reserve immediately and preserve agreed rate, extras and dep
   assert.equal(items[0].source, "WhatsApp");
   assert.deepEqual(items[0].quote, { rental: 220, days: 3, extras: 45, total: 265, deposit: 0 });
   assert.equal((await events())[0].source, "WhatsApp");
-  assert.equal((await getSchedule(new Date(), db)).upcoming.filter(item => item.reference === saved.reference).length, 2);
+  const scheduled = (await getSchedule(new Date(), db)).upcoming.filter(item => item.reference === saved.reference);
+  assert.equal(scheduled.length, 2);
+  assert.ok(scheduled.every(event => event.vehicleId === "v3"));
   const tracked = await lookupStatus(db, { reference: saved.reference, phone: booking.phone });
   assert.equal(tracked.quote.total, 265);
   assert.ok(!("notes" in tracked) && !("source" in tracked));

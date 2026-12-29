@@ -1,5 +1,6 @@
 "use client";
 
+import { validBookingPhone } from "@/lib/booking-phone";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
@@ -106,7 +107,7 @@ export function BookingForm({ initial, fleet, preselected, now, missingCar, chec
     const name = text("name");
     const phone = text("phone");
     if (name.length < 2) return setMessage("Enter the customer’s full name.");
-    if (!/^\+?[\d ()-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, ""))) {
+    if (!validBookingPhone(phone)) {
       return setMessage("Enter a phone number with 7 to 15 digits.");
     }
 

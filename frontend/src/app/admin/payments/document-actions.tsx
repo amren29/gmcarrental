@@ -116,7 +116,7 @@ export function DocumentActions({ detail }: { detail: PaymentDetailData }) {
       <h2 id="documents-heading" className="text-base font-extrabold leading-tight tracking-tight md:col-span-2 xl:col-span-1">
         Customer documents
       </h2>
-      <DocumentGroup type="invoice" reference={reference} version={version} hint={!entries.length ? "Staff download only." : undefined}
+      <DocumentGroup type="invoice" reference={reference} version={version} hint={!entries.length ? "Customers can download this in Track request after verifying their phone. WhatsApp sharing unlocks after payment." : undefined}
         unavailable={invoice ? undefined : status === "cancelled" ? "Booking cancelled." : "Confirm the booking first."} />
       <div className="border-t border-[#e5ece7] pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-4">
         <DocumentGroup type="receipt" reference={reference} version={version}

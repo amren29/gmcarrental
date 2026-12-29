@@ -1,5 +1,6 @@
 import "regenerator-runtime/runtime";
-import fontkit, { type Font } from "@pdf-lib/fontkit";
+import fontkit from "@pdf-lib/fontkit";
+import { additionalFonts, glyphRuns } from "./pdf/font-runs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -20,24 +21,14 @@ async function lettering(sample: string) {
   const load = async (name: string) =>
     fontkit.create(await readFile(join(process.cwd(), "src/lib/server/pdf/fonts", name + ".ttf")));
   const [regular, bold] = await Promise.all([load("regular"), load("bold")]);
-  const fonts = [regular];
-  if (/[\u0100-\u024f\u0300-\u036f\u1e00-\u1eff]/u.test(sample)) fonts.push(await load("extended"));
-  if (/[\u0b80-\u0bff]/u.test(sample)) fonts.push(await load("tamil"));
-  if (/[\u3000-\u9fff\uff00-\uffef]/u.test(sample)) fonts.push(await load("chinese"));
+  const fonts = [regular, ...await Promise.all(additionalFonts(sample).map(load))];
+  const boldFonts = [bold, ...fonts];
 
   // Shape with the same local fonts as the PDFs. The SVG only contains trusted
   // glyph paths and coordinates, never merchant text or external font URLs.
   function shape(value: string, heavy: boolean) {
-    const parts: { font: Font; value: string }[] = [];
-    for (const c of value.normalize("NFC")) {
-      const code = c.codePointAt(0)!;
-      const font = heavy && bold.hasGlyphForCodePoint(code) ? bold : fonts.find(f => f.hasGlyphForCodePoint(code));
-      if (!font) throw new RequestError(422, "Check the characters in the vehicle and bank details before preparing the image.");
-      const last = parts.at(-1);
-      if (last?.font === font) last.value += c;
-      else parts.push({ font, value: c });
-    }
-    const runs = parts.map(({ font, value }) => ({ run: font.layout(value), units: font.unitsPerEm }));
+    const parts = glyphRuns(value, heavy ? boldFonts : fonts, (font, code) => font.hasGlyphForCodePoint(code));
+    const runs = parts.map(({ face, value }) => ({ run: face.layout(value), units: face.unitsPerEm }));
     const length = runs.reduce((sum, { run, units }) => sum + run.advanceWidth / units, 0);
     return { runs, length };
   }

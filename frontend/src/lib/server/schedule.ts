@@ -7,6 +7,7 @@ import { staffSelect, toStaffRequest } from "./requests";
 export type ScheduleEvent = {
   reference: string;
   vehicle: string;
+  vehicleId: string;
   name: string;
   location: string;
   kind: "Pick-up" | "Return";
@@ -32,7 +33,7 @@ export async function getSchedule(now = new Date(), client?: Client) {
   for (const row of requests.rows) {
     const item = toStaffRequest(row);
     const [start, end] = tripRange(item.trip);
-    const common = { reference: item.reference, vehicle: item.vehicleName, name: item.name };
+    const common = { reference: item.reference, vehicle: item.vehicleName, vehicleId: item.vehicleId, name: item.name };
     const isDue = (date: string) => new Date(date + ":00+08:00") <= now;
     if (!item.pickup) {
       events.push({ ...common, location: item.pickupLocation, kind: "Pick-up", at: start, overdue: isDue(start) });

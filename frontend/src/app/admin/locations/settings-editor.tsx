@@ -157,7 +157,7 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
           </li>)}
         </ul>
       </section>
-      <form method="post" onSubmit={save} autoComplete="off" className={panel + " grid gap-4 p-5 sm:p-6"}>
+      <form id="customer-service" method="post" onSubmit={save} autoComplete="off" className={panel + " grid scroll-mt-24 gap-4 p-5 sm:p-6"}>
         <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-tight">
           <Headphones size={20} aria-hidden="true" /> Customer service
         </h2>

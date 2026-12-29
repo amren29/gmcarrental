@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { z } from "zod";
 import type { ProposedTrip, TripOptions, TripReview } from "../customer-trip";
-import { estimate, rentalCost, rentalDays, supportsTrip, validateTrip } from "../rental";
+import { estimate, rentalDays, supportsTrip, validateTrip } from "../rental";
 import { busyPeriods, getUnavailableVehicleIds, malaysiaNow, tripRange } from "./availability";
 import { getCar, listFleet } from "./fleet";
 import { activeSettings, getSettings } from "./locations";
 import { manualSchema, referenceSchema, RequestError, statusSchema, trackRequest, verifyBookingPhone, type StaffRequest } from "./requests";
 import { digest } from "./security";
+import { revisedRental } from "./revised-rental";
 
 const token = z.string().regex(/^[a-f0-9]{64}$/);
 const fields = {
@@ -123,11 +124,17 @@ export async function editCustomerTrip(db: Client, body: unknown) {
   const quote = estimate(car, trip, [], locations, outsideSandakan);
   // Match staff calendar pricing. Keep agreed rates and fixed fees for unchanged services.
   if (sameCar) {
-    quote.rental = Math.max(0, previous.rental + quote.rental - rentalCost(car, previous.days));
+    quote.rental = revisedRental(car, details, days, quote.rental);
     quote.deposit = previous.deposit;
   }
-  if (trip.pickup === details.trip.pickup && pickup.name === details.pickupLocation) quote.pickupFee = previous.pickupFee;
-  if (trip.return === details.trip.return && dropOff.name === details.returnLocation) quote.returnFee = previous.returnFee;
+  if (trip.pickup === details.trip.pickup && pickup.name === details.pickupLocation) {
+    if (previous.pickupFee) quote.pickupFee = previous.pickupFee;
+    else delete quote.pickupFee;
+  }
+  if (trip.return === details.trip.return && dropOff.name === details.returnLocation) {
+    if (previous.returnFee) quote.returnFee = previous.returnFee;
+    else delete quote.returnFee;
+  }
   quote.extras = Math.round(previous.extras / previous.days * days);
   quote.total = quote.rental + quote.extras + (quote.pickupFee ?? 0) + (quote.returnFee ?? 0) + (quote.outsideFee ?? 0);
   const plan = { vehicleName: car.brand + " " + car.model, pickupLocation: pickup.name, returnLocation: dropOff.name,

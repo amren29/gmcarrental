@@ -11,8 +11,8 @@ import { defaultTrip } from "../src/lib/rental";
 import { deleteSingleRecord, readSingleCleanup } from "../src/lib/server/cleanup";
 import { initialize } from "../src/lib/server/database";
 import { deleteSlip, listSlips, readSlip, uploadSlip } from "../src/lib/server/payment-slips";
-import { readPayments } from "../src/lib/server/payments";
-import { addManualBooking, addRequest, changeStatus, lookupStatus } from "../src/lib/server/requests";
+import { deletePayment, listPayments, readPayments, recordPayment } from "../src/lib/server/payments";
+import { addManualBooking, addRequest, changeStatus, listRequests, lookupStatus } from "../src/lib/server/requests";
 import { hashPassword, issueSession, revokeSession } from "../src/lib/server/security";
 import { customerFields } from "./request-fields";
 
@@ -141,3 +141,29 @@ test("bad uploads, excess images, pending requests and stale cleanup selections 
   assert.equal(await cleanup((await review())?.version), "deleted");
   assert.equal((await db.execute("SELECT 1 FROM booking_payment_slips")).rows.length, 0);
 });
+
+for (const correction of [false, true]) {
+  test("cancelled booking stays accessible with just a slip" + (correction ? " after voiding the last payment" : ""), async t => {
+    const { db, owner, upload, remove, reference } = await fixture(t);
+    const { slips } = await uploadSlip(db, owner, upload(await image()));
+    const requestId = randomUUID();
+    if (correction) {
+      const { version } = await readPayments(db, reference);
+      await recordPayment(db, { reference, requestId, version, amount: "20.50", method: "Cash",
+        paidOn: "2025-01-01", kind: "advance" });
+    }
+    assert.equal(await changeStatus(db, reference, "cancelled"), "updated");
+    if (correction) {
+      const { version } = await readPayments(db, reference);
+      await deletePayment(db, owner, { reference, entryId: requestId, version, reason: "Duplicate deposit" });
+    }
+    const records = await listPayments(db, "all", reference, 1);
+    assert.deepEqual(records.items.map(b => b.reference), [reference]);
+    assert.deepEqual(records.totals, { paid: 0, held: 0, balance: 0, refunds: 0 });
+    assert.equal((await listPayments(db, "paid", reference, 1)).items.length, 0);
+    assert.ok((await listRequests("cancelled", 1, db, reference)).items[0].payment);
+    await deleteSlip(db, owner, remove(slips[0].id));
+    assert.equal((await listPayments(db, "all", reference, 1)).items.length, 0);
+    assert.equal((await listRequests("cancelled", 1, db, reference)).items[0].payment, null);
+  });
+}

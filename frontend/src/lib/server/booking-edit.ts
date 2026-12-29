@@ -8,6 +8,7 @@ import { getCar, listFleet } from "./fleet";
 import { LOCATIONS } from "../catalogue";
 import { manualSchema, referenceSchema, RequestError, type StaffRequest } from "./requests";
 import { digest } from "./security";
+import { revisedRental } from "./revised-rental";
 
 const editSchema = manualSchema.pick({
   vehicleId: true, revision: true, trip: true, rentalOverride: true, depositOverride: true,
@@ -108,15 +109,13 @@ async function checkEdit(db: Client, body: unknown) {
     throw new RequestError(400, "Choose a listed car serving both locations.");
   }
 
-  // Retain any original agreement. Only price the difference in duration at current rates.
   const days = rentalDays(trip);
   if (journey.outsideSandakan && days < 2) {
     throw new RequestError(400, "Trips outside Sandakan require at least 2 rental days.");
   }
   const previous = booking.quote;
   const base = rentalCost(car, days);
-  const rental = data.rentalOverride ?? (sameCar
-    ? Math.max(0, previous.rental + base - rentalCost(car, previous.days)) : base);
+  const rental = data.rentalOverride ?? (sameCar ? revisedRental(car, current.details, days, base) : base);
   const deposit = data.depositOverride ?? (sameCar ? previous.deposit : car.deposit);
   const extras = Math.round(previous.extras / previous.days * days);
   const { pickupFee = 0, returnFee = 0 } = previous;

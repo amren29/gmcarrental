@@ -6,6 +6,7 @@ import { staffSelect, type Status } from "./requests";
 
 export type Overview = {
   today: string;
+  hasContacts: boolean;
   pending: number;
   changes: number;
   confirmed: number;
@@ -27,6 +28,9 @@ export async function getOverview(now = new Date(), client?: Client): Promise<Ov
     malaysiaToday(new Date(now.getTime() - (29 - index) * 86_400_000)));
   const [requests, inventory, receipts, recent] = await db.batch([
     `SELECT
+       EXISTS (SELECT 1 FROM site_settings WHERE id = 1 AND
+         (json_extract(details, '$.phone') != '' OR json_extract(details, '$.whatsapp') != ''
+          OR json_extract(details, '$.email') != '')) AS has_contacts,
        COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
        COUNT(CASE WHEN status = 'confirmed' THEN 1 END) AS confirmed,
        COUNT(CASE WHEN status = 'confirmed' AND json_type(details, '$.proposedTrip') = 'object' THEN 1 END) AS changes,
@@ -64,7 +68,7 @@ export async function getOverview(now = new Date(), client?: Client): Promise<Ov
   const rented = Number(fleet.rented);
   const amounts = new Map(receipts.rows.map(row => [String(row.paid_on), Number(row.amount)]));
   return {
-    today, pending: Number(counts.pending), changes: Number(counts.changes),
+    today, hasContacts: Boolean(counts.has_contacts), pending: Number(counts.pending), changes: Number(counts.changes),
     confirmed: Number(counts.confirmed), active: Number(counts.active),
     fleet: { total, available, rented, unavailable: total - available - rented },
     collections: dates.map(date => ({ date, amount: amounts.get(date) ?? 0 })),

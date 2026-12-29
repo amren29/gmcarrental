@@ -1,6 +1,6 @@
 import { LockKeyhole, MapPin } from "lucide-react";
 import type { EditBooking } from "@/lib/booking-edit";
-import { malaysiaToday, movePickup, withDuration, type Trip } from "@/lib/rental";
+import { extendReturnDate, malaysiaToday, movePickup, type Trip } from "@/lib/rental";
 
 const field = "mt-1.5 block h-11 w-full min-w-0 max-w-full rounded-xl border border-[#becdc6] bg-white px-2 text-base font-medium disabled:bg-[#f4f7f5] disabled:text-[#52695f] disabled:opacity-100";
 
@@ -18,7 +18,6 @@ export function EditTripFields({ trip, booking, change }: {
   const active = booking.status === "active";
   const today = malaysiaToday();
   const earliestReturn = atLeast(trip.pickupDate, today);
-  const base = atLeast(trip.returnDate, earliestReturn);
 
   return (
     <div className="grid min-w-0 gap-4 text-sm font-bold text-[#102e26] sm:grid-cols-2">
@@ -57,7 +56,7 @@ export function EditTripFields({ trip, booking, change }: {
             {!pickup && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {[1, 3].map(days => {
-                  const { returnDate } = withDuration({ ...trip, pickupDate: base }, days);
+                  const returnDate = extendReturnDate(trip.returnDate, days);
                   return (
                     <button key={days} type="button" disabled={!returnDate}
                       className="min-h-10 flex-1 rounded-xl border border-[#cedccf] bg-[#f4f8ee] px-3 text-sm font-bold hover:bg-[#d3fa62]"

@@ -1,5 +1,6 @@
 "use client";
 
+import { validBookingPhone } from "@/lib/booking-phone";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Download, LockKeyhole, Pencil, RefreshCw, Search } from "lucide-react";
@@ -87,7 +88,7 @@ export function StatusForm() {
     }
     const saved = result?.reference === reference ? verifiedPhone : "";
     const phone = saved || (action === "status" ? "" : phoneInput.current?.value.trim() ?? "");
-    if (action !== "status" && (!/^\+?[\d ()-]+$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/\D/g, "")))) {
+    if (action !== "status" && !validBookingPhone(phone)) {
       phoneInput.current?.focus();
       return setError("Enter a phone number with 7 to 15 digits.");
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ADD_ONS, LOCATIONS, VEHICLES } from "../src/lib/catalogue";
 import {
-  defaultTrip, estimate, malaysiaToday, readTrip, rentalDays, movePickup, withDuration,
+  defaultTrip, estimate, extendReturnDate, malaysiaToday, readTrip, rentalDays, movePickup, withDuration,
   supportsTrip, tripQuery, validateTrip, type Trip,
 } from "../src/lib/rental";
 
@@ -141,4 +141,26 @@ test("use complete weeks, 30-day months and daily remainders at the best combine
   assert.equal(estimate(car, { ...trip, returnDate: "2028-02-09" }).rental, 3220);
   const weeklyDeal = { ...car, weeklyPrice: 500, monthlyPrice: 2200 };
   assert.equal(estimate(weeklyDeal, { ...trip, returnDate: "2028-02-06" }).rental, 2500);
+});
+
+test("a pickup location link defaults both stops to open hours without silently changing explicit times", () => {
+  const stops = [{ ...LOCATIONS[0], operatingHours: "6:00 AM - 11:00 PM" },
+    { ...LOCATIONS[1], id: "late", operatingHours: "12:00 PM - 6:00 PM" }];
+  const atNoon = readTrip(new URLSearchParams("pickup=late"), now, stops);
+  assert.equal(atNoon.pickupTime, "12:00");
+  assert.equal(atNoon.returnTime, "12:00");
+  assert.equal(validateTrip(atNoon, now, false, stops), null);
+  const mixed = readTrip(new URLSearchParams("return=late"), now, stops);
+  assert.equal(mixed.pickupTime, "10:00");
+  assert.equal(mixed.returnTime, "12:00");
+  const explicit = readTrip(new URLSearchParams("pickup=late&pickupTime=09:00"), now, stops);
+  assert.equal(explicit.pickupTime, "09:00");
+  assert.ok(validateTrip(explicit, now, false, stops));
+});
+
+test("an overdue extension counts from the entered return date, even across year and leap day boundaries", () => {
+  assert.equal(extendReturnDate("2027-12-31", 1), "2028-01-01");
+  assert.equal(extendReturnDate("2028-02-27", 3), "2028-03-01");
+  assert.equal(extendReturnDate("", 1), "");
+  assert.equal(extendReturnDate("9999-12-31", 1), "");
 });

@@ -30,9 +30,13 @@ function plusDays(date: string, days: number): string {
   return Number.isFinite(end.valueOf()) && end.getUTCFullYear() <= 9999 ? end.toISOString().slice(0, 10) : "";
 }
 
+// Add days to the promised return, including when a rental is overdue.
+export function extendReturnDate(returnDate: string, days: number) {
+  return validDate(returnDate) && Number.isSafeInteger(days) && days > 0 ? plusDays(returnDate, days) : "";
+}
+
 export function withDuration(trip: Trip, days: number): Trip {
-  const returnDate = validDate(trip.pickupDate) && Number.isSafeInteger(days) && days > 0
-    ? plusDays(trip.pickupDate, days) : "";
+  const returnDate = extendReturnDate(trip.pickupDate, days);
   return { ...trip, returnDate, returnTime: trip.pickupTime };
 }
 
@@ -48,11 +52,16 @@ export function movePickup(trip: Trip, pickupDate: string): Trip {
   return { ...next, returnDate: plusDays(pickupDate, gap) };
 }
 
+function defaultTime(place?: Location) {
+  if (!place || isOpen(place, "10:00")) return "10:00";
+  return TIME_SLOTS.find(slot => isOpen(place, slot)) ?? "10:00";
+}
+
 export function defaultTrip(now = new Date(), locations = LOCATIONS): Trip {
   const today = malaysiaToday(now);
   const first = locations.find(place => place.active !== false);
   const pickup = first?.id ?? "";
-  const time = first && !isOpen(first, "10:00") ? TIME_SLOTS.find(slot => isOpen(first, slot)) ?? "10:00" : "10:00";
+  const time = defaultTime(first);
   return {
     pickup, return: pickup,
     pickupDate: plusDays(today, 1), pickupTime: time,
@@ -70,14 +79,16 @@ function locationId(value: string, locations: Location[]): string {
 export function readTrip(params: URLSearchParams, now = new Date(), locations = LOCATIONS): Trip {
   const defaults = defaultTrip(now, locations);
   const pickup = locationId(params.get("pickup") ?? defaults.pickup, locations);
+  const dropOff = locationId(params.get("return") ?? pickup, locations);
+  const stopTime = (id: string) => defaultTime(locations.find(l => l.id === id && l.active !== false));
   const pickupDate = params.get("pickupDate") ?? defaults.pickupDate;
   return {
     pickup,
-    return: locationId(params.get("return") ?? pickup, locations),
+    return: dropOff,
     pickupDate,
-    pickupTime: params.get("pickupTime") ?? defaults.pickupTime,
+    pickupTime: params.get("pickupTime") ?? stopTime(pickup),
     returnDate: params.get("returnDate") ?? (validDate(pickupDate) ? plusDays(pickupDate, 3) : defaults.returnDate),
-    returnTime: params.get("returnTime") ?? defaults.returnTime,
+    returnTime: params.get("returnTime") ?? stopTime(dropOff),
   };
 }
 

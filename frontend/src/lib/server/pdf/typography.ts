@@ -3,8 +3,8 @@ import "regenerator-runtime/runtime";
 import fontkit from "@pdf-lib/fontkit";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type PDFDocument, type PDFFont, type PDFPage, rgb } from "pdf-lib";
-import { RequestError } from "../requests";
+import { type PDFDocument, type PDFPage, rgb } from "pdf-lib";
+import { additionalFonts, glyphRuns } from "./font-runs";
 
 export const ink = rgb(16 / 255, 46 / 255, 38 / 255);
 export const muted = rgb(76 / 255, 101 / 255, 92 / 255);
@@ -19,40 +19,42 @@ export async function typography(pdf: PDFDocument, names: string[]) {
   pdf.registerFontkit(fontkit);
   async function load(filename: string) {
     const path = join(process.cwd(), "src/lib/server/pdf/fonts", filename + ".ttf");
-    // Preserve composite glyphs. Only load additional scripts when used by this booking.
+    // Keep composite glyphs intact. Subsetting can leave Hangul blank in PDF readers.
     const font = await pdf.embedFont(await readFile(path), { subset: false });
     return { font, chars: new Set(font.getCharacterSet()) };
   }
   const [regular, bold] = await Promise.all([load("regular"), load("bold")]);
-  const fonts = [regular];
-  const sample = names.join("").normalize("NFC");
-  if (/[\u0100-\u024f\u0300-\u036f\u1e00-\u1eff]/u.test(sample)) fonts.push(await load("extended"));
-  if (/[\u0b80-\u0bff]/u.test(sample)) fonts.push(await load("tamil"));
-  if (/[\u3000-\u9fff\uff00-\uffef]/u.test(sample)) fonts.push(await load("chinese"));
+  const extra = additionalFonts(names.join(" ").normalize("NFC"));
+  const fonts = [regular, ...await Promise.all(extra.map(load))];
+  const boldFonts = [bold, ...fonts];
+  let fallbackUsed = false;
 
-  function runs(value: string, heavy: boolean) {
-    const spans: { font: PDFFont; value: string }[] = [];
-    for (const c of value.normalize("NFC")) {
-      const code = c.codePointAt(0)!;
-      const chosen = heavy && bold.chars.has(code) ? bold : fonts.find(f => f.chars.has(code));
-      if (!chosen) throw new RequestError(422, "The PDF cannot print one of the characters. Please check the customer, vehicle and payment details.");
-      const last = spans[spans.length - 1];
-      if (last?.font === chosen.font) last.value += c;
-      else spans.push({ font: chosen.font, value: c });
-    }
-    return spans;
+  function runs(value: string, size: number, heavy: boolean) {
+    const spans = glyphRuns(value, heavy ? boldFonts : fonts, (face, code) => face.chars.has(code));
+    return spans.map(({ face: { font }, value, fallback }) => {
+      // Bound the width of each code label so a long unfamiliar name fits
+      // within the existing customer, location, and transfer panels.
+      const scale = fallback ? Math.min(size, 21 / font.widthOfTextAtSize(value, 1)) : size;
+      return { font, value, size: scale, width: font.widthOfTextAtSize(value, scale), fallback };
+    });
   }
 
   function measure(value: string, size: number, heavy: boolean) {
-    return runs(value, heavy).reduce((sum, span) => sum + span.font.widthOfTextAtSize(span.value, size), 0);
+    return runs(value, size, heavy).reduce((sum, span) => sum + span.width, 0);
   }
 
   function text(page: PDFPage, value: string, x: number, y: number, size = 10, heavy = false, color = ink, right = false) {
-    if (right) x -= measure(value, size, heavy);
-    for (const span of runs(value, heavy)) {
-      page.drawText(span.value, { x, y: height - y, size, color, font: span.font });
-      x += span.font.widthOfTextAtSize(span.value, size);
+    const spans = runs(value, size, heavy);
+    if (right) x -= spans.reduce((sum, span) => sum + span.width, 0);
+    for (const span of spans) {
+      fallbackUsed ||= span.fallback;
+      page.drawText(span.value, { x, y: height - y, size: span.size, color, font: span.font });
+      x += span.width;
     }
+  }
+
+  function characterNote(page: PDFPage, x: number, y: number) {
+    if (fallbackUsed) text(page, "Characters outside the available fonts appear as Unicode codes in brackets.", x, y, 8, false, muted);
   }
 
   function wrap(value: string, max: number, size: number, heavy = false) {
@@ -77,7 +79,7 @@ export async function typography(pdf: PDFDocument, names: string[]) {
     if (row) rows.push(row);
     return rows;
   }
-  return { text, wrap };
+  return { text, wrap, characterNote };
 }
 
 export type TypeTools = Awaited<ReturnType<typeof typography>>;

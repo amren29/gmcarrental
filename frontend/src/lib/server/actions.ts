@@ -71,15 +71,23 @@ function inboxParams(form: FormData) {
   return search;
 }
 
+function reviewedVersion(form: FormData, search: URLSearchParams) {
+  const [version, duplicate] = form.getAll("staffVersion");
+  if (typeof version !== "string" || !version || version.length > 512 || duplicate !== undefined) {
+    search.set("notice", "stale");
+    redirect("/admin/bookings?" + search);
+  }
+  return version;
+}
+
 export async function updateStatus(form: FormData) {
   await requireStaff();
   const search = inboxParams(form);
   const reference = String(form.get("reference"));
   const status = String(form.get("status"));
-  // Compare the customer's last edit with the exact request staff reviewed.
-  const expectedId = status === "cancelled" ? undefined : String(form.get("customerEditId") ?? "");
+  const version = reviewedVersion(form, search);
   try {
-    search.set("notice", await changeStatus(await database(), reference, status, expectedId));
+    search.set("notice", await changeStatus(await database(), reference, status, version));
   } catch {
     search.set("notice", "offline");
   }
@@ -117,6 +125,7 @@ export async function saveHandover(form: FormData) {
   await requireStaff();
   const search = inboxParams(form);
   const reference = String(form.get("reference"));
+  const version = reviewedVersion(form, search);
   const action = form.get("action");
   const km = form.get("odometer");
   const fuel = form.get("fuel");
@@ -131,7 +140,7 @@ export async function saveHandover(form: FormData) {
   try {
     const result = await recordHandover(await database(), reference, action, {
       odometer: Number(km), fuel: Number(fuel), notes: notes.trim(), early: form.get("early") === "yes",
-    });
+    }, version);
     search.set("notice", result === "updated" ? action : result);
   } catch {
     search.set("notice", "offline");

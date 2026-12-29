@@ -4,6 +4,7 @@ import { test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
 import { defaultTrip, malaysiaToday, withDuration } from "../src/lib/rental";
 import { getUnavailableVehicleIds } from "../src/lib/server/availability";
+import { previewEdit, readEdit } from "../src/lib/server/booking-edit";
 import { decideTripChange, editCustomerTrip } from "../src/lib/server/customer-trip";
 import { initialize } from "../src/lib/server/database";
 import { readPayments, recordPayment } from "../src/lib/server/payments";
@@ -61,7 +62,7 @@ test("pending edits preserve the reference and prevent stale confirmation or com
   assert.deepEqual(await getUnavailableVehicleIds(save.trip, db), []);
   await assert.rejects(editCustomerTrip(db, save), { status: 409 });
   assert.equal(await changeStatus(db, reference, "confirmed", ""), "stale");
-  assert.equal(await changeStatus(db, reference, "confirmed", after.customerEditId), "updated");
+  assert.equal(await changeStatus(db, reference, "confirmed", after.staffVersion), "updated");
   assert.deepEqual(await getUnavailableVehicleIds(save.trip, db), ["v3"]);
 });
 
@@ -144,4 +145,40 @@ test("unavailable states cannot be modified through the customer editor", async 
   assert.equal(await recordHandover(db, reference, "return", { odometer: 990, fuel: 70 }), "updated");
   await assert.rejects(editCustomerTrip(db, open), { status: 409 });
   assert.equal((await current()).vehicleId, "v1");
+});
+
+test("shortening a pending rental uses current rates even after a price rise, with matching calendar and customer quotes", async t => {
+  const { db, request, reference, review, current } = await fixture(t);
+  assert.equal((await current()).quote.rental, 360);
+  await db.execute("UPDATE fleet_cars SET revision=1, details=json_set(details,'$.dailyPrice',180) WHERE id='v1'");
+  const trip = withDuration(request.trip, 1);
+  const change = { ...review, vehicleId: request.vehicleId, trip, outsideSandakan: false };
+  const preview = await editCustomerTrip(db, change);
+  assert.ok("reviewId" in preview && preview.quote);
+  assert.deepEqual(preview.quote, { days: 1, rental: 180, extras: 0, deposit: 300, total: 180 });
+  const { booking } = await readEdit(db, reference);
+  const staff = await previewEdit(db, { reference, version: booking.version, vehicleId: booking.vehicleId, revision: 1, trip });
+  assert.deepEqual(staff.quote, preview.quote);
+  await editCustomerTrip(db, { ...change, action: "save", reviewId: preview.reviewId, termsAccepted: true });
+  assert.deepEqual((await current()).quote, preview.quote);
+});
+
+test("shortening a confirmed trip after a rate change keeps the original until approval and updates the balance", async t => {
+  const { db, request, reference, review, current } = await fixture(t, true);
+  const { version } = await readPayments(db, reference);
+  await recordPayment(db, { reference, requestId: randomUUID(), version, kind: "advance", amount: "50",
+    method: "Cash", paidOn: malaysiaToday(), note: "" });
+  await db.execute("UPDATE fleet_cars SET revision=1, details=json_set(details,'$.dailyPrice',150) WHERE id='v1'");
+  const change = { ...review, vehicleId: request.vehicleId, trip: withDuration(request.trip, 1), outsideSandakan: false };
+  const preview = await editCustomerTrip(db, change);
+  assert.ok("reviewId" in preview && preview.quote);
+  assert.equal(preview.quote.total, 150);
+  await editCustomerTrip(db, { ...change, action: "save", reviewId: preview.reviewId, termsAccepted: true });
+  const original = await current();
+  assert.equal(original.quote.total, 360);
+  assert.equal(original.payment?.balance, 31000);
+  assert.equal(await decideTripChange(db, reference, original.proposedTrip!.id, "approve"), "approved");
+  const updated = await current();
+  assert.deepEqual(updated.quote, preview.quote);
+  assert.equal(updated.payment?.balance, 10000);
 });

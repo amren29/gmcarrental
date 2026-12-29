@@ -139,3 +139,35 @@ test("only a future extension can replace an overdue rental’s open-ended hold"
   assert.deepEqual(await getUnavailableVehicleIds({ ...after, pickupTime: "09:59" }, db), ["v3"]);
   assert.deepEqual(await getUnavailableVehicleIds(after, db), []);
 });
+
+test("a shorter negotiated rental keeps its discount without losing charges or overriding an explicit price", async t => {
+  const { db, edit } = await fixture(t);
+  await db.execute("UPDATE fleet_cars SET revision=1, details=json_set(details,'$.dailyPrice',160) WHERE id='v3'");
+  const unchanged = await previewEdit(db, { ...edit, revision: 1 });
+  assert.equal(unchanged.quote?.rental, 220);
+  const change = { ...edit, revision: 1, trip: withDuration(edit.trip, 1) };
+  const preview = await previewEdit(db, change);
+  assert.deepEqual(preview.quote, { days: 1, rental: 73, extras: 15, deposit: 0, total: 88 });
+  assert.equal((await previewEdit(db, { ...change, rentalOverride: 99 })).quote?.rental, 99);
+  assert.equal((await previewEdit(db, { ...change, rentalOverride: 0 })).quote?.rental, 0);
+  const { booking } = await saveEdit(db, change);
+  assert.deepEqual(booking.quote, preview.quote);
+});
+
+test("a cheaper weekly package cannot make an extension free after a rate rise", async t => {
+  const { db, edit } = await fixture(t);
+  await db.execute("UPDATE fleet_cars SET revision=1, details=json_set(details,'$.dailyPrice',160,'$.weeklyPrice',150) WHERE id='v3'");
+  const extension = { ...edit, revision: 1, trip: withDuration(edit.trip, 7) };
+  const { quote } = await previewEdit(db, extension);
+  assert.equal(quote?.rental, Math.round(220 * 150 / 480));
+  assert.deepEqual((await saveEdit(db, extension)).booking.quote, quote);
+});
+
+test("an explicitly free rental remains free when shortened and a positive agreement never rounds to zero", async t => {
+  const { db, edit } = await fixture(t);
+  const { booking } = await saveEdit(db, { ...edit, rentalOverride: 1 });
+  const oneDay = { ...edit, version: booking.version, trip: withDuration(edit.trip, 1) };
+  assert.equal((await previewEdit(db, oneDay)).quote?.rental, 1);
+  const complimentary = await saveEdit(db, { ...edit, version: booking.version, rentalOverride: 0 });
+  assert.equal((await previewEdit(db, { ...oneDay, version: complimentary.booking.version })).quote?.rental, 0);
+});

@@ -5,7 +5,7 @@ import {
   type PaymentBooking, type PaymentDetailData, type PaymentEntry, type PaymentKind, type PaymentMethod,
 } from "../payments";
 import { malaysiaToday } from "../rental";
-import { paymentColumns, paymentRevision } from "./payment-sql";
+import { hasPaymentSlip, paymentColumns, paymentRevision } from "./payment-sql";
 import { effectiveStatus, referenceSchema, RequestError, type StaffRequest, type Status } from "./requests";
 import { digest, sessionUser } from "./security";
 
@@ -238,7 +238,7 @@ export type PaymentFilter = typeof paymentFilters[number];
 const overview = `WITH bookings AS (
   ${bookingQuery}
   WHERE r.status = 'confirmed' OR (r.status = 'cancelled' AND
-    EXISTS (SELECT 1 FROM booking_payments WHERE reference = r.reference))
+    (EXISTS (SELECT 1 FROM booking_payments WHERE reference = r.reference) OR ${hasPaymentSlip}))
 ), amounts AS (
   SELECT *, CASE WHEN status = 'cancelled' THEN 0 ELSE 100 * json_extract(details, '$.quote.total') END AS total,
     CASE WHEN status IN ('cancelled','returned') THEN 0 ELSE 100 * json_extract(details, '$.quote.deposit') END AS target

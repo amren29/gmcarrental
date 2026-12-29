@@ -89,3 +89,16 @@ test("the customer download endpoint blocks cross-site and malformed requests wi
     assert.equal(response.headers.get("cache-control"), "private, no-store");
   }
 });
+
+test("international phone prefixes are interchangeable for trip and invoice checks, with every digit verified", async t => {
+  const { db, reference } = await fixture(t);
+  for (const [stored, phone] of [
+    ["00 82 10 1234 5678", "+82 10 1234 5678"], ["+821012345678", "00821012345678"],
+    ["+60 12 000 0042", "0060120000042"], ["+123456789012345", "00123456789012345"],
+  ]) {
+    await db.execute({ sql: "UPDATE rental_requests SET details=json_set(details,'$.phone',?) WHERE reference=?", args: [stored, reference] });
+    assert.equal((await trackRequest(db, { reference, phone })).status, "confirmed");
+    assert.equal((await customerDocument(db, { reference, phone, type: "invoice" })).booking.reference, reference);
+    await assert.rejects(trackRequest(db, { reference, phone: phone.slice(0, -1) + "9" }), { status: 404 });
+  }
+});
