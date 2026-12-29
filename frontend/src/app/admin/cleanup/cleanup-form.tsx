@@ -12,10 +12,10 @@ const groups = [
     help: "Includes payments, handovers and WhatsApp send logs for each selected booking." },
   { kind: "block", label: "Service blocks", icon: Wrench,
     help: "Removing a block releases its dates. Times are local to Sabah." },
-  { kind: "car", label: "Fleet cars", icon: CarFront,
+  { kind: "car", label: "Cars", icon: CarFront,
     help: "Includes uploaded photos. To remove a car, also select its bookings and service blocks." },
-  { kind: "user", label: "User accounts", icon: Users,
-    help: "Selected users will lose access immediately. To keep an account, disable it in Users instead." },
+  { kind: "user", label: "Staff accounts", icon: Users,
+    help: "Selected users will lose access immediately. To keep an account, turn off access under Staff accounts." },
 ] as const;
 
 const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed disabled:bg-[#e6eee9] disabled:text-[#5d746a]";

@@ -10,7 +10,7 @@ import { listUsers } from "@/lib/server/users";
 import { changeOwnPassword, createUser, editUser, resetUserPassword, setUserActive } from "./actions";
 import { SubmitButton } from "./submit-button";
 
-export const metadata = { title: "My account", robots: { index: false, follow: false } };
+export const metadata = { title: "Account settings", robots: { index: false, follow: false } };
 
 type User = Awaited<ReturnType<typeof listUsers>>[number];
 type Account = Pick<User, "id" | "name" | "username" | "role">;
@@ -145,7 +145,7 @@ function CreateAccount({ owner }: { owner: boolean }) {
         <ChevronDown size={15} className="group-open:rotate-180" aria-hidden="true" />
       </summary>
       <form aria-label="Create user" action={createUser} autoComplete="off" className={expanded}>
-        {!owner && <p className={help}>New users receive staff access. Only the Super Admin can grant admin access.</p>}
+        {!owner && <p className={help}>New accounts start as Staff. Only the Super Admin can give someone Admin access.</p>}
         <IdentityFields owner={owner} />
         <NewPasswordFields />
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -237,7 +237,7 @@ async function StaffAccounts({ currentId }: { currentId: string }) {
   return (
     <section aria-labelledby="staff-title" className="mt-9">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h2 id="staff-title" className="text-2xl font-extrabold tracking-tight">Staff accounts</h2>
+        <h2 id="staff-title" className="text-2xl font-extrabold tracking-tight">All accounts</h2>
         {users && <span className="rounded-full bg-[#e0ebe4] px-3 py-1 text-xs font-bold">{users.length}</span>}
       </div>
       {users ? (
@@ -267,7 +267,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Quer
     <ListWorkspace>
       <StaffHeader active="users" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
-        <h1 className="mb-5 text-3xl font-extrabold tracking-tight sm:text-4xl">My account</h1>
+        <h1 className="mb-5 text-3xl font-extrabold tracking-tight sm:text-4xl">{admin ? "Staff accounts" : "My account"}</h1>
         <Notice value={notice} admin={admin} />
         <PersonalAccount account={account} />
         {admin && <StaffAccounts currentId={account.id} />}

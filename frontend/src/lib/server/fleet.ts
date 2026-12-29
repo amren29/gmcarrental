@@ -79,7 +79,7 @@ export async function saveCar(db: Client, value: unknown, files: File[]) {
   const { id: previousId, revision, ...values }: FleetInput = input;
   const previous = previousId ? await getCar(db, previousId) : null;
   if (previousId && !previous) throw new FleetError(404, "This car could not be found.");
-  const stale = new FleetError(409, "Someone else changed this car. Reopen it from Fleet to see the latest details.");
+  const stale = new FleetError(409, "Someone else changed this car. Open it again from Cars to see the latest details.");
   if ((previous?.revision ?? 0) !== revision) throw stale;
   if (!previousId && !createKey) throw new FleetError(400, "Reopen Add car before saving.");
   const id = previousId || "c" + createKey!.toLowerCase().replaceAll("-", "").slice(0, 12);
@@ -114,7 +114,7 @@ export async function saveCar(db: Client, value: unknown, files: File[]) {
     })),
   ], "write");
   if (!saved.rowsAffected) {
-    if (!previous) throw new FleetError(409, "This car has already been saved. Open Fleet to review it.");
+    if (!previous) throw new FleetError(409, "This car has already been saved. Open Cars to review it.");
     throw stale;
   }
   return id;

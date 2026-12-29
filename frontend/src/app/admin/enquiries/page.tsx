@@ -10,7 +10,7 @@ import { whatsAppNumber } from "@/lib/whatsapp";
 import { AlertSettings } from "./alert-settings";
 import { EnquiryActions } from "./enquiry-actions";
 
-export const metadata = { title: "Enquiries", robots: { index: false, follow: false } };
+export const metadata = { title: "Messages", robots: { index: false, follow: false } };
 
 const time = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kuching", dateStyle: "medium", timeStyle: "short",
@@ -92,7 +92,7 @@ export default async function EnquiriesPage({ searchParams }: {
       <StaffHeader active="enquiries" />
       <main>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1>Enquiries</h1>
+          <h1>Messages</h1>
           <form method="get" action="/admin/enquiries">
             {!open && <input type="hidden" name="status" value="resolved" />}
             {page > 1 && <input type="hidden" name="page" value={page} />}
@@ -102,7 +102,7 @@ export default async function EnquiriesPage({ searchParams }: {
           </form>
         </div>
         <p className="mt-1 text-sm text-[#52695f]">
-          Messages from the Contact Us form. Reply directly, then mark the enquiry resolved. Times are local to Sabah.
+          Messages from Contact Us appear here. Reply to the customer, then mark the message as resolved. Times are local to Sabah.
         </p>
         {admin && (settings ? (
           <AlertSettings {...settings} setupHint={settings.ready ? "" : alertSetupHint()} />
@@ -112,22 +112,22 @@ export default async function EnquiriesPage({ searchParams }: {
           </p>
         ))}
         <div className="staff-list-tools">
-          <nav aria-label="Enquiry status">
+          <nav aria-label="Message status">
             <Link href={inboxLink("open")} prefetch={false} aria-label="Open" aria-current={open ? "page" : undefined}>
               Open{data && <span className="ml-2 text-xs">{data.openCount}</span>}
             </Link>
             <Link href={inboxLink("resolved")} prefetch={false} aria-current={!open ? "page" : undefined}>Resolved</Link>
           </nav>
           {data && <p role="status" className="text-sm text-[#52695f]">
-            {data.total} {status} {data.total === 1 ? "enquiry" : "enquiries"}
+            {data.total} {status} {data.total === 1 ? "message" : "messages"}
           </p>}
         </div>
         {!data ? (
-          <p role="alert" className="rounded-xl bg-amber-50 p-5 text-sm text-amber-950">Couldn’t load enquiries. Please refresh the list.</p>
+          <p role="alert" className="rounded-xl bg-amber-50 p-5 text-sm text-amber-950">Couldn’t load messages. Please refresh the list.</p>
         ) : !data.items.length ? (
           <div className="rounded-2xl border border-[#dce5df] bg-white px-5 py-12 text-center">
             <Inbox className="mx-auto text-[#52695f]" size={30} aria-hidden="true" />
-            <h2 className="mt-3 text-lg font-extrabold">{open ? "No open enquiries" : "No resolved enquiries"}</h2>
+            <h2 className="mt-3 text-lg font-extrabold">{open ? "No open messages" : "No resolved messages"}</h2>
           </div>
         ) : (
           <div className="divide-y divide-[#dce5df] rounded-2xl border border-[#dce5df] bg-white">
@@ -135,7 +135,7 @@ export default async function EnquiriesPage({ searchParams }: {
           </div>
         )}
         {data && data.pages > 1 && (
-          <nav aria-label="Enquiry pages" className="mt-4 flex flex-wrap items-center justify-end gap-4 text-sm">
+          <nav aria-label="Message pages" className="mt-4 flex flex-wrap items-center justify-end gap-4 text-sm">
             {data.page > 1 && <Link className={link} prefetch={false} href={inboxLink(status, data.page - 1)}>
               <ArrowLeft size={16} aria-hidden="true" /> Previous
             </Link>}

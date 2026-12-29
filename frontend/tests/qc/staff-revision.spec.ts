@@ -30,7 +30,7 @@ test("a filtered confirmation keeps shortcuts and stale checkout cannot attach r
   await notice.getByRole("link", { name: "Open " + reference }).click();
 
   await card.getByText("Check out", { exact: true }).click();
-  await expect(card).toContainText("Fleet ID V3");
+  await expect(card).toContainText("Car ID V3");
   await expect(card).toContainText("Security deposit due");
   await card.getByLabel("Odometer (km)").fill("43210");
   await card.getByLabel("Fuel (%)").fill("66");

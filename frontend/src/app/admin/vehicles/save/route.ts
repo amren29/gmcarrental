@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     if (error instanceof FleetError) {
       return Response.json({ error: error.message }, { status: error.status, headers });
     }
-    return Response.json({ error: "We couldn’t verify the save. Check Fleet before trying again." },
+    return Response.json({ error: "We couldn’t confirm the save. Check the car list before trying again." },
       { status: 503, headers });
   }
 }

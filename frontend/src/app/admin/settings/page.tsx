@@ -9,7 +9,7 @@ const TABS = [
   {id:"email",label:"Email",icon:Mail},
   {id:"notifications",label:"Notifications",icon:Bell},
   {id:"security",label:"Security",icon:Shield},
-  {id:"fleet",label:"Fleet",icon:Car},
+  {id:"fleet",label:"Cars",icon:Car},
   {id:"payment",label:"Payment",icon:CreditCard},
 ];
 
@@ -103,8 +103,8 @@ export default function SettingsPage() {
           </>}
 
           {tab==="fleet"&&<>
-            <h2 className="text-lg font-bold text-white py-4 border-b border-slate-800 mb-0">Fleet Settings</h2>
-            <Field label="Min Rental Age" help="Minimum age to rent a vehicle"><input type="number" defaultValue="21" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"/></Field>
+            <h2 className="text-lg font-bold text-white py-4 border-b border-slate-800 mb-0">Car settings</h2>
+            <Field label="Min Rental Age" help="Minimum age to rent a car"><input type="number" defaultValue="21" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"/></Field>
             <Field label="Luxury Min Age" help="Minimum age for luxury vehicles"><input type="number" defaultValue="23" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"/></Field>
             <Field label="Free Cancellation Window" help="Hours before pickup for free cancellation"><input type="number" defaultValue="48" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"/></Field>
             <Field label="Grace Period (late return)" help="Minutes before late fee kicks in"><input type="number" defaultValue="60" className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"/></Field>

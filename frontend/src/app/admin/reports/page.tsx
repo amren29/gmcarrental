@@ -10,7 +10,7 @@ import { StaffHeader } from "../bookings/staff-header";
 import { ReportView } from "./report-view";
 import "./finance.css";
 
-export const metadata = { title: "Finance & reports", robots: { index: false, follow: false } };
+export const metadata = { title: "Reports", robots: { index: false, follow: false } };
 type Query = Record<string, string | string[] | undefined>;
 
 function filters({ from, to, group }: FinanceRange) {
@@ -31,7 +31,7 @@ function ReportControls({ report }: { report: FinanceReport }) {
   return <>
     <div className="fr-heading">
       <div>
-        <h1>Finance &amp; reports</h1>
+        <h1>Reports</h1>
         <p>Payment dates in Sabah · {dayLabel(from)}{from !== to && " – " + dayLabel(to)}</p>
       </div>
       <div className="fr-tools">
@@ -80,7 +80,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <ReportControls report={report} />
           <ReportView key={filters(report)} report={report} />
         </> : <>
-          <h1>Finance &amp; reports</h1>
+          <h1>Reports</h1>
           <div className="fr-error" role="alert">{error} <Link href="/admin/reports" prefetch={false}>Open this month</Link></div>
         </>}
       </main>

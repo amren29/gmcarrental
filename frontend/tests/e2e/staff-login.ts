@@ -19,10 +19,10 @@ export async function openStaffPage(page: Page, name: string) {
   }
 }
 
-// Existing operational flows start in Rental requests. Use the real dashboard navigation to reach it.
+// Existing operational flows start in Bookings. Use the real dashboard navigation to reach it.
 export async function signIn(page: Page, username?: string, password?: string) {
   await submitLogin(page, username, password);
   await expect(page).toHaveURL("/admin/dashboard");
-  await openStaffPage(page, "Rental requests");
+  await openStaffPage(page, "Bookings");
   await expect(page).toHaveURL("/admin/bookings");
 }

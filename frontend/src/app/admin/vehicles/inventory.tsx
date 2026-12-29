@@ -75,7 +75,7 @@ export function Inventory({ cars, blockedIds, canDelete }: {
         <div className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[#becdc6] px-3 focus-within:border-[#102e26] sm:w-80">
           <Search size={17} aria-hidden="true" className="shrink-0 text-[#52695f]" />
           <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-            aria-label="Search fleet" placeholder="Search by car, year or ID"
+            aria-label="Search cars" placeholder="Search by car, year or ID"
             className="h-11 min-w-0 flex-1 text-base sm:text-sm [&::-webkit-search-cancel-button]:hidden" />
           {query && (
             <button aria-label="Clear search" className="grid size-9 place-items-center rounded-lg hover:bg-[#edf2ee]" onClick={() => setQuery("")}>
@@ -91,7 +91,7 @@ export function Inventory({ cars, blockedIds, canDelete }: {
       ) : (
         <div className="px-4 py-12 text-center">
           <CarFront size={30} className="mx-auto mb-3 text-[#52695f]" aria-hidden="true" />
-          <p className="font-bold">{cars.length ? "No cars match your search." : "Your fleet is empty."}</p>
+          <p className="font-bold">{cars.length ? "No cars match your search." : "No cars added yet."}</p>
           {cars.length ? (
             <button onClick={() => setQuery("")} className="mt-2 min-h-11 text-sm font-semibold underline">Show all cars</button>
           ) : <p className="mt-2 text-sm text-[#52695f]">Add your first car to set its rates and listing details.</p>}

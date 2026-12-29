@@ -32,10 +32,10 @@ export async function updateAlertSettings(number: string, enabled: boolean, revi
 
 export async function updateEnquiry(reference: string, action: EnquiryStatus | "delete", confirmation = "") {
   const staff = await requireStaff();
-  if (!await fromDashboard()) return "Update enquiries from the staff dashboard.";
+  if (!await fromDashboard()) return "Update messages from the staff dashboard.";
   if (typeof reference !== "string" || !/^EN-[A-F0-9]{12}$/.test(reference) ||
       (action !== "open" && action !== "resolved" && action !== "delete")) {
-    return "Refresh the list and choose an enquiry.";
+    return "Refresh the list and choose a message.";
   }
   if (action === "delete" && (staff.id !== "superadmin" || staff.role !== "admin" || confirmation !== "DELETE")) {
     return "Only the Super Admin can confirm deletion.";
@@ -44,7 +44,7 @@ export async function updateEnquiry(reference: string, action: EnquiryStatus | "
   const saved = action === "delete"
     ? await deleteEnquiry(db, staff, reference)
     : await setEnquiryStatus(db, staff, reference, action);
-  if (!saved) return "The enquiry or your permissions changed. Refresh the list before trying again.";
+  if (!saved) return "The message or your permissions changed. Refresh the list before trying again.";
   revalidatePath("/admin/enquiries");
   return null;
 }

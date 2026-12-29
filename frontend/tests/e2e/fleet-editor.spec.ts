@@ -2,7 +2,7 @@ import { fillTrip, reviewRequest } from "./customer-request";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
-import { signIn } from "./staff-login";
+import { openStaffPage, signIn } from "./staff-login";
 
 test.use({ viewport: { width: 1440, height: 960 } });
 
@@ -38,7 +38,7 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     const unsigned = await staff.request.post("/admin/vehicles/save", { headers: { origin: baseURL! } });
     expect(unsigned.status()).toBe(401);
     await signIn(staff);
-    await staff.getByRole("link", { name: "Fleet", exact: true }).click();
+    await openStaffPage(staff, "Cars");
     const crossSite = await staff.request.post("/admin/vehicles/save", { headers: { origin: "https://example.invalid" } });
     expect(crossSite.status()).toBe(403);
     await staff.getByRole("link", { name: "Add car" }).click();
@@ -53,7 +53,7 @@ test("staff can publish a car, revise a customer estimate and hide the listing w
     await listed.check();
     await saveCar(staff);
 
-    await staff.getByLabel("Search fleet").fill(model);
+    await staff.getByLabel("Search cars").fill(model);
     const row = staff.getByRole("listitem").filter({ hasText: car });
     await expect(row).toContainText("RM 120");
     const edit = staff.getByRole("link", { name: "Edit " + car, exact: true });

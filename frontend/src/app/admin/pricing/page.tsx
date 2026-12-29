@@ -9,7 +9,7 @@ const RULES = [
   { id:"p2",name:"Long Term Discount (7+ days)",type:"weekly",discount:15,extra:null,category:"all",dates:"7+ days",active:true,description:"15% off for weekly rentals" },
   { id:"p3",name:"Monthly Deal (30+ days)",type:"monthly",discount:25,extra:null,category:"all",dates:"30+ days",active:true,description:"25% off monthly rentals" },
   { id:"p4",name:"Hari Raya Special",type:"holiday",discount:null,extra:30,category:"all",dates:"1–10 Apr 2025",active:true,description:"Holiday surcharge" },
-  { id:"p5",name:"Luxury Fleet Premium",type:"category",discount:null,extra:15,category:"luxury",dates:"Always",active:true,description:"Premium category uplift" },
+  { id:"p5",name:"Luxury car surcharge",type:"category",discount:null,extra:15,category:"luxury",dates:"Always",active:true,description:"Premium category uplift" },
   { id:"p6",name:"New Year Sale",type:"seasonal",discount:10,extra:null,category:"economy",dates:"1–7 Jan 2026",active:false,description:"Seasonal discount" },
 ];
 

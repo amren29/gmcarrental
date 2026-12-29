@@ -131,8 +131,9 @@ test("staff schedule, handovers, customer status and availability agree across a
   await available(false);
 
   async function openSchedule() {
-    await openStaffPage(staff, "Schedule");
+    await openStaffPage(staff, "Pickups & returns");
     await expect(staff).toHaveURL("/admin/dashboard/schedule");
+    await expect(staff.getByRole("heading", { name: "Pickups & returns", level: 1, exact: true })).toBeVisible();
   }
   await openSchedule();
   const events = staff.getByRole("link").filter({ hasText: reference });
@@ -224,14 +225,14 @@ test.describe("desktop fleet", () => {
     const booking = "/booking/v2?" + query;
     await checkFleet(page, query, "Honda CR-V", true);
     await openBookings(staff);
-    await staff.getByRole("link", { name: "Fleet", exact: true }).click();
+    await openStaffPage(staff, "Cars");
     await expect(staff).toHaveURL(/\/admin\/vehicles/);
-    await staff.getByRole("combobox", { name: "Vehicle", exact: true }).selectOption("v2");
+    await staff.getByRole("combobox", { name: "Car", exact: true }).selectOption("v2");
     await staff.getByLabel("Start", { exact: true }).fill(trip.pickupDate + "T11:00");
     await staff.getByLabel("End", { exact: true }).fill(trip.returnDate + "T09:00");
     await staff.getByLabel("Reason").fill("Scheduled servicing");
-    await staff.getByRole("button", { name: "Block vehicle" }).click();
-    await expect(staff.getByText(/Vehicle blocked/i)).toBeVisible();
+    await staff.getByRole("button", { name: "Block dates" }).click();
+    await expect(staff.getByText(/Dates blocked/i)).toBeVisible();
     await expect(staff.getByText("Scheduled servicing")).toBeVisible();
     await fitsViewport(staff);
 

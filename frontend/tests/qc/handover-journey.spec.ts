@@ -77,7 +77,7 @@ test("one mobile request through payment, pickup, return and complete security r
 
     await track("Pending");
     await available(true);
-    await openStaffPage(staff, "Rental requests");
+    await openStaffPage(staff, "Bookings");
     const card = staff.getByRole("article").filter({ hasText: reference });
     await card.locator("details.request-row > summary").click();
     await expect(card).toContainText("Terms accepted");
@@ -101,7 +101,7 @@ test("one mobile request through payment, pickup, return and complete security r
 
     const events = staff.getByRole("link").filter({ hasText: reference });
     async function handover(pickup: boolean) {
-      await openStaffPage(staff, "Schedule");
+      await openStaffPage(staff, "Pickups & returns");
       await expect(events).toHaveCount(pickup ? 2 : 1);
       await events.first().click();
       await card.getByText(pickup ? "Check out" : "Check in", { exact: true }).click();
@@ -133,7 +133,7 @@ test("one mobile request through payment, pickup, return and complete security r
     }
     expect(await download(staff, staff.getByRole("link", { name: "Excel", exact: true }), "PK")).toMatch(/\.xlsx$/);
     expect(await download(staff, staff.getByRole("link", { name: "Export PDF" }), "%PDF-")).toMatch(/\.pdf$/);
-    await openStaffPage(staff, "Schedule");
+    await openStaffPage(staff, "Pickups & returns");
     await expect(staff).toHaveURL("/admin/dashboard/schedule");
     await expect(events).toHaveCount(0);
   } finally {

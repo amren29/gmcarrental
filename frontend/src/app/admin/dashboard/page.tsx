@@ -18,20 +18,20 @@ const metrics = [
   { key: "pending", label: "Pending requests", tone: "lime", Icon: Inbox },
   { key: "changes", label: "Change requests", tone: "amber", Icon: CalendarSync },
   { key: "confirmed", label: "Confirmed bookings", tone: "mint", Icon: CalendarCheck2 },
-  { key: "active", label: "On rent", tone: "forest", Icon: CarFront },
+  { key: "active", label: "Rented out", tone: "forest", Icon: CarFront },
 ] as const;
 
 function FleetStatus({ fleet }: { fleet: Overview["fleet"] }) {
   const sections = [
     { label: "Available", count: fleet.available, color: "#226c4b" },
-    { label: "On rent", count: fleet.rented, color: "#9ccb44" },
+    { label: "Rented out", count: fleet.rented, color: "#9ccb44" },
     { label: "Unavailable", count: fleet.unavailable, color: "#f3ac54" },
   ];
   const circumference = 2 * Math.PI * 69;
   return <section className="dash-panel dash-fleet">
     <div className="dash-title">
-      <h2>Fleet status</h2>
-      <Link href="/admin/vehicles" aria-label="View fleet"><ArrowUpRight size={19} /></Link>
+      <h2>Car availability</h2>
+      <Link href="/admin/vehicles" aria-label="View cars"><ArrowUpRight size={19} /></Link>
     </div>
     <div className="dash-fleet-body">
       <div className="dash-ring">
@@ -58,7 +58,7 @@ function FleetStatus({ fleet }: { fleet: Overview["fleet"] }) {
 function RecentBookings({ recent }: { recent: Overview["recent"] }) {
   return <section className="dash-panel dash-recent">
     <div className="dash-title"><h2>Recent bookings</h2>
-      <Link href="/admin/bookings">View all <ArrowRight size={15} /></Link>
+      <Link href="/admin/bookings" aria-label="View all bookings">View all <ArrowRight size={15} /></Link>
     </div>
     {!recent.length ? <div className="dash-empty"><Inbox /><p>No bookings yet</p>
       <Link href="/admin/calendar/new">Create a booking</Link></div> :
@@ -67,7 +67,7 @@ function RecentBookings({ recent }: { recent: Overview["recent"] }) {
         {recent.map(item => <Link key={item.reference} href={"/admin/bookings?reference=" + item.reference} prefetch={false}>
           <span><strong>{item.name}</strong><small>{item.reference}</small></span>
           <span>{item.vehicleName}</span>
-          <span><b data-status={item.status}>{item.status === "active" ? "On rent" : item.status}</b></span>
+          <span><b data-status={item.status}>{item.status === "active" ? "Rented out" : item.status}</b></span>
           <span>{formatCurrency(item.total)}</span>
         </Link>)}
       </div>}
@@ -77,8 +77,8 @@ function RecentBookings({ recent }: { recent: Overview["recent"] }) {
 function Handovers({ events, today }: { events: ScheduleEvent[] | null; today: string }) {
   return <section className="dash-panel">
     <div className="dash-title">
-      <h2>Handovers</h2>
-      <Link href="/admin/dashboard/schedule">Schedule <ArrowRight size={15} /></Link>
+      <h2>Pickups &amp; returns</h2>
+      <Link href="/admin/dashboard/schedule" aria-label="View all pickups and returns">View all <ArrowRight size={15} /></Link>
     </div>
     {events?.length ? <ul className="dash-events">
       {events.slice(0, 4).map(event => {
@@ -95,7 +95,7 @@ function Handovers({ events, today }: { events: ScheduleEvent[] | null; today: s
           </Link>
         </li>;
       })}
-    </ul> : <div className="dash-empty"><CheckCheck /><p>{events ? "No handovers in the next seven days" : "Schedule unavailable"}</p>
+    </ul> : <div className="dash-empty"><CheckCheck /><p>{events ? "No pickups or returns in the next seven days" : "Couldn’t load pickups or returns"}</p>
       <Link href="/admin/calendar">Open calendar</Link></div>}
   </section>;
 }
@@ -117,7 +117,7 @@ export default async function Dashboard() {
           <form method="get" action="/admin/dashboard">
             <button type="submit" title="Refresh dashboard" aria-label="Refresh dashboard"><RefreshCw size={17} /></button>
           </form>
-          <Link href="/admin/calendar"><CalendarDays size={17} /> Calendar</Link>
+          <Link href="/admin/calendar"><CalendarDays size={17} /> Booking calendar</Link>
           <Link href="/admin/calendar/new"><Plus size={18} strokeWidth={2.3} /> Add booking</Link>
         </div>
       </div>
@@ -125,7 +125,7 @@ export default async function Dashboard() {
         <Link href="/admin/enquiries" prefetch={false}
           className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#cee1ac] bg-[#f3fade] px-5 py-4 text-sm font-extrabold hover:bg-[#eaf7c0]">
           <Inbox size={19} aria-hidden="true" />
-          {data.openEnquiries} open {data.openEnquiries === 1 ? "enquiry" : "enquiries"}
+          {data.openEnquiries} open {data.openEnquiries === 1 ? "message" : "messages"}
           <span className="ml-auto inline-flex items-center gap-1">View inbox <ArrowRight size={16} aria-hidden="true" /></span>
         </Link>
       )}
@@ -152,7 +152,7 @@ export default async function Dashboard() {
           <RecentBookings recent={data.recent} />
           <Handovers events={events} today={data.today} />
         </div>
-      </> : <p role="alert" className="dash-panel">Couldn’t load the dashboard. Try refreshing or <Link className="underline" href="/admin/bookings">open rental requests</Link>.</p>}
+      </> : <p role="alert" className="dash-panel">Couldn’t load the dashboard. Try refreshing or <Link className="underline" href="/admin/bookings">open bookings</Link>.</p>}
     </main>
   </div>;
 }

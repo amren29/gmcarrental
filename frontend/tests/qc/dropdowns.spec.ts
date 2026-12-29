@@ -61,11 +61,11 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
   });
 }
 
-test("staff can change the collection period by keyboard", async ({ page }) => {
+test("staff can change the payment period by keyboard", async ({ page }) => {
   await page.goto("/admin/login");
   await submitLogin(page);
   await expect(page).toHaveURL("/admin/dashboard");
-  const period = page.getByRole("combobox", { name: "Collection period", exact: true });
+  const period = page.getByRole("combobox", { name: "Payment period", exact: true });
   await expect(period).toHaveCSS("appearance", "base-select");
   await expect(period).toHaveValue("7");
   await period.press("Space");

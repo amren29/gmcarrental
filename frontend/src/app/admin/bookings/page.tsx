@@ -19,7 +19,7 @@ import { BookingBalance } from "./booking-balance";
 import { PaymentChanges } from "../payments/payment-changes";
 
 export const metadata = {
-  title: "Rental requests",
+  title: "Bookings",
   robots: { index: false, follow: false },
 };
 
@@ -48,7 +48,7 @@ const notices = new Map([
   ["payment", "Pick-up blocked. Record the full rent and security deposit in Manage payments, then reopen this booking."],
   ["denied", "Pick-up blocked. Only the Super Admin can override the payment requirement."],
   ["override-invalid", "Nothing saved. Confirm the payment override and enter a reason of 3 to 300 characters."],
-  ["conflict", "This car is unavailable. Check other bookings, active rentals and fleet blocks."],
+  ["conflict", "This car is unavailable. Check the booking calendar for other bookings or blocked dates."],
   ["invalid", "Check the odometer, fuel level and notes. Early pick-up requires confirmation."],
   ["stale", "Nothing saved. The booking or its payments changed, or the pick-up time has passed. Review the current details before trying again."],
   ["offline", "We couldn’t verify the change. Refresh the inbox to check the current status."],
@@ -343,8 +343,8 @@ export default async function AdminBookingsPage({
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="rq-top">
           <div>
-            <h1>Rental requests</h1>
-            <p>Sabah time · Select a row for booking details and actions.</p>
+            <h1>Bookings</h1>
+            <p>Open a booking to see details or make changes. Times are local to Sabah.</p>
           </div>
           <form action="/admin/bookings" method="get">
             <input type="hidden" name="status" value={filter} />
@@ -367,7 +367,7 @@ export default async function AdminBookingsPage({
           <form action="/admin/bookings" role="search">
             <input type="hidden" name="status" value={filter} />
             <div>
-              <span className="sr-only" id="rq-search-tip">Search by name, vehicle or booking reference</span>
+              <span className="sr-only" id="rq-search-tip">Search by name, car or booking reference</span>
               <input key={search} type="search" name="q" aria-label="Booking reference"
                 aria-describedby="rq-search-tip" defaultValue={invalid ? "" : search}
                 placeholder="Name, car or reference" maxLength={100} autoComplete="off" spellCheck="false" />
@@ -416,7 +416,7 @@ export default async function AdminBookingsPage({
         ) : (
           <section className="request-list" data-deletable={isSuperAdmin} aria-label="Bookings">
             <div className="request-grid rq-columns" aria-hidden="true">
-              <span>Customer / Reference</span><span>Vehicle</span><span>Pick-up</span>
+              <span>Customer / Reference</span><span>Car</span><span>Pick-up</span>
               <span>Return</span><span className="rq-price">Rental</span><span>Status</span><span />
             </div>
             {result.items.map(item => <RequestRow key={item.reference} item={item} isSuperAdmin={isSuperAdmin} filter={filter} page={page}

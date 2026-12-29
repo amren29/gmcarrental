@@ -1,6 +1,6 @@
 import { showTrip } from "./customer-request";
 import { confirmationDraft } from "./whatsapp";
-import { signIn } from "./staff-login";
+import { openStaffPage, signIn } from "./staff-login";
 import { expect, test } from "@playwright/test";
 import { dayLabel } from "../../src/lib/format-trip";
 import { defaultTrip, tripQuery, withDuration } from "../../src/lib/rental";
@@ -34,7 +34,7 @@ test("a calendar car swap and extension update the same booking, quote and publi
   });
   expect(crossSite.status()).toBe(403);
 
-  await page.getByRole("link", { name: "Calendar", exact: true }).click();
+  await openStaffPage(page, "Booking calendar");
   await page.getByRole("link", { name: "Add booking" }).click();
   await page.getByLabel("Pick-up date").fill(trip.pickupDate);
   await page.getByLabel("Drop-off date").fill(trip.returnDate);
@@ -49,7 +49,7 @@ test("a calendar car swap and extension update the same booking, quote and publi
   await expect(card).toContainText("RM 665");
   await card.getByRole("link", { name: "View on calendar" }).click();
 
-  const grid = page.getByRole("table", { name: "Vehicle availability" });
+  const grid = page.getByRole("table", { name: "Car availability" });
   const cell = (id: string, date: string) => grid.locator(`tr[data-vehicle-id="${id}"] td[data-date="${date}"]`);
   await expect(cell("v1", trip.pickupDate)).toHaveAttribute("data-status", "free");
   await cell("v5", trip.pickupDate).getByRole("button").click();

@@ -65,7 +65,7 @@ test("a customer's message reaches the private inbox with a reference and can be
     await staff.goto("/admin/login");
     await submitLogin(staff);
     await expect(staff).toHaveURL("/admin/dashboard");
-    await staff.getByRole("main").getByRole("link", { name: /open enquir/i }).click();
+    await staff.getByRole("main").getByRole("link", { name: /open messages?/i }).click();
     await expect(staff).toHaveURL("/admin/enquiries");
     const row = staff.getByRole("article").filter({ hasText: reference });
     await expect(row).toContainText("Sample renter");
@@ -80,8 +80,8 @@ test("a customer's message reaches the private inbox with a reference and can be
     await row.getByRole("button", { name: "Reopen" }).click();
     await expect(row).toHaveCount(0);
     await staff.getByRole("link", { name: "Open", exact: true }).click();
-    await row.getByRole("button", { name: /Delete enquiry/ }).click();
-    const dialog = staff.getByRole("dialog", { name: /Delete enquiry/ });
+    await row.getByRole("button", { name: /Delete message/ }).click();
+    const dialog = staff.getByRole("dialog", { name: /Delete message/ });
     await expect(dialog.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
     await dialog.getByLabel("Type DELETE to confirm").fill("DELETE");
     await dialog.getByRole("button", { name: "Delete permanently" }).click();

@@ -52,7 +52,7 @@ export function DayDetails({ car, day, dismiss }: { car: FleetCar; day: DailySta
               <li key={item.reference ?? "block-" + index} className="py-4 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-3 py-1 text-xs font-bold ${kinds[item.kind].tone}`}>{kinds[item.kind].label}</span>
-                  <span className="text-xs font-bold text-[#52695f]">{item.source}</span>
+                  {item.kind !== "blocked" && <span className="text-xs font-bold text-[#52695f]">{item.source}</span>}
                 </div>
                 <h3 className="mt-2 font-extrabold [overflow-wrap:anywhere]">{item.label}</h3>
                 <p className="mt-1 text-xs font-medium leading-5 text-[#52695f]">{stamp(item.starts)} → {item.ends ? stamp(item.ends) : "Until returned"}</p>
@@ -60,7 +60,7 @@ export function DayDetails({ car, day, dismiss }: { car: FleetCar; day: DailySta
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <Link className="inline-flex min-h-9 items-center gap-1.5 font-bold hover:underline"
                     href={item.reference ? "/admin/bookings?reference=" + encodeURIComponent(item.reference) : "/admin/vehicles#maintenance"}>
-                    {item.reference ?? "Manage blocks"} <ArrowUpRight size={16} aria-hidden="true" />
+                    {item.reference ?? "Manage blocked dates"} <ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
                   {item.reference && item.kind !== "pending" && (
                     <Link href={"/admin/payments?reference=" + encodeURIComponent(item.reference)}

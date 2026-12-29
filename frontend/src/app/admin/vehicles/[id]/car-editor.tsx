@@ -137,7 +137,7 @@ export function CarEditor({ car, year }: { car?: FleetCar; year: number }) {
         setMessage(typeof result.error === "string" ? result.error : "Couldn’t save this car. Check the fields and try again.");
       }
     } catch {
-      setMessage("Couldn’t verify the save. Check your fleet before trying again.");
+      setMessage("We couldn’t confirm the save. Check the car list before trying again.");
     }
     setSaving(false);
   }

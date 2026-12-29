@@ -42,7 +42,7 @@ test("admin controls a staff account while staff can change only their own passw
     await expect(admin).toHaveURL(login);
     await signIn(admin);
     await expect(admin.getByRole("link", { name: "Locations", exact: true })).toBeVisible();
-    await admin.getByRole("link", { name: "Users", exact: true }).click();
+    await admin.getByRole("link", { name: "Staff accounts", exact: true }).click();
     await expect(admin.getByRole("heading", { name: "Staff accounts" })).toBeVisible();
     await admin.locator("summary").filter({ hasText: "Create user" }).click();
     const create = admin.getByRole("form", { name: "Create user" });
@@ -63,14 +63,18 @@ test("admin controls a staff account while staff can change only their own passw
     await signIn(staff, username, initial);
     await expect(staff).toHaveURL(/\/admin\/bookings/);
     await expect(staff.getByRole("link", { name: "Locations", exact: true })).toHaveCount(0);
-    await expect(staff.getByRole("link", { name: "Finance & reports", exact: true })).toHaveCount(0);
+    await expect(staff.getByRole("link", { name: "Reports", exact: true })).toHaveCount(0);
+    const nav = staff.getByRole("navigation", { name: "Staff", exact: true });
+    await expect(nav.getByRole("link", { name: "Staff accounts", exact: true })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "My account", exact: true })).toHaveAttribute("href", users);
+    await expect(nav.getByRole("link", { name: "Cars", exact: true })).toHaveAttribute("href", "/admin/vehicles");
     await staff.goto("/admin/reports");
     await expect(staff).toHaveURL("/admin/payments");
     for (const format of ["pdf", "xlsx"]) {
       expect((await staff.request.get("/admin/reports/export?format=" + format, { maxRedirects: 0 })).status()).toBe(403);
     }
     await staff.goto("/admin/enquiries");
-    await expect(staff.getByRole("heading", { name: "Enquiries", exact: true })).toBeVisible();
+    await expect(staff.getByRole("heading", { name: "Messages", exact: true })).toBeVisible();
     await expect(staff.getByText("WhatsApp alerts", { exact: false })).toHaveCount(0);
     await expect(staff.locator("input[name=number]")).toHaveCount(0);
     await staff.goto("/admin/locations");

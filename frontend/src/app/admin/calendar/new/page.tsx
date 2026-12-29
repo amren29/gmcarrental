@@ -50,10 +50,10 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
           {checking ? "Enter the trip details, then select an available car to continue to booking." :
             "Record a rental you’ve already agreed with the customer."} All times are local to Sabah.
         </p>
-        {!fleet || !settings?.locations.length ? <p role="alert" className="field-error">Couldn’t load the fleet or locations. Refresh this page to try again.</p> :
+        {!fleet || !settings?.locations.length ? <p role="alert" className="field-error">Couldn’t load cars or locations. Refresh this page to try again.</p> :
           !fleet.length ? <div className="rounded-2xl border border-[#dce5df] bg-white p-6">
             <p>No cars are currently listed. Add a car or make an existing car available first.</p>
-            <Link href="/admin/vehicles" className="action dark mt-4">Manage fleet</Link>
+            <Link href="/admin/vehicles" className="action dark mt-4">Manage cars</Link>
           </div> :
           <SettingsProvider settings={settings}>
             <BookingForm canReduce={actor.id === "superadmin" && actor.role === "admin"}

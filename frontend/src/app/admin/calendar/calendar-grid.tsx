@@ -92,7 +92,7 @@ function CalendarTable({ period, cars, events, now, vehicleId }: Props) {
     <>
       <div ref={scroller} role="region" aria-label="Scrollable calendar" tabIndex={0}
         className="relative max-h-[68dvh] overflow-auto overscroll-x-contain border-t border-[#dce5df] focus-visible:outline-offset-[-3px]">
-        <table aria-label="Vehicle availability" className="w-full table-fixed border-separate border-spacing-0"
+        <table aria-label="Car availability" className="w-full table-fixed border-separate border-spacing-0"
           style={{ minWidth: 132 + days.length * 110 }}>
           <thead>
             <tr>
@@ -172,7 +172,7 @@ export function CalendarGrid({ period, cars, events, now, vehicleId }: Props) {
       {matches.length > 0 ? <CalendarTable key={period.view + period.date} cars={matches} period={period}
         events={events} now={now} vehicleId={vehicleId} /> :
         <div className="border-y border-[#dce5df] py-10 text-center text-sm font-semibold">
-          <p>{cars.length ? "No cars match your search." : "Your fleet is empty."}</p>
+          <p>{cars.length ? "No cars match your search." : "No cars added yet."}</p>
           {cars.length ? <button className="mt-3 underline" onClick={() => setQuery("")}>Clear search</button> :
             <Link href="/admin/vehicles/new" className="mt-3 inline-block underline">Add a car</Link>}
         </div>}

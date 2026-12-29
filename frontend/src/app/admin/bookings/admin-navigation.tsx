@@ -10,19 +10,19 @@ import { Logo } from "@/components/layout/logo";
 import { logout } from "@/lib/server/actions";
 
 const sections = [
-  { label: "Operations", items: [
+  { label: "Daily work", items: [
     { id: "dashboard", title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-    { id: "bookings", title: "Rental requests", href: "/admin/bookings", icon: Inbox },
-    { id: "enquiries", title: "Enquiries", href: "/admin/enquiries", icon: Mail },
-    { id: "calendar", title: "Calendar", href: "/admin/calendar", icon: CalendarDays },
-    { id: "schedule", title: "Schedule", href: "/admin/dashboard/schedule", icon: CalendarClock },
+    { id: "bookings", title: "Bookings", href: "/admin/bookings", icon: Inbox },
+    { id: "enquiries", title: "Messages", href: "/admin/enquiries", icon: Mail },
+    { id: "calendar", title: "Booking calendar", href: "/admin/calendar", icon: CalendarDays },
+    { id: "schedule", title: "Pickups & returns", href: "/admin/dashboard/schedule", icon: CalendarClock },
     { id: "payments", title: "Payments", href: "/admin/payments", icon: CreditCard },
   ] },
-  { label: "Management", items: [
-    { id: "reports", title: "Finance & reports", href: "/admin/reports", icon: ChartNoAxesCombined },
-    { id: "fleet", title: "Fleet", href: "/admin/vehicles", icon: CarFront },
+  { label: "Manage", items: [
+    { id: "reports", title: "Reports", href: "/admin/reports", icon: ChartNoAxesCombined },
+    { id: "fleet", title: "Cars", href: "/admin/vehicles", icon: CarFront },
     { id: "locations", title: "Locations", href: "/admin/locations", icon: MapPin },
-    { id: "users", title: "Users", href: "/admin/users", icon: UsersRound },
+    { id: "users", title: "Staff accounts", href: "/admin/users", icon: UsersRound },
   ] },
 ] as const;
 

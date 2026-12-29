@@ -46,12 +46,12 @@ export function AlertSettings({ number, enabled, ready, revision, setupHint }: P
         setError("");
       }} className="grid min-w-0 gap-4 border-t border-[#e5ece7] p-4 sm:p-5">
         <p className="leading-relaxed text-[#52695f]">
-          Get a WhatsApp alert for each new enquiry. Only the reference is shared. Open this inbox for customer details.
+          Get a WhatsApp alert for each new message. Only the reference is shared. Open this inbox for customer details.
         </p>
         {!ready && (
           <div className="rounded-xl bg-amber-50 px-4 py-3 leading-relaxed text-amber-950">
             <p className="font-bold">WhatsApp alerts cannot send yet.</p>
-            {setupHint} You can save your number now. Enabled alerts will start with new enquiries after setup.
+            {setupHint} You can save your number now. Enabled alerts will start with new messages after setup.
           </div>
         )}
         <fieldset disabled={pending} className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:items-center lg:gap-6">

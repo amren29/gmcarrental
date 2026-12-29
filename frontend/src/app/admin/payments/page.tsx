@@ -59,7 +59,7 @@ function PaymentColumns() {
   return (
     <div className="pay-grid pay-columns" aria-hidden="true">
       <span className="pay-customer">Customer / Reference</span>
-      <span className="pay-car">Vehicle</span>
+      <span className="pay-car">Car</span>
       {columns.map(([field, label]) => (
         <span className={"pay-money pay-" + field} key={field}>{label}</span>
       ))}
@@ -132,7 +132,7 @@ async function Overview({ params, canManageSetup }: { params: Query; canManageSe
           <p>Amount paid includes booking deposits, less rental refunds. Security deposits are separate.</p>
         </div>
         <div className="pay-actions">
-          {canManageSetup && <Link href="/admin/reports" prefetch={false}>Finance &amp; reports</Link>}
+          {canManageSetup && <Link href="/admin/reports" prefetch={false}>Reports</Link>}
           {canManageSetup && <Link href="/admin/payments/setup" prefetch={false}>Payment setup</Link>}
           <Link href="/admin/calendar/new"><Plus size={17} aria-hidden="true" /> Add booking</Link>
         </div>
@@ -164,7 +164,7 @@ async function Overview({ params, canManageSetup }: { params: Query; canManageSe
           <p className="text-base font-bold">{filtered ? "No matching bookings" : "No confirmed bookings yet"}</p>
           <p className="mt-2 text-[#52695f]">{filtered ? "Try a different search or filter." : "Confirm a rental request or add a booking to start tracking payments."}</p>
           <Link href={filtered ? "/admin/payments" : "/admin/bookings"} className="mt-3 inline-block py-2 font-bold underline">
-            {filtered ? "Show all bookings" : "View rental requests"}
+            {filtered ? "Show all bookings" : "View bookings"}
           </Link>
         </div>}
       </section>

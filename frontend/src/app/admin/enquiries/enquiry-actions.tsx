@@ -36,7 +36,7 @@ export function EnquiryActions({ reference, open, canDelete }: {
       </button>
       {canDelete && <>
         <button type="button" className="gm-delete gm-delete-icon" aria-haspopup="dialog" disabled={pending}
-          aria-label={"Delete enquiry " + reference} title="Delete enquiry" onClick={() => {
+          aria-label={"Delete message " + reference} title="Delete message" onClick={() => {
             setConfirmation("");
             setError("");
             dialog.current?.showModal();
@@ -45,7 +45,7 @@ export function EnquiryActions({ reference, open, canDelete }: {
         </button>
         <dialog ref={dialog} aria-labelledby={title} className="gm-delete-dialog"
           onCancel={event => { if (pending) event.preventDefault(); }}>
-          <h2 id={title} className="text-xl font-extrabold tracking-tight">Delete enquiry?</h2>
+          <h2 id={title} className="text-xl font-extrabold tracking-tight">Delete message?</h2>
           <p className="mt-3">This permanently removes the message and contact details for <strong>{reference}</strong>. It cannot be undone.</p>
           <form onSubmit={event => { event.preventDefault(); save(true); }}>
             <label className="mt-4 block font-bold">Type DELETE to confirm

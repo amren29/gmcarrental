@@ -84,11 +84,12 @@ test("a deposit flows into the live report, exports and the outstanding balance 
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 
-  await openStaffPage(page, "Finance & reports");
-  await expect(page.getByRole("heading", { name: "Finance & reports", level: 1 })).toBeVisible();
+  await openStaffPage(page, "Reports");
+  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
   const report = page.getByRole("region", { name: "Report details" });
   await expect(report).toContainText(reference);
   await expect(report).toContainText("48.75");
+  await expect(report.getByRole("button", { name: "By car", exact: true })).toBeVisible();
   const today = malaysiaToday();
   for (const [format, group, magic] of [["xlsx", "day", "PK"], ["pdf", "month", "%PDF"]]) {
     const query = new URLSearchParams({ format, group, from: today, to: today });

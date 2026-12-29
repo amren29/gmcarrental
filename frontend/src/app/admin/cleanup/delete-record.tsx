@@ -12,7 +12,7 @@ const OpenReview = createContext<((target: Target) => void) | null>(null);
 const names = { booking: "booking", car: "car", block: "service block", user: "user account" };
 const effects = {
   booking: "This deletes the entire booking and its payment history, invoices, receipts, handovers and WhatsApp logs. It frees the dates. No money will be refunded and sent messages will remain in the customer’s chat.",
-  car: "This removes the vehicle from the fleet and deletes its uploaded photos.",
+  car: "This deletes the car and its uploaded photos.",
   block: "This releases the blocked dates for new bookings.",
   user: "This signs the user out on all devices and deletes their account.",
 };

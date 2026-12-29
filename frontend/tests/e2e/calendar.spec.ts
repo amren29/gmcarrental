@@ -19,7 +19,7 @@ test("the calendar and manual booking form both require a staff session", async 
     await page.goto(path);
     await expect(page).toHaveURL(/\/admin\/login/);
     await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Vehicle availability" })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Car availability" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Confirm booking" })).toHaveCount(0);
   }
   const headers = { Origin: new URL(page.url()).origin };
@@ -94,7 +94,7 @@ test("a WhatsApp booking reserves the car immediately, rejects a competing booki
     await staff.goto(gridURL);
     await expect(staff.getByRole("heading", { name: "Booking calendar" })).toBeVisible();
     await staff.getByLabel("Search cars").fill("Alphard");
-    const grid = staff.getByRole("table", { name: "Vehicle availability" });
+    const grid = staff.getByRole("table", { name: "Car availability" });
     const row = grid.locator('tr[data-vehicle-id="v5"]');
     const cell = row.locator('td[data-date="' + trip.pickupDate + '"]');
     await expect(row).toContainText(car);

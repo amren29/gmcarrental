@@ -36,9 +36,9 @@ export function Collections({ days }: { days: Overview["collections"] }) {
   const tip = active === null ? null : view[active];
   return <section className="dash-panel dash-collections">
     <div className="dash-title">
-      <h2>Rental collections</h2>
+      <h2>Rental payments</h2>
       <label>
-        <select aria-label="Collection period" value={period} onChange={event => {
+        <select aria-label="Payment period" value={period} onChange={event => {
           setActive(null);
           setPeriod(Number(event.target.value));
         }}>
@@ -47,9 +47,9 @@ export function Collections({ days }: { days: Overview["collections"] }) {
       </label>
     </div>
     <p className="dash-amount">{formatSen(total)}</p>
-    <p className="dash-caption">Net of refunds · Security deposits excluded</p>
+    <p className="dash-caption">After refunds · Excludes security deposits</p>
     {max === min ? <div className="dash-no-payments">
-      <p>No net rental collections for these dates</p>
+      <p>No rental payments after refunds for these dates</p>
       <span>{dayLabel(view[0].date)} – {dayLabel(view[view.length - 1].date)}</span>
     </div> : <div className="dash-chart">
       <div className="dash-plot" onMouseLeave={() => setActive(null)}>

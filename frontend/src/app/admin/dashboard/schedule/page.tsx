@@ -8,7 +8,7 @@ import { requireStaff } from "@/lib/server/staff";
 import { StaffHeader } from "../../bookings/staff-header";
 
 export const metadata = {
-  title: "Rental schedule",
+  title: "Pickups & returns",
   robots: { index: false, follow: false },
 };
 
@@ -68,7 +68,7 @@ export default async function AdminDashboardPage() {
       <StaffHeader active="schedule" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Rental schedule</h1>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Pickups &amp; returns</h1>
           <form action="/admin/dashboard/schedule" method="get">
             <button className="flex min-h-11 items-center gap-2 text-sm font-semibold hover:underline">
               <RefreshCw size={15} aria-hidden="true" /> Refresh
@@ -76,10 +76,10 @@ export default async function AdminDashboardPage() {
           </form>
         </div>
         {!schedule ? (
-          <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-900">Couldn’t load the schedule. Please refresh.</p>
+          <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-900">Couldn’t load pickups and returns. Please refresh.</p>
         ) : (
           <>
-            <p className="mt-2 text-sm text-[#52695f]">{dayLabel(schedule.today)} · Sabah time. Open a booking to record the handover.</p>
+            <p className="mt-2 text-sm text-[#52695f]">{dayLabel(schedule.today)} · Sabah time. Open a booking to record a pickup or return.</p>
             <Link href="/admin/bookings?status=pending" className="mt-6 flex items-center justify-between gap-4 rounded-2xl bg-[#102e26] p-5 text-white hover:bg-[#244b40]">
               <span className="font-semibold">
                 <span className="mr-2 text-xl font-bold text-[#d3fa62]">{schedule.pending}</span>

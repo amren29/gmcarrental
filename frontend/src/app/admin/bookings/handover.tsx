@@ -97,7 +97,7 @@ export function HandoverForm({ item, context, early, canOverride }: {
         <form action={saveHandover} className="space-y-4 p-4" aria-label={`Handover for ${item.reference}`}>
           <BookingFields context={context} />
           <input type="hidden" name="action" value={pickup ? "pickup" : "return"} />
-          <p className="font-extrabold">{item.vehicleName} · Fleet ID {item.vehicleId.toUpperCase()}</p>
+          <p className="font-extrabold">{item.vehicleName} · Car ID {item.vehicleId.toUpperCase()}</p>
           {pickup && item.proposedTrip && (
             <p className="rounded-xl bg-amber-100 p-3 text-amber-950">
               The customer requested changes. Review them before pickup. Checking out now keeps the current booking and closes the change request.

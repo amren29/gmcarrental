@@ -33,7 +33,7 @@ export default async function CleanupPage({ searchParams }: { searchParams: Prom
     <div className="staff-workspace">
       <StaffHeader active="bookings" />
       <main className="mx-auto max-w-6xl px-4 py-7 sm:px-8 sm:py-10">
-        <Link href="/admin/bookings" className="mb-3 inline-block text-sm font-bold underline">Back to rental requests</Link>
+        <Link href="/admin/bookings" className="mb-3 inline-block text-sm font-bold underline">Back to bookings</Link>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Bulk delete</h1>
           <span className="flex items-center gap-2 text-sm font-bold text-[#446458]">
@@ -60,7 +60,7 @@ export default async function CleanupPage({ searchParams }: { searchParams: Prom
           <div className="rounded-2xl border border-[#dce5df] bg-white px-5 py-12 text-center">
             <CheckCircle2 size={32} className="mx-auto mb-3 text-emerald-800" />
             <h2 className="text-xl font-extrabold">No records left to delete</h2>
-            <p className="mt-2 text-sm text-[#52695f]">You can now add cars in Fleet and create accounts in Users.</p>
+            <p className="mt-2 text-sm text-[#52695f]">Use Cars to add a car and Staff accounts to give someone access.</p>
           </div>
         )}
       </main>

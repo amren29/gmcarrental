@@ -202,7 +202,7 @@ test("a filtered bulk selection deletes only the reviewed requests and protects 
   await page.goto("/admin/bookings");
   await bulkLink(page).click();
   await expect(page).toHaveURL(cleanup);
-  const fleet = page.getByRole("region", { name: "Fleet cars" });
+  const fleet = page.getByRole("region", { name: "Cars", exact: true });
   const car = fleet.getByRole("checkbox", { name: /Toyota Vios/ });
   await car.check();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("still has bookings");

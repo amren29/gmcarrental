@@ -11,16 +11,16 @@ import { listFleet } from "@/lib/server/fleet";
 import { requireStaff } from "@/lib/server/staff";
 import { Inventory } from "./inventory";
 
-export const metadata = { title: "Fleet", robots: { index: false, follow: false } };
+export const metadata = { title: "Cars", robots: { index: false, follow: false } };
 
 const messages = new Map([
   ["added", "Car added."],
   ["saved", "Car saved."],
-  ["blocked", "Vehicle blocked. Customers cannot request it during this period."],
-  ["released", "Block released. Customers can request this car again for the released dates."],
-  ["invalid", "Choose a vehicle, enter a reason and check both times. The end must be after the start and still in the future."],
-  ["conflict", "This period overlaps a rental or another block. Check the schedule before choosing different dates."],
-  ["stale", "This block has expired or was already released."],
+  ["blocked", "Dates blocked. Customers can’t book this car for those dates."],
+  ["released", "Dates unblocked. Customers can request this car for those dates again."],
+  ["invalid", "Choose a car and enter a reason. The end time must be after the start time and later than now."],
+  ["conflict", "This car is already booked or blocked for those dates. Check the booking calendar for free dates."],
+  ["stale", "These dates have passed or are already unblocked."],
   ["offline", "The update could not be verified. Check the list before trying again."],
 ]);
 
@@ -50,17 +50,17 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
       <StaffHeader active="fleet" />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Fleet</h1>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Cars</h1>
           <Link href="/admin/vehicles/new" className="flex min-h-12 items-center gap-2 rounded-xl bg-[#d3fa62] px-5 text-sm font-bold hover:bg-[#c4ed48]">
             <Plus size={18} aria-hidden="true" /> Add car
           </Link>
         </div>
         <div className="mb-5 mt-2 flex flex-wrap items-center gap-x-6 text-sm font-bold">
           <a href="#maintenance" className="flex min-h-11 items-center gap-2 hover:underline">
-            <CalendarOff size={17} aria-hidden="true" /> Manage blocks
+            <CalendarOff size={17} aria-hidden="true" /> Manage blocked dates
           </a>
           <Link href="/admin/dashboard/schedule" className="flex min-h-11 items-center gap-2 hover:underline">
-            <CalendarDays size={17} aria-hidden="true" /> View schedule
+            <CalendarDays size={17} aria-hidden="true" /> Pickups &amp; returns
           </Link>
         </div>
         {message && <p role={success ? "status" : "alert"} className={`mb-5 rounded-xl p-4 text-sm font-semibold ${success ? "bg-emerald-100 text-emerald-950" : "bg-amber-100 text-amber-950"}`}>
@@ -69,17 +69,17 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
         {cars ? (
           <Inventory cars={cars} canDelete={canDelete} blockedIds={blocks?.filter(block => block.ongoing).map(block => block.vehicleId) ?? []} />
         ) : (
-          <p role="alert" className="mb-8 rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load the fleet. Refresh this page to try again.</p>
+          <p role="alert" className="mb-8 rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load the cars. Refresh this page to try again.</p>
         )}
         <p id="maintenance" className="mb-5 max-w-2xl scroll-mt-5 text-sm leading-6 text-[#52695f]">
-          Block a car for servicing or an offline booking. All times are local to Sabah.
+          Block dates when a car needs servicing or has a booking outside this website. Times are local to Sabah.
         </p>
         <div className="grid items-start gap-7 lg:grid-cols-[2fr_3fr]">
           <form action={updateBlock} className="min-w-0 rounded-2xl border border-[#dce5df] bg-white p-5 sm:p-6">
-            <h2 className="text-xl font-extrabold tracking-tight">Block a vehicle</h2>
+            <h2 className="text-xl font-extrabold tracking-tight">Block dates for a car</h2>
             <input type="hidden" name="action" value="block" />
             <fieldset disabled={!blocks || !cars?.length} className="mt-5 grid min-w-0 gap-4 text-sm font-semibold disabled:opacity-60">
-              <label className="min-w-0">Vehicle
+              <label className="min-w-0">Car
                 <select className={field} name="vehicleId" defaultValue="" required>
                   <option value="" disabled>Select a car</option>
                   {cars?.map(car => <option key={car.id} value={car.id}>{car.brand} {car.model} · {car.id.toUpperCase()}</option>)}
@@ -95,14 +95,14 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                 <input className={field} name="reason" placeholder="Service or offline booking" required maxLength={160} />
               </label>
               <button className="mt-1 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#d3fa62] px-4 font-bold hover:bg-[#c4ed48]">
-                <CalendarOff size={17} /> Block vehicle
+                <CalendarOff size={17} /> Block dates
               </button>
             </fieldset>
           </form>
           <section className="min-w-0">
-            <h2 className="mb-4 text-xl font-extrabold tracking-tight">Current and upcoming blocks</h2>
-            {!blocks ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load vehicle blocks. Refresh this page to try again.</p>
-              : !blocks.length ? <p className="rounded-2xl border border-[#dce5df] bg-white p-6 text-sm text-[#52695f]">No active or upcoming blocks. Confirmed rentals appear on the schedule.</p>
+            <h2 className="mb-4 text-xl font-extrabold tracking-tight">Blocked dates</h2>
+            {!blocks ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900">Couldn’t load blocked dates. Refresh this page to try again.</p>
+              : !blocks.length ? <p className="rounded-2xl border border-[#dce5df] bg-white p-6 text-sm text-[#52695f]">No dates are blocked. Check the booking calendar for confirmed bookings.</p>
               : blocks.map(block => {
                 const car = cars?.find(vehicle => vehicle.id === block.vehicleId);
                 return (
@@ -126,12 +126,12 @@ export default async function FleetPage({ searchParams }: { searchParams: Promis
                       </div>
                     ) : (
                       <details className="mt-4 border-t border-[#e5ece7] pt-1">
-                        <summary className="cursor-pointer py-3 font-semibold">Release block</summary>
+                        <summary className="cursor-pointer py-3 font-semibold">Unblock dates</summary>
                         <form action={updateBlock}>
                           <input type="hidden" name="action" value="release" />
                           <input type="hidden" name="id" value={block.id} />
-                          <p className="mb-3 text-[#52695f]">Release these dates for new rental requests?</p>
-                          <button className="min-h-11 rounded-xl bg-[#102e26] px-5 font-semibold text-white hover:bg-[#244b40]">Confirm release</button>
+                          <p className="mb-3 text-[#52695f]">Let customers book this car for these dates again?</p>
+                          <button className="min-h-11 rounded-xl bg-[#102e26] px-5 font-semibold text-white hover:bg-[#244b40]">Confirm</button>
                         </form>
                       </details>
                     )}

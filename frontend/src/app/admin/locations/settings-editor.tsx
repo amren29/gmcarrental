@@ -145,7 +145,7 @@ export function SettingsEditor({ settings }: { settings: SiteSettings }) {
       if (kind === "location") setEditing(null);
       const message = area === "contacts" ? "Customer service contacts saved." :
         area === "airport" ? "Airport fee settings saved." :
-        area ? "Location updated." : "Location added. Assign cars to it in Fleet.";
+        area ? "Location updated." : "Location added. Choose which cars to offer here under Cars.";
       setNotice({ area, message, error: false });
     } catch {
       setNotice({ area, message: "Couldn’t confirm the save. Refresh to check the latest details.", error: true });

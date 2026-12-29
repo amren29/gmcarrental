@@ -64,7 +64,7 @@ function Trend({ report }: { report: FinanceReport }) {
   const hasActivity = periods.some(p => p.rental || p.advance || p.refund);
   return <article className="fr-panel fr-trend">
     <div className="fr-panel-title">
-      <h2>Rental collections</h2>
+      <h2>Rental payments</h2>
       <span>{bin > 1 ? bin + "-day groups" : group === "month" ? "Monthly" : "Daily"} · RM</span>
     </div>
     {hasActivity ? <>
@@ -118,7 +118,7 @@ function Transaction({ row }: { row: FinanceTransaction }) {
   const outgoing = row.kind === "refund" || row.kind === "release";
   return <tr>
     <td data-label="Payment date">{dayLabel(row.date)}</td><td data-label="Booking"><Account entry={row} /></td>
-    <td data-label="Vehicle">{row.vehicle}</td><td data-label="Type"><span className={"fr-kind " + row.kind}>{paymentKinds[row.kind]}</span></td>
+    <td data-label="Car">{row.vehicle}</td><td data-label="Type"><span className={"fr-kind " + row.kind}>{paymentKinds[row.kind]}</span></td>
     <td data-label="Method">{row.method}</td>
     <td className={outgoing ? "fr-out" : "fr-in"} data-label="Amount">{signed(outgoing ? -row.amount : row.amount)}</td>
   </tr>;
@@ -126,7 +126,7 @@ function Transaction({ row }: { row: FinanceTransaction }) {
 
 function Balance({ row }: { row: OpenBalance }) {
   return <tr>
-    <td data-label="Booking"><Account entry={row} /></td><td data-label="Vehicle">{row.vehicle}</td>
+    <td data-label="Booking"><Account entry={row} /></td><td data-label="Car">{row.vehicle}</td>
     <td data-label="Pick-up">{dayLabel(row.pickupDate)}</td>
     <td data-label="Total">{formatSen(row.total)}</td><td data-label="Paid">{formatSen(row.paid)}</td>
     <td data-label="Balance" className="fr-due">{formatSen(row.balance)}</td>
@@ -150,7 +150,7 @@ function Details({ report }: { report: FinanceReport }) {
   const [page, setPage] = useState(0);
   const titles = {
     transactions: "Transactions", periods: report.group === "day" ? "Daily totals" : "Monthly totals",
-    methods: "By method", vehicles: "By vehicle", outstanding: "Balance due",
+    methods: "By method", vehicles: "By car", outstanding: "Balance due",
   };
   const rows = view === "periods" ? [...report.periods].reverse() : report[view];
   const query = search.trim().toLowerCase();
@@ -160,9 +160,9 @@ function Details({ report }: { report: FinanceReport }) {
   const size = 15;
   const totalPages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, totalPages - 1);
-  const headings = view === "transactions" ? ["Payment date", "Customer", "Vehicle", "Type", "Method", "Amount"]
-    : view === "outstanding" ? ["Customer", "Vehicle", "Pick-up", "Total", "Paid", "Balance", "Remind"]
-    : [view === "periods" ? "Period" : view === "vehicles" ? "Vehicle" : "Method", ...sumLabels];
+  const headings = view === "transactions" ? ["Payment date", "Customer", "Car", "Type", "Method", "Amount"]
+    : view === "outstanding" ? ["Customer", "Car", "Pick-up", "Total", "Paid", "Balance", "Remind"]
+    : [view === "periods" ? "Period" : view === "vehicles" ? "Car" : "Method", ...sumLabels];
   return <section className="fr-panel fr-details" aria-label="Report details">
     <div className="fr-switch">
       <div role="group" aria-label="View breakdown">
