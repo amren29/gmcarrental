@@ -58,6 +58,7 @@ test("the dashboard, compact sidebar and mobile menu use clear booking and car l
   await cars.click();
   await expect(page).toHaveURL("/admin/vehicles");
   await expect(main.getByRole("heading", { name: "Cars", exact: true, level: 1 })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Car list", level: 2, exact: true })).toBeVisible();
   await expect(cars).toHaveAttribute("aria-current", "page");
   await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page).toHaveURL("/admin/dashboard");

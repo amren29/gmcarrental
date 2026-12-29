@@ -67,7 +67,7 @@ export function Inventory({ cars, blockedIds, canDelete }: {
     <section aria-labelledby="inventory-heading" className="mb-10 overflow-hidden rounded-2xl border border-[#dce5df] bg-white">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dce5df] p-4 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <h2 id="inventory-heading" className="text-xl font-extrabold tracking-tight">Inventory</h2>
+          <h2 id="inventory-heading" className="text-xl font-extrabold tracking-tight">Car list</h2>
           <span aria-live="polite" className="rounded-full bg-[#edf2ee] px-2.5 py-1 text-xs font-bold tabular-nums">
             {search ? `${matches.length} of ${cars.length}` : cars.length}
           </span>
